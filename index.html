@@ -9,6 +9,7 @@
     :root {
       --bg: #faf8f5; --card: #ffffff; --text: #2c2825; --muted: #7a726b;
       --border: #ebe5de; --accent: #3d352e; --badge-bg: #f1ece6; --ok: #2f6f4e; --warn: #9a5b13;
+      --checkout-blue: #1d5fd6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -94,7 +95,7 @@
     .bottom { margin-top: auto; padding-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
     .price { font-size: 14px; font-weight: 600; color: var(--accent); }
     .stock { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: var(--badge-bg); color: var(--muted); white-space: nowrap; }
-    .stock.hold { background: #fdf3e7; color: var(--warn); font-weight: 500; }
+    .stock.hold { background: #fdf3e7; color: var(--warn); font-weight: 600; }
 
     .grid.list-mode { grid-template-columns: 1fr; gap: 8px; }
     .grid.list-mode .card { flex-direction: row; align-items: center; padding: 8px; gap: 12px; border-radius: 10px; }
@@ -106,7 +107,6 @@
     .pagination { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
     .page-info { font-size: 13px; color: var(--muted); padding: 0 8px; }
 
-    /* Floating Mini Cart */
     .fab-cart {
       position: fixed; right: 16px; bottom: 18px; z-index: 900;
       padding: 11px 16px; border-radius: 999px; border: 1px solid var(--accent);
@@ -139,7 +139,6 @@
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
 
-    /* Product Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: none;
       align-items: center; justify-content: center; padding: 12px; z-index: 1000;
@@ -190,14 +189,13 @@
     .add-cart-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .feedback-msg { font-size: 12px; color: var(--ok); min-height: 18px; }
 
-    /* Cart Drawer */
     .drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: none; justify-content: flex-end; z-index: 1200; }
     .drawer-backdrop.open { display: flex; }
     .drawer { width: 100%; max-width: 460px; background: var(--card); height: 100%; display: flex; flex-direction: column; box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14); }
     .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-    .drawer-head h2 { font-size: 17px; font-weight: 600; }
+    .drawer-head h2 { font-size: 17px; font-weight: 600; color: var(--checkout-blue); }
     .restore-bar { padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; gap: 8px; align-items: center; }
-    .restore-input { flex: 1; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: #fff; text-transform: uppercase; }
+    .restore-input { flex: 1; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: #fff; text-transform: uppercase; color: var(--checkout-blue); }
     .drawer-body { padding: 12px 18px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
     .cart-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; gap: 10px; background: var(--bg); }
     .cart-item img { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; background: #ece7e0; flex-shrink: 0; }
@@ -210,67 +208,70 @@
     .mini-qty span { padding: 0 7px; font-size: 12px; }
     .remove-btn { border: none; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
-    .drawer-foot { padding: 12px 18px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--card); overflow-y: auto; max-height: 76vh; }
+    .drawer-foot {
+      padding: 12px 18px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
+      background: var(--card); overflow-y: auto; max-height: 76vh; color: var(--checkout-blue);
+    }
     .fulfillment-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .fulfillment-btn {
       padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
-      color: var(--text); font-size: 12px; cursor: pointer; text-align: left;
+      color: var(--checkout-blue); font-size: 12px; cursor: pointer; text-align: left;
     }
     .fulfillment-btn.active { border-color: var(--accent); background: var(--accent); color: #fff; }
     .pickup-slot-box {
       display: none; border: 1px solid var(--border); background: var(--bg); border-radius: 8px;
-      padding: 8px 10px; flex-direction: column; gap: 6px; font-size: 12px;
+      padding: 8px 10px; flex-direction: column; gap: 6px; font-size: 12px; color: var(--checkout-blue);
     }
     .pickup-slot-box.show { display: flex; }
     .pickup-slot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .pickup-slot-row input, .pickup-slot-row select {
-      padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 12px;
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 12px; color: var(--checkout-blue);
     }
     .cal-actions { display: none; gap: 6px; flex-wrap: wrap; }
     .cal-actions.show { display: flex; }
     .cal-link {
       flex: 1; text-align: center; text-decoration: none; padding: 6px 8px; border-radius: 6px;
-      border: 1px solid var(--accent); color: var(--accent); background: #fff; font-size: 11px; font-weight: 500;
+      border: 1px solid var(--checkout-blue); color: var(--checkout-blue); background: #fff; font-size: 11px; font-weight: 500;
     }
     .checkout-form {
       border: 1px solid var(--border); background: var(--bg); border-radius: 8px;
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--checkout-blue);
     }
     .checkout-form input, .checkout-form select {
-      width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 12px;
+      width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 12px; color: var(--checkout-blue);
     }
     .shipping-fields { display: none; flex-direction: column; gap: 6px; }
     .shipping-fields.show { display: flex; }
-    .hold-notice { font-size: 11px; color: var(--warn); background: #fdf3e7; padding: 6px 9px; border-radius: 6px; }
+    .hold-notice { font-size: 11px; color: var(--checkout-blue); background: #eef4ff; padding: 6px 9px; border-radius: 6px; }
     .server-feedback { font-size: 12px; color: var(--ok); background: #f4f9f6; border: 1px solid #cfe4d8; padding: 7px 10px; border-radius: 8px; display: none; }
     .server-feedback.show { display: block; }
     .server-feedback.err { color: #9b1c1c; background: #fdf2f2; border-color: #f8b4b4; }
-    .calc-lines { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .calc-lines { font-size: 12px; color: var(--checkout-blue); display: flex; flex-direction: column; gap: 4px; }
     .calc-line { display: flex; justify-content: space-between; }
-    .calc-line.discount { color: var(--ok); font-weight: 500; }
-    .promo-hint { font-size: 11px; color: var(--accent); background: var(--badge-bg); padding: 6px 10px; border-radius: 6px; }
-    .summary-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; padding-top: 4px; border-top: 1px dashed var(--border); }
+    .calc-line.discount { color: var(--checkout-blue); font-weight: 500; }
+    .promo-hint { font-size: 11px; color: var(--checkout-blue); background: #eef4ff; padding: 6px 10px; border-radius: 6px; }
+    .summary-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; padding-top: 4px; border-top: 1px dashed var(--border); color: var(--checkout-blue); }
     .order-code-box {
       display: none; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; background: #f6f2ec; font-size: 12px;
+      padding: 8px 10px; border: 1px solid var(--checkout-blue); border-radius: 8px; background: #eef4ff; font-size: 12px; color: var(--checkout-blue);
     }
     .order-code-box.show { display: flex; }
     .order-code-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 13px; }
     .pay-box {
-      font-size: 11px; color: var(--muted); background: var(--bg); border: 1px solid var(--border);
+      font-size: 11px; color: var(--checkout-blue); background: #eef4ff; border: 1px solid #c7dafc;
       border-radius: 8px; padding: 8px 10px; line-height: 1.55;
     }
-    .order-preview { width: 100%; min-height: 105px; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 11px; font-family: inherit; background: var(--bg); color: var(--text); resize: vertical; display: none; }
+    .order-preview { width: 100%; min-height: 120px; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--checkout-blue); resize: vertical; display: none; }
     .order-preview.show { display: block; }
     .drawer-btns { display: flex; gap: 8px; }
     .drawer-btns .btn { flex: 1; }
 
     .admin-panel {
       display: none; border: 1px solid var(--accent); background: #fffdf9; border-radius: 10px;
-      padding: 10px; flex-direction: column; gap: 6px; font-size: 12px;
+      padding: 10px; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text);
     }
     .admin-panel.show { display: flex; }
-    .admin-panel input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+    .admin-panel input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--text); }
 
     .toast {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px);
@@ -325,7 +326,6 @@
     <div class="pagination" id="pagination"></div>
   </div>
 
-  <!-- Floating Mini Cart -->
   <button type="button" class="fab-cart" id="fabCartBtn">
     <span id="fabCartLabel">🛒 购物车</span>
     <span class="cart-badge" id="fabCartBadge">0</span>
@@ -342,7 +342,6 @@
     </div>
   </div>
 
-  <!-- Product Modal -->
   <div class="modal-backdrop" id="modalBackdrop">
     <div class="modal" id="modal">
       <div class="gallery-col">
@@ -374,7 +373,6 @@
     </div>
   </div>
 
-  <!-- Cart Drawer -->
   <div class="drawer-backdrop" id="drawerBackdrop">
     <div class="drawer" role="dialog" aria-label="Shopping Cart">
       <div class="drawer-head">
@@ -390,11 +388,11 @@
         <div class="fulfillment-box">
           <button type="button" class="fulfillment-btn active" id="modePickupBtn" data-mode="pickup">
             <div><strong>自提 Pickup</strong></div>
-            <div style="opacity:.8">L9G 0H2 · $0</div>
+            <div style="opacity:.85">L9G 0H2 · $0</div>
           </button>
           <button type="button" class="fulfillment-btn" id="modeShipBtn" data-mode="shipping">
             <div><strong>邮寄 Shipping</strong></div>
-            <div style="opacity:.8">≤6件 $3.99 / &gt;6件 $10</div>
+            <div style="opacity:.85">≤6件 $3.99 / &gt;6件 $10</div>
           </button>
         </div>
 
@@ -420,16 +418,16 @@
 
         <div class="checkout-form">
           <select id="orderTypeSelect">
-            <option value="formal">正式下单（保留12小时支付，锁定库存30分钟）</option>
-            <option value="test">仅为测试（非正式单，不锁定/不改库存）</option>
+            <option value="formal">正式下单（锁定库存30分钟，12小时内支付 · 备注选填）</option>
+            <option value="test">仅为测试（非正式单，不锁定/不改库存 · 备注选填）</option>
           </select>
-          <input type="text" id="paymentNoteInput" placeholder="付款备注码（正式单必填，如转账备注/昵称）" />
+          <input type="text" id="customerNoteInput" placeholder="顾客备注（选填，可写需求或留言）" />
           <div class="shipping-fields" id="shippingFields">
             <input type="text" id="shipNameInput" placeholder="收件人姓名（邮寄必填）" />
             <input type="text" id="shipAddressInput" placeholder="邮寄地址（邮寄必填）" />
             <input type="tel" id="shipPhoneInput" placeholder="联系电话（邮寄必填）" />
           </div>
-          <div class="hold-notice" id="holdNotice">订单仅保留 12 小时进行支付，48 小时本地存储；超时/过期订单将无法恢复。</div>
+          <div class="hold-notice" id="holdNotice">订单仅保留 12 小时进行支付，48 小时存储；过期订单将无法恢复。</div>
         </div>
 
         <div class="server-feedback" id="serverFeedback"></div>
@@ -454,7 +452,6 @@
         </div>
 
         <div class="pay-box" id="payBox"></div>
-
         <textarea class="order-preview" id="orderPreview" readonly></textarea>
 
         <div class="drawer-btns">
@@ -462,7 +459,6 @@
           <button class="btn btn-primary" id="confirmOrderBtn" type="button">确认订单</button>
         </div>
 
-        <!-- 隐藏对账面板（连续点标题5次或加 #admin 显示） -->
         <div class="admin-panel" id="adminPanel">
           <strong>店主对账核销（强制填写银行 Reference Code）</strong>
           <input type="password" id="adminKeyInput" placeholder="ADMIN_KEY" />
@@ -498,18 +494,19 @@
         miniTitle: "购物车预览", miniEmpty: "还是空的，点商品即可加入", miniExpand: "展开结算",
         drawerTitle: "购物车",
         restorePlaceholder: "输入48h内订单码恢复/查状态…", restoreBtn: "查询/恢复",
-        restoreNotFound: "未找到该订单码或已超过 48 小时，过时订单无法恢复",
+        restoreNotFound: "未找到该订单码或已超过 48 小时，过期订单无法恢复",
         restoreOk: "已恢复 48 小时内订单",
         promoHint: "满 $50 自动 9.5 折 · 满 $99 包邮",
         promoNeed50: n => `再买 $${n.toFixed(2)} 享 9.5 折`,
         promoNeed99: n => `已享 9.5 折！再买 $${n.toFixed(2)} 享包邮`,
         promoFreeShip: "已享 9.5 折 + 满 $99 包邮",
         subtotal: "商品小计", discount: "满 $50 享 9.5 折",
-        shippingFree: "免运费 ($0.00)", shippingPickup: "当地自提 ($0.00)",
-        shippingLetter: "无追踪信件/分装 (≤6件 $3.99)", shippingParcel: "邮寄一口价 (>6件 $10.00)",
+        shippingFree: "免运费 ($0.00)", shippingPickup: "Local Pickup ($0.00)",
+        shippingLetter: "Untracked Lettermail (≤6 items $3.99)", shippingParcel: "Flat-rate Shipping (>6 items $10.00)",
         total: "预计合计", clear: "清空", confirmOrder: "确认订单",
         copyCode: "复制码", codeCopied: "订单码已复制",
-        orderConfirmAlert: code => `订单已确认！编码：${code}\n\n付款时请务必备注此订单编码。\n订单仅保留 12 小时进行支付、48 小时存储，过时订单将无法恢复。`,
+        orderConfirmAlert: code => `订单已确认！编码：${code}\n\n付款时请务必备注此订单编码。\n订单仅保留 12 小时进行支付、48 小时存储，过期订单将无法恢复。`,
+        testOrderAlert: "此订单无效，如需购买请提交正式订单！",
         cartEmpty: "购物车还是空的，点开商品卡片就能选款加入。",
         addToCart: "加入购物车", added: n => `已加入 ${n} 件到购物车`,
         soldOut: "已售罄 / 库存不足", maxStockTip: n => `最多可加 ${n} 件`,
@@ -517,7 +514,7 @@
         loadError: "读取失败：", loadErrorTip: "（请确认表格已发布为 CSV 且网络可访问 Google）",
         all: "全部", uncategorized: "未分类", unnamed: "未命名商品", noImage: "暂无图片",
         imgFail: "图片加载失败", tbdPrice: "待定价", stockPrefix: "库存 ",
-        holdPrefix: "锁定 ", multiOptionBadge: n => `${n}款可选`,
+        multiOptionBadge: n => `${n}款可选`,
         rangeText: (start, end, total, page, pages) =>
           total === 0 ? "共 0 件商品" : `第 ${start}–${end} 件 / 共 ${total} 件（第 ${page}/${pages} 页，每页最多 ${PAGE_SIZE} 件）`,
         prevPage: "上一页", nextPage: "下一页", noMatch: "没有找到匹配的商品。",
@@ -526,19 +523,12 @@
         pickupSlotTitle: "预约自提时间（10:00–17:00，每档1小时）：",
         gcalBtn: "一键存入 Google 日历", icsBtn: "下载 .ics（含前晚20:45提醒）",
         needPickupDate: "请先选择自提日期",
-        needPayNote: "正式下单请先填写付款备注码",
         needShippingInfo: "选择邮寄时，请完整填写收件人、地址和联系电话",
-        holdNotice: "订单仅保留 12 小时进行支付，48 小时存储；过时订单将无法恢复。",
+        holdNotice: "订单仅保留 12 小时进行支付，48 小时存储；过期订单将无法恢复。",
         payTitle: "结算方式",
         payEmt: `EMT / PayPal：${PAYMENT_EMAIL}`,
         payCash: `现金自提（区域 ${PICKUP_POSTAL}，需预约）`,
-        payShipRule: "邮寄说明：6件以内分装可选无追踪信件 $3.99；6件以上一口价 $10.00（满 $99 包邮）。",
-        orderHeader: "【Rita's Journaling Nook 订单清单】",
-        orderCodeLine: code => `订单码：${code}（12小时内支付 · 48小时存储，过期无法恢复）`,
-        orderModePickup: slot => `取货方式：预约自提（${PICKUP_POSTAL}）｜预约时段：${slot}`,
-        orderModeShip: (qty, name, addr, phone) => `取货方式：邮寄（共 ${qty} 件）｜收件人：${name}｜电话：${phone}｜地址：${addr}`,
-        orderSubtotal: "商品小计", orderDiscount: "9.5折优惠", orderShipping: "运费",
-        orderTotal: "预计合计", orderPayLine: `支付：EMT/PayPal ${PAYMENT_EMAIL} 或现金自提 · 付款请务必备注订单码`
+        payShipRule: "邮寄说明：6件以内分装可选无追踪信件 $3.99；6件以上一口价 $10.00（满 $99 包邮）。"
       },
       en: {
         subtitle: "Molinta Catalog · 5% off $50+ · Free shipping $99+",
@@ -559,6 +549,7 @@
         total: "Est. Total", clear: "Clear", confirmOrder: "Confirm Order",
         copyCode: "Copy Code", codeCopied: "Order code copied",
         orderConfirmAlert: code => `Order confirmed! Code: ${code}\n\nPlease include this order code in your payment note.\nOrders are held 12h for payment and stored 48h; expired orders cannot be restored.`,
+        testOrderAlert: "此订单无效，如需购买请提交正式订单！",
         cartEmpty: "Your cart is empty. Open any item to pick an option and add.",
         addToCart: "Add to Cart", added: n => `Added ${n} to cart`,
         soldOut: "Sold out / Insufficient stock", maxStockTip: n => `Max ${n} available`,
@@ -566,7 +557,7 @@
         loadError: "Failed to load: ", loadErrorTip: " (Check if CSV is published and Google is reachable)",
         all: "All", uncategorized: "Uncategorized", unnamed: "Untitled Item", noImage: "No image",
         imgFail: "Image failed to load", tbdPrice: "TBD", stockPrefix: "Stock: ",
-        holdPrefix: "Hold: ", multiOptionBadge: n => `${n} options`,
+        multiOptionBadge: n => `${n} options`,
         rangeText: (start, end, total, page, pages) =>
           total === 0 ? "0 items" : `${start}–${end} of ${total} items (Page ${page}/${pages}, max ${PAGE_SIZE}/page)`,
         prevPage: "Prev", nextPage: "Next", noMatch: "No matching items found.",
@@ -575,19 +566,12 @@
         pickupSlotTitle: "Book pickup slot (10:00–17:00, 1h each):",
         gcalBtn: "Add to Google Calendar", icsBtn: "Download .ics (20:45 prev-day alert)",
         needPickupDate: "Please select a pickup date first",
-        needPayNote: "Please enter a payment reference note for formal orders",
         needShippingInfo: "Recipient name, address, and phone are required for shipping",
         holdNotice: "Orders are held 12h for payment and stored 48h; expired orders cannot be restored.",
         payTitle: "Payment Methods",
         payEmt: `EMT / PayPal: ${PAYMENT_EMAIL}`,
         payCash: `Cash Pickup (${PICKUP_POSTAL}, appointment required)`,
-        payShipRule: "Shipping: ≤6 items untracked lettermail $3.99; >6 items flat $10.00 (Free $99+).",
-        orderHeader: "[Rita's Journaling Nook Order]",
-        orderCodeLine: code => `Order Code: ${code} (12h to pay · 48h storage, non-recoverable after expiry)`,
-        orderModePickup: slot => `Fulfillment: Pickup (${PICKUP_POSTAL}) | Slot: ${slot}`,
-        orderModeShip: (qty, name, addr, phone) => `Fulfillment: Shipping (${qty} items) | To: ${name} | Tel: ${phone} | Addr: ${addr}`,
-        orderSubtotal: "Subtotal", orderDiscount: "5% Discount", orderShipping: "Shipping",
-        orderTotal: "Est. Total", orderPayLine: `Payment: EMT/PayPal ${PAYMENT_EMAIL} or Cash Pickup · Include order code in note`
+        payShipRule: "Shipping: ≤6 items untracked lettermail $3.99; >6 items flat $10.00 (Free $99+)."
       }
     };
 
@@ -595,35 +579,8 @@
     let currentLang = localStorage.getItem("rjn_lang") || "zh";
     let currentView = localStorage.getItem("rjn_view") || "grid";
     let fulfillmentMode = localStorage.getItem("rjn_fulfillment") || "pickup";
-    let currentPage = 1, allItems = [], selectedCategoryKey = "__ALL__", holdsMap = new Map();
+    let currentPage = 1, allItems = [], selectedCategoryKey = "__ALL__", holdsMap = new Map(), bookedSlots = new Set();
     let activeModalItem = null, activeVariantIdx = 0, activeGalleryIdx = 0, activeModalQty = 1;
-    let bookedSlots = new Set();
-    async function loadBookedSlots() {
-      if (!ORDER_SYNC_URL) return;
-      const dateStr = document.getElementById("pickupDateInput").value;
-      try {
-        const res = await fetch(`${ORDER_SYNC_URL}?action=slots&date=${encodeURIComponent(dateStr)}&_t=${Date.now()}`);
-        const data = await res.json();
-        if (data && data.ok && Array.isArray(data.booked_slots)) {
-          bookedSlots = new Set(data.booked_slots);
-          refreshPickupSlotOptions();
-        }
-      } catch (_) {}
-    }
-    function refreshPickupSlotOptions() {
-      const dateStr = document.getElementById("pickupDateInput").value;
-      const sel = document.getElementById("pickupHourSelect");
-      let firstFree = null;
-      Array.from(sel.options).forEach(opt => {
-        const h = Number(opt.value);
-        const slotText = `${dateStr} ${pad2(h)}:00–${pad2(h + 1)}:00`;
-        const taken = Boolean(dateStr) && bookedSlots.has(slotText);
-        opt.disabled = taken;
-        opt.textContent = `${pad2(h)}:00 – ${pad2(h + 1)}:00${taken ? " (已约)" : ""}`;
-        if (!taken && firstFree === null) firstFree = opt.value;
-      });
-      if (sel.options[sel.selectedIndex]?.disabled && firstFree !== null) sel.value = firstFree;
-    }
     let cart = loadCart(), lastOrderCode = "", titleClickCount = 0;
 
     const t = k => I18N[currentLang][k];
@@ -635,10 +592,16 @@
     const parseStockNum = val => { const raw = String(val || "").trim(); if (raw === "") return null; const m = raw.match(/\d+/); return m ? Number(m[0]) : null; };
     const pad2 = n => String(n).padStart(2, "0");
 
+    function formatStockWithPending(stockRaw, pendingQty) {
+      if (stockRaw === "") return "";
+      const base = escapeHtml(stockRaw);
+      return pendingQty > 0 ? `${t("stockPrefix")}${base} (${pendingQty} pending)` : `${t("stockPrefix")}${base}`;
+    }
+
     function getSelectedPickupSlotText() {
       const dateStr = document.getElementById("pickupDateInput").value;
       const hour = Number(document.getElementById("pickupHourSelect").value || 10);
-      if (!dateStr) return currentLang === "zh" ? "待定" : "TBD";
+      if (!dateStr) return "TBD";
       return `${dateStr} ${pad2(hour)}:00–${pad2(hour + 1)}:00`;
     }
 
@@ -693,6 +656,30 @@
       return { itemCount, subtotal, discount, afterDiscount, freeShipping, shipping, shippingLabelText, total: afterDiscount + shipping };
     }
 
+    function buildOrderText(code) {
+      const { itemCount, subtotal, shipping, shippingLabelText } = calcTotals();
+      const slot = getSelectedPickupSlotText();
+      const note = document.getElementById("customerNoteInput").value.trim();
+      const shipName = document.getElementById("shipNameInput").value.trim();
+      const shipAddr = document.getElementById("shipAddressInput").value.trim();
+      const shipPhone = document.getElementById("shipPhoneInput").value.trim();
+      const header = [
+        `Order: ${code}`,
+        fulfillmentMode === "pickup" ? `Pickup: ${slot}` : `Shipping (${itemCount}): ${shipName} | ${shipPhone} | ${shipAddr}`,
+        note ? `Note: ${note}` : ""
+      ].filter(Boolean).join("  |  ");
+      const items = cart.map((e, i) => {
+        const title = currentLang === "en" ? e.nameEn : e.nameZh;
+        const variant = currentLang === "en" ? e.variantEn : e.variantZh;
+        return `${String(i + 1).padStart(2, "0")}. ${title} (${variant}) x${e.qty}  $${(e.priceNum * e.qty).toFixed(2)}`;
+      });
+      const tail = [
+        `Subtotal: $${subtotal.toFixed(2)}`,
+        `Shipping (${shippingLabelText}): $${shipping.toFixed(2)}`
+      ];
+      return [header, "----------------------------------------", ...items, "----------------------------------------", ...tail].join("\n");
+    }
+
     function updateCalendarExports(code) {
       const dateStr = document.getElementById("pickupDateInput").value;
       const hour = Number(document.getElementById("pickupHourSelect").value || 10);
@@ -738,6 +725,34 @@
       a.download = `pickup-${code || "order"}.ics`;
       a.click();
       URL.revokeObjectURL(a.href);
+    }
+
+    function refreshPickupSlotOptions() {
+      const dateStr = document.getElementById("pickupDateInput").value;
+      const sel = document.getElementById("pickupHourSelect");
+      let firstFree = null;
+      Array.from(sel.options).forEach(opt => {
+        const h = Number(opt.value);
+        const slotText = `${dateStr} ${pad2(h)}:00–${pad2(h + 1)}:00`;
+        const taken = Boolean(dateStr) && bookedSlots.has(slotText);
+        opt.disabled = taken;
+        opt.textContent = `${pad2(h)}:00 – ${pad2(h + 1)}:00${taken ? " (已约)" : ""}`;
+        if (!taken && firstFree === null) firstFree = opt.value;
+      });
+      if (sel.options[sel.selectedIndex]?.disabled && firstFree !== null) sel.value = firstFree;
+    }
+
+    async function loadBookedSlots() {
+      if (!ORDER_SYNC_URL) return;
+      const dateStr = document.getElementById("pickupDateInput").value;
+      try {
+        const res = await fetch(`${ORDER_SYNC_URL}?action=slots&date=${encodeURIComponent(dateStr)}&_t=${Date.now()}`);
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.booked_slots)) {
+          bookedSlots = new Set(data.booked_slots);
+          refreshPickupSlotOptions();
+        }
+      } catch (_) {}
     }
 
     function extractDriveId(url) {
@@ -960,6 +975,7 @@
         const mainImg = pickByIdx(splitPipe(item.image), 0);
         const stockDisplay = splitPipe(item.stock)[0] || "";
         const held = holdsMap.get(`${item.id}__0`) || 0;
+        const stockText = formatStockWithPending(stockDisplay, held);
         return `<div class="card" data-index="${i}">
           <div class="img-wrap">${mainImg ? renderImgTag(mainImg, displayName) : t("noImage")}${variants.length > 1 ? `<span class="variant-badge">${t("multiOptionBadge")(variants.length)}</span>` : ""}</div>
           <div class="card-body">
@@ -967,8 +983,7 @@
             <div class="title">${escapeHtml(displayName)}</div>
             <div class="bottom">
               <div class="price">${formatCardPrice(item.price)}</div>
-              ${stockDisplay !== "" ? `<div class="stock">${t("stockPrefix")}${escapeHtml(stockDisplay)}</div>` : ""}
-              ${held > 0 ? `<div class="stock hold">${t("holdPrefix")}${held}</div>` : ""}
+              ${stockText !== "" ? `<div class="stock ${held > 0 ? "hold" : ""}">${stockText}</div>` : ""}
             </div>
           </div>
         </div>`;
@@ -1029,7 +1044,8 @@
       const curStockRaw = pickByIdx(splitPipe(item.stock), variantIdx);
       const maxStock = parseStockNum(curStockRaw);
       const held = holdsMap.get(`${item.id}__${variantIdx}`) || 0;
-      activeModalQty = maxStock === 0 ? 0 : Math.max(1, maxStock !== null ? Math.min(qty, maxStock) : qty);
+      const avail = maxStock !== null ? Math.max(0, maxStock - held) : null;
+      activeModalQty = avail === 0 ? 0 : Math.max(1, avail !== null ? Math.min(qty, avail) : qty);
       renderGallery(item, displayName);
       document.getElementById("modalId").innerHTML = item.id ? `<strong>${t("labelId")}</strong>${escapeHtml(item.id)}` : "";
       document.getElementById("modalTitle").textContent = displayName;
@@ -1042,7 +1058,7 @@
       } else vw.innerHTML = "";
       document.getElementById("modalSpecs").innerHTML = curSpecs ? `<strong>${t("labelSpecs")}</strong>${escapeHtml(curSpecs)}` : "";
       document.getElementById("modalStock").innerHTML = curStockRaw !== ""
-        ? `<strong>${t("labelStock")}</strong>${escapeHtml(curStockRaw)}${held > 0 ? `（${t("holdPrefix")}${held}）` : ""}`
+        ? `<strong>${t("labelStock")}</strong>${escapeHtml(curStockRaw)}${held > 0 ? ` (${held} pending)` : ""}`
         : "";
       const extraEntries = Object.entries(item.extra || {}).filter(([k]) => !/img|image|photo|gallery|pic/i.test(k));
       document.getElementById("modalExtraSpecs").innerHTML = extraEntries.length
@@ -1050,7 +1066,7 @@
       document.getElementById("modalFeedback").textContent = "";
       document.getElementById("modalQty").textContent = String(activeModalQty);
       const addBtn = document.getElementById("addToCartBtn");
-      addBtn.disabled = maxStock === 0; addBtn.textContent = maxStock === 0 ? t("soldOut") : t("addToCart");
+      addBtn.disabled = avail === 0; addBtn.textContent = avail === 0 ? t("soldOut") : t("addToCart");
       document.getElementById("modalBackdrop").classList.add("open");
     }
 
@@ -1062,7 +1078,9 @@
       const nameZh = item.name || item.name_en || t("unnamed");
       const nameEn = item.name_en || item.name || t("unnamed");
       const priceNum = parsePriceNum(pickByIdx(splitPipe(item.price), activeVariantIdx));
-      const maxStock = parseStockNum(pickByIdx(splitPipe(item.stock), activeVariantIdx));
+      const rawStock = parseStockNum(pickByIdx(splitPipe(item.stock), activeVariantIdx));
+      const held = holdsMap.get(`${item.id}__${activeVariantIdx}`) || 0;
+      const maxStock = rawStock !== null ? Math.max(0, rawStock - held) : null;
       const gallery = buildGalleryList(item, activeVariantIdx);
       const thumb = gallery.length ? (getImageCandidates(gallery[0])[0] || "") : "";
       const key = `${item.id || nameZh}__${activeVariantIdx}`;
@@ -1128,36 +1146,10 @@
       }));
     }
 
-    function buildOrderText(code) {
-      const { itemCount, subtotal, shipping, shippingLabelText } = calcTotals();
-      const slot = getSelectedPickupSlotText();
-      const note = document.getElementById("customerNoteInput").value.trim();
-      const shipName = document.getElementById("shipNameInput").value.trim();
-      const shipAddr = document.getElementById("shipAddressInput").value.trim();
-      const shipPhone = document.getElementById("shipPhoneInput").value.trim();
-      const header = [
-        `Order: ${code}`,
-        fulfillmentMode === "pickup" ? `Pickup: ${slot}` : `Shipping (${itemCount}): ${shipName} | ${shipPhone} | ${shipAddr}`,
-        note ? `Note: ${note}` : ""
-      ].filter(Boolean).join("  |  ");
-      const items = cart.map((e, i) => {
-        const title = currentLang === "en" ? e.nameEn : e.nameZh;
-        const variant = currentLang === "en" ? e.variantEn : e.variantZh;
-        return `${String(i + 1).padStart(2, "0")}. ${title} (${variant}) x${e.qty}  $${(e.priceNum * e.qty).toFixed(2)}`;
-      });
-      const tail = [
-        `Subtotal: $${subtotal.toFixed(2)}`,
-        `Shipping (${shippingLabelText}): $${shipping.toFixed(2)}`
-      ];
-      return [header, "----------------------------------------", ...items, "----------------------------------------", ...tail].join("
-");
-    }
-
     async function confirmAndGenerateOrder() {
       if (!cart.length) return;
       const isTest = document.getElementById("orderTypeSelect").value === "test";
-      const payNote = document.getElementById("paymentNoteInput").value.trim();
-      if (!isTest && !payNote) { showToast(t("needPayNote")); return; }
+      const customerNote = document.getElementById("customerNoteInput").value.trim();
       const shipName = document.getElementById("shipNameInput").value.trim();
       const shipAddr = document.getElementById("shipAddressInput").value.trim();
       const shipPhone = document.getElementById("shipPhoneInput").value.trim();
@@ -1170,20 +1162,20 @@
       lastOrderCode = code;
       const orders = pruneAndLoadOrders();
       const totals = calcTotals();
-      const pickupDate = document.getElementById("pickupDateInput").value;
-      const pickupHour = document.getElementById("pickupHourSelect").value;
+      const summary = cart.map(e => `${e.id}#${e.variantIdx || 0}x${e.qty}`).join("; ");
       const payload = {
         action: "submit_order",
         order_code: code,
         is_test: isTest,
-        payment_note: payNote,
+        payment_note: customerNote,
         fulfillment_mode: fulfillmentMode,
         recipient_name: shipName,
         address: shipAddr,
         phone: shipPhone,
-        pickup_date: pickupDate,
-        pickup_hour: pickupHour,
+        pickup_date: document.getElementById("pickupDateInput").value,
+        pickup_hour: document.getElementById("pickupHourSelect").value,
         pickup_slot: getSelectedPickupSlotText(),
+        items_summary: summary,
         total_est: totals.total,
         items: cart.map(e => ({ id: e.id, variant_idx: e.variantIdx || 0, qty: e.qty })),
         createdAt: Date.now(),
@@ -1204,11 +1196,11 @@
       try { await navigator.clipboard.writeText(text); } catch (_) {}
 
       if (isTest) {
-        alert("此订单无效，如需购买请提交正式订单！");
-        setServerFeedback("此订单无效，如需购买请提交正式订单！", true);
-        return;
+        alert(t("testOrderAlert"));
+        setServerFeedback(t("testOrderAlert"), true);
+      } else {
+        alert(t("orderConfirmAlert")(code));
       }
-      alert(t("orderConfirmAlert")(code));
 
       if (ORDER_SYNC_URL) {
         try {
@@ -1219,8 +1211,9 @@
           });
           const data = await res.json();
           if (data && data.ok) {
-            setServerFeedback(`${code} · ${data.message || "已同步"}`, false);
-            loadHolds(); loadBookedSlots();
+            setServerFeedback(`${code} · ${data.message || "已同步"}`, isTest);
+            loadHolds();
+            loadBookedSlots();
           } else {
             setServerFeedback(`${code} · ${data?.error || "同步失败"}`, true);
           }
@@ -1245,8 +1238,7 @@
         const data = await res.json();
         if (data && data.ok) {
           setServerFeedback(`${orderCode} · ${data.message || data.status}`, false);
-          loadHolds();
-          loadData();
+          loadHolds(); loadBookedSlots(); loadData();
         } else {
           setServerFeedback(`${orderCode} · ${data?.error || "操作失败"}`, true);
         }
@@ -1255,7 +1247,6 @@
       }
     }
 
-    // Events
     document.getElementById("brandTitle").addEventListener("click", () => {
       titleClickCount += 1;
       if (titleClickCount >= 5) {
@@ -1300,7 +1291,10 @@
         try {
           const r = await fetch(`${ORDER_SYNC_URL}?action=status&code=${encodeURIComponent(code)}&_t=${Date.now()}`);
           const d = await r.json();
-          if (d && d.ok) setServerFeedback(`${code} 状态：${d.status}${d.bank_ref_masked ? "（已核销）" : ""}`, false);
+          if (d && d.ok) {
+            setServerFeedback(`${code} 状态：${d.status}${d.bank_ref_masked ? "（已核销）" : ""}${d.feedback ? " · " + d.feedback : ""}`, false);
+            loadHolds(); loadBookedSlots(); loadData();
+          }
         } catch (_) {}
       }
       const rec = pruneAndLoadOrders()[code];
@@ -1309,6 +1303,7 @@
       if (rec.fulfillment_mode) fulfillmentMode = rec.fulfillment_mode;
       if (rec.pickup_date) document.getElementById("pickupDateInput").value = rec.pickup_date;
       if (rec.pickup_hour) document.getElementById("pickupHourSelect").value = rec.pickup_hour;
+      if (rec.payment_note) document.getElementById("customerNoteInput").value = rec.payment_note;
       if (rec.recipient_name) document.getElementById("shipNameInput").value = rec.recipient_name;
       if (rec.address) document.getElementById("shipAddressInput").value = rec.address;
       if (rec.phone) document.getElementById("shipPhoneInput").value = rec.phone;
@@ -1334,7 +1329,9 @@
     document.getElementById("qtyMinus").addEventListener("click", () => { if (activeModalQty > 1) { activeModalQty -= 1; document.getElementById("modalQty").textContent = String(activeModalQty); } });
     document.getElementById("qtyPlus").addEventListener("click", () => {
       if (!activeModalItem) return;
-      const maxStock = parseStockNum(pickByIdx(splitPipe(activeModalItem.stock), activeVariantIdx));
+      const rawStock = parseStockNum(pickByIdx(splitPipe(activeModalItem.stock), activeVariantIdx));
+      const held = holdsMap.get(`${activeModalItem.id}__${activeVariantIdx}`) || 0;
+      const maxStock = rawStock !== null ? Math.max(0, rawStock - held) : null;
       if (maxStock !== null && activeModalQty >= maxStock) { document.getElementById("modalFeedback").textContent = t("maxStockTip")(maxStock); return; }
       activeModalQty += 1; document.getElementById("modalQty").textContent = String(activeModalQty);
     });
@@ -1347,7 +1344,7 @@
     document.getElementById("modalClose").addEventListener("click", () => document.getElementById("modalBackdrop").classList.remove("open"));
     document.getElementById("modalBackdrop").addEventListener("click", e => { if (e.target.id === "modalBackdrop") document.getElementById("modalBackdrop").classList.remove("open"); });
     document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; render(); });
-    document.getElementById("refreshBtn").addEventListener("click", loadData);
+    document.getElementById("refreshBtn").addEventListener("click", () => { loadData(); loadBookedSlots(); });
 
     const tomorrow = new Date(Date.now() + 86400000);
     document.getElementById("pickupDateInput").value = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
