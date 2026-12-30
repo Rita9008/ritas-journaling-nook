@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Rita's Journaling Nook</title>
+  <style>
+    :root {
+      --bg: #faf8f5; --card: #ffffff; --text: #2c2825; --muted: #7a726b;
+      --border: #ebe5de; --accent: #3d352e; --badge-bg: #f1ece6; --ok: #2f6f4e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px 14px 72px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 22px; font-weight: 600; letter-spacing: 0.02em; }
+    .subtitle { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .social-bar {
+      display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: var(--muted);
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 14px; margin-bottom: 16px;
+    }
+    .social-bar strong { color: var(--text); font-weight: 500; }
+    .lang-toggle, .view-toggle {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card);
+    }
+    .lang-btn, .view-btn {
+      padding: 6px 11px; font-size: 12px; border: none; background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .lang-btn.active, .view-btn.active { background: var(--accent); color: #fff; }
+    .cart-trigger {
+      padding: 7px 13px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent);
+      color: #fff; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .cart-badge {
+      background: #fff; color: var(--accent); font-size: 11px; font-weight: 700;
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .search-box {
+      flex: 1; min-width: 200px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); font-size: 14px; color: var(--text); outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .btn {
+      padding: 9px 14px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); color: var(--text); font-size: 13px; cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 6px; }
+    .categories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .pill {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .pill.active, .pill:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .meta-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 14px;
+    }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+    @media (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+      cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; display: flex; flex-direction: column;
+    }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(44, 40, 37, 0.06); }
+    .img-wrap {
+      width: 100%; aspect-ratio: 1 / 1; background: #f4f1ec; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; position: relative;
+    }
+    .img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .variant-badge {
+      position: absolute; bottom: 6px; right: 6px; background: rgba(61, 53, 46, 0.85);
+      color: #fff; font-size: 10px; padding: 2px 7px; border-radius: 999px;
+    }
+    .card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+    .meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); gap: 6px; }
+    .title {
+      font-size: 13px; font-weight: 500; display: -webkit-box;
+      -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .bottom { margin-top: auto; padding-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .price { font-size: 14px; font-weight: 600; color: var(--accent); }
+    .stock { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: var(--badge-bg); color: var(--muted); white-space: nowrap; }
+
+    .grid.list-mode { grid-template-columns: 1fr; gap: 8px; }
+    .grid.list-mode .card { flex-direction: row; align-items: center; padding: 8px; gap: 12px; border-radius: 10px; }
+    .grid.list-mode .img-wrap { width: 68px; height: 68px; aspect-ratio: auto; flex-shrink: 0; border-radius: 8px; }
+    .grid.list-mode .variant-badge { display: none; }
+    .grid.list-mode .card-body { padding: 0; gap: 3px; }
+    .grid.list-mode .title { -webkit-line-clamp: 1; font-size: 14px; }
+    .grid.list-mode .bottom { padding-top: 2px; justify-content: flex-start; gap: 10px; }
+
+    .pagination { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+    .page-info { font-size: 13px; color: var(--muted); padding: 0 8px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: none;
+      align-items: center; justify-content: center; padding: 12px; z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border-radius: 14px; max-width: 920px; width: 100%;
+      max-height: 92vh; overflow: auto; display: grid; grid-template-columns: 1.05fr 1fr;
+    }
+    @media (max-width: 760px) { .modal { grid-template-columns: 1fr; } }
+    .gallery-col { background: #f4f1ec; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .gallery-stage {
+      position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 420px;
+      background: #ece7e0; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    }
+    .gallery-stage img { width: 100%; height: 100%; object-fit: contain; }
+    .gallery-nav {
+      position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+      border-radius: 999px; border: none; background: rgba(44, 40, 37, 0.65); color: #fff; font-size: 18px; cursor: pointer;
+    }
+    .gallery-nav.prev { left: 8px; }
+    .gallery-nav.next { right: 8px; }
+    .thumbs-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+    .thumb-btn {
+      width: 56px; height: 56px; border-radius: 8px; border: 2px solid transparent;
+      overflow: hidden; padding: 0; background: #e5dfd7; cursor: pointer; flex-shrink: 0;
+    }
+    .thumb-btn.active { border-color: var(--accent); }
+    .thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .modal-info { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+    .modal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .modal-close { border: none; background: transparent; font-size: 24px; cursor: pointer; color: var(--muted); line-height: 1; }
+    .modal-title { font-size: 18px; font-weight: 600; }
+    .modal-price { font-size: 20px; font-weight: 600; color: var(--accent); }
+    .modal-row { font-size: 13px; color: var(--muted); }
+    .modal-row strong { color: var(--text); font-weight: 500; }
+    .extra-specs { margin-top: 4px; border-top: 1px dashed var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .spec-line { font-size: 12px; color: var(--muted); white-space: pre-line; }
+    .spec-line strong { color: var(--text); font-weight: 500; }
+    .variant-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .variant-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; cursor: pointer; }
+    .variant-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .modal-actions { margin-top: auto; padding-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .qty-box { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg); }
+    .qty-box button { width: 38px; height: 40px; border: none; background: transparent; font-size: 18px; cursor: pointer; color: var(--text); }
+    .qty-box span { min-width: 36px; text-align: center; font-size: 14px; font-weight: 600; }
+    .add-cart-btn { flex: 1; min-width: 150px; height: 40px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .add-cart-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .feedback-msg { font-size: 12px; color: var(--ok); min-height: 18px; }
+
+    /* Cart Drawer */
+    .drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: none; justify-content: flex-end; z-index: 1200; }
+    .drawer-backdrop.open { display: flex; }
+    .drawer { width: 100%; max-width: 450px; background: var(--card); height: 100%; display: flex; flex-direction: column; box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14); }
+    .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .drawer-head h2 { font-size: 17px; font-weight: 600; }
+    .restore-bar { padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; gap: 8px; align-items: center; }
+    .restore-input { flex: 1; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: #fff; text-transform: uppercase; }
+    .drawer-body { padding: 12px 18px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .cart-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; gap: 10px; background: var(--bg); }
+    .cart-item img { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; background: #ece7e0; flex-shrink: 0; }
+    .cart-item-info { flex: 1; min-width: 0; }
+    .cart-item-title { font-size: 13px; font-weight: 600; }
+    .cart-item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .cart-item-bottom { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .mini-qty { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+    .mini-qty button { width: 28px; height: 28px; border: none; background: transparent; cursor: pointer; font-size: 15px; }
+    .mini-qty span { padding: 0 8px; font-size: 12px; }
+    .remove-btn { border: none; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; }
+
+    .drawer-foot { padding: 12px 18px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--card); overflow-y: auto; max-height: 66vh; }
+    .fulfillment-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .fulfillment-btn {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--text); font-size: 12px; cursor: pointer; text-align: left;
+    }
+    .fulfillment-btn.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .calc-lines { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .calc-line { display: flex; justify-content: space-between; }
+    .calc-line.discount { color: var(--ok); font-weight: 500; }
+    .promo-hint { font-size: 11px; color: var(--accent); background: var(--badge-bg); padding: 6px 10px; border-radius: 6px; }
+    .summary-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; padding-top: 4px; border-top: 1px dashed var(--border); }
+    .order-code-box {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; background: #f6f2ec; font-size: 12px;
+    }
+    .order-code-box.show { display: flex; }
+    .order-code-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 13px; }
+    .pickup-unlock-box {
+      display: none; border: 1px dashed var(--ok); background: #f4f9f6; border-radius: 8px;
+      padding: 8px 10px; font-size: 12px; color: var(--text);
+    }
+    .pickup-unlock-box.show { display: block; }
+    .pay-box {
+      font-size: 11px; color: var(--muted); background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; line-height: 1.55;
+    }
+    .pay-box strong { color: var(--text); }
+    .order-preview { width: 100%; min-height: 110px; border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 11px; font-family: inherit; background: var(--bg); color: var(--text); resize: vertical; display: none; }
+    .order-preview.show { display: block; }
+    .drawer-btns { display: flex; gap: 8px; }
+    .drawer-btns .btn { flex: 1; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px);
+      background: var(--accent); color: #fff; padding: 9px 16px; border-radius: 999px;
+      font-size: 13px; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 2000;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Rita's Journaling Nook</h1>
+        <div class="subtitle" id="subtitleText">Molinta 商品图录 · 满 $50 享 9.5 折 · 满 $99 包邮</div>
+      </div>
+      <div class="header-right">
+        <div class="view-toggle">
+          <button class="view-btn active" data-view="grid" id="viewGridBtn" type="button">大图</button>
+          <button class="view-btn" data-view="list" id="viewListBtn" type="button">小图列表</button>
+        </div>
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="zh" type="button">中文</button>
+          <button class="lang-btn" data-lang="en" type="button">EN</button>
+        </div>
+        <button class="cart-trigger" id="openCartBtn" type="button">
+          <span id="cartBtnText">购物车</span>
+          <span class="cart-badge" id="cartBadge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="social-bar" id="socialBar">
+      <span><strong>Instagram:</strong> ritaritazhou</span>
+      <span><strong>Facebook:</strong> Minyi Zhou</span>
+      <span><strong>WeChat:</strong> _Rita90</span>
+      <span><strong>EMT / PayPal:</strong> ritazhou9008@gmail.com</span>
+      <span><strong>Pickup Area:</strong> L9G 0H2</span>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="searchInput" class="search-box" placeholder="搜索商品名称、编号、规格…" />
+      <button class="btn" id="refreshBtn" type="button">刷新数据</button>
+    </div>
+
+    <div class="categories" id="categoryBar"></div>
+    <div class="meta-bar">
+      <div id="rangeLabel">加载中…</div>
+      <div id="statusBar"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="pagination" id="pagination"></div>
+  </div>
+
+  <!-- Product Modal -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modal">
+      <div class="gallery-col">
+        <div class="gallery-stage" id="galleryStage"></div>
+        <div class="thumbs-row" id="thumbsRow"></div>
+      </div>
+      <div class="modal-info">
+        <div class="modal-top">
+          <div class="modal-row" id="modalId"></div>
+          <button class="modal-close" id="modalClose" aria-label="Close" type="button">×</button>
+        </div>
+        <div class="modal-title" id="modalTitle"></div>
+        <div class="modal-price" id="modalPrice"></div>
+        <div class="modal-row" id="modalCategory"></div>
+        <div class="modal-row" id="modalVariantWrap"></div>
+        <div class="modal-row" id="modalSpecs"></div>
+        <div class="modal-row" id="modalStock"></div>
+        <div class="extra-specs" id="modalExtraSpecs"></div>
+        <div class="feedback-msg" id="modalFeedback"></div>
+        <div class="modal-actions">
+          <div class="qty-box">
+            <button type="button" id="qtyMinus">−</button>
+            <span id="modalQty">1</span>
+            <button type="button" id="qtyPlus">+</button>
+          </div>
+          <button type="button" class="add-cart-btn" id="addToCartBtn">加入购物车</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop">
+    <div class="drawer" role="dialog" aria-label="Shopping Cart">
+      <div class="drawer-head">
+        <h2 id="drawerTitle">购物车</h2>
+        <button class="modal-close" id="closeCartBtn" type="button">×</button>
+      </div>
+      <div class="restore-bar">
+        <input type="text" class="restore-input" id="restoreCodeInput" placeholder="输入48h内订单码恢复…" />
+        <button type="button" class="btn btn-sm" id="restoreCodeBtn">恢复</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-foot">
+        <div class="fulfillment-box">
+          <button type="button" class="fulfillment-btn active" id="modePickupBtn" data-mode="pickup">
+            <div><strong>自提 Pickup</strong></div>
+            <div style="opacity:.8">L9G 0H2 · $0</div>
+          </button>
+          <button type="button" class="fulfillment-btn" id="modeShipBtn" data-mode="shipping">
+            <div><strong>邮寄 Shipping</strong></div>
+            <div style="opacity:.8">≤6件 $3.99 / &gt;6件 $10</div>
+          </button>
+        </div>
+
+        <div class="promo-hint" id="promoHint">满 $50 自动 9.5 折 · 满 $99 包邮</div>
+        <div class="calc-lines">
+          <div class="calc-line"><span id="subtotalLabel">商品小计</span><span id="cartSubtotal">$0.00</span></div>
+          <div class="calc-line discount"><span id="discountLabel">满 $50 享 9.5 折</span><span id="cartDiscount">-$0.00</span></div>
+          <div class="calc-line"><span id="shippingLabel">运费</span><span id="cartShipping">$0.00</span></div>
+        </div>
+        <div class="summary-row">
+          <span id="totalLabel">预计合计</span>
+          <span id="cartTotal">$0.00</span>
+        </div>
+
+        <div class="order-code-box" id="orderCodeBox">
+          <div>
+            <span id="orderCodeLabel">订单码：</span>
+            <span class="order-code-val" id="orderCodeValue"></span>
+          </div>
+          <button type="button" class="btn btn-sm" id="copyCodeBtn">复制码</button>
+        </div>
+
+        <div class="pickup-unlock-box" id="pickupUnlockBox">
+          <div id="pickupStatusText">已选当地自提（邮编：L9G 0H2）。完成转账/支付并备注订单码后，点击下方确认解锁详细地址。</div>
+          <button type="button" class="btn btn-sm btn-primary" style="margin-top:6px;" id="unlockPickupBtn">我已完成付款，显示详细自提地址</button>
+        </div>
+
+        <div class="pay-box" id="payBox"></div>
+        <textarea class="order-preview" id="orderPreview" readonly></textarea>
+        <div class="drawer-btns">
+          <button class="btn" id="clearCartBtn" type="button">清空</button>
+          <button class="btn btn-primary" id="confirmOrderBtn" type="button">确认清单并生成码</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRH3mdOCc6_Vul8wjI4swmRYUKbzyUb4TyCDd1jal8o60Xlcz3ZCCoAsx0io-RYAvz5yncCPwksF5sb/pub?gid=0&single=true&output=csv";
+    const ORDER_SYNC_URL = "";
+    const PICKUP_POSTAL = "L9G 0H2";
+    const PICKUP_FULL_ADDRESS = "42 Farley lane";
+    const PAYMENT_EMAIL = "ritazhou9008@gmail.com";
+
+    const CART_STORAGE_KEY = "rjn_cart_v1";
+    const SAVED_ORDERS_KEY = "rjn_saved_orders_48h_v1";
+    const ORDER_TTL_MS = 48 * 60 * 60 * 1000;
+    const PAGE_SIZE = 25;
+
+    const I18N = {
+      zh: {
+        subtitle: "Molinta 商品图录 · 满 $50 享 9.5 折 · 满 $99 包邮",
+        viewGrid: "大图", viewList: "小图列表", searchPlaceholder: "搜索商品名称、编号、规格…",
+        refresh: "刷新数据", cartBtn: "购物车", drawerTitle: "购物车",
+        restorePlaceholder: "输入48h内订单码恢复…", restoreBtn: "恢复",
+        restoreNotFound: "未找到该订单码或已超过 48 小时", restoreOk: "已恢复 48 小时内购物车",
+        promoHint: "满 $50 自动 9.5 折 · 满 $99 包邮",
+        promoNeed50: n => `再买 $${n.toFixed(2)} 享 9.5 折`,
+        promoNeed99: n => `已享 9.5 折！再买 $${n.toFixed(2)} 享包邮`,
+        promoFreeShip: "已享 9.5 折 + 满 $99 包邮",
+        subtotal: "商品小计", discount: "满 $50 享 9.5 折",
+        shippingFree: "免运费 ($0.00)",
+        shippingPickup: "当地自提 ($0.00)",
+        shippingLetter: "无追踪信件/分装 (≤6件 $3.99)",
+        shippingParcel: "邮寄一口价 (>6件 $10.00)",
+        total: "预计合计", clear: "清空", confirmOrder: "确认清单并生成码",
+        orderCodeLabel: "订单码：", copyCode: "复制码", codeCopied: "订单码已复制",
+        listCopied: "订单码与清单已复制，支付请备注订单码",
+        cartEmpty: "购物车还是空的，点开商品卡片就能选款加入。",
+        addToCart: "加入购物车", added: n => `已加入 ${n} 件到购物车`,
+        soldOut: "已售罄 / 库存不足", maxStockTip: n => `最多可加 ${n} 件`,
+        loading: "正在读取 Google Sheets 数据…", emptySheet: "表格目前没有商品数据。",
+        loadError: "读取失败：", loadErrorTip: "（请确认表格已发布为 CSV 且网络可访问 Google）",
+        all: "全部", uncategorized: "未分类", unnamed: "未命名商品", noImage: "暂无图片",
+        imgFail: "图片加载失败", tbdPrice: "待定价", stockPrefix: "库存 ",
+        multiOptionBadge: n => `${n}款可选`,
+        rangeText: (start, end, total, page, pages) =>
+          total === 0 ? "共 0 件商品" : `第 ${start}–${end} 件 / 共 ${total} 件（第 ${page}/${pages} 页，每页最多 ${PAGE_SIZE} 件）`,
+        prevPage: "上一页", nextPage: "下一页", noMatch: "没有找到匹配的商品。",
+        labelId: "编号：", labelCategory: "分类：", labelVariant: "选择款式：",
+        labelSpecs: "规格参数：", labelStock: "当前库存：", defaultVariant: "默认款式", remove: "移除",
+        pickupLocked: `自提区域：${PICKUP_POSTAL}。付款并备注订单码后，点击下方确认解锁详细自提地址。`,
+        pickupUnlockedBtn: "我已完成付款，显示详细自提地址",
+        pickupUnlockedText: `已确认解锁详细自提地址：${PICKUP_FULL_ADDRESS}（${PICKUP_POSTAL}，请预约取货）。`,
+        payTitle: "结算方式（EMT 与 PayPal 同邮箱，请务必备注订单码）：",
+        payEmt: `EMT / PayPal：${PAYMENT_EMAIL}（咨询同号）`,
+        payCash: `现金自提（区域 ${PICKUP_POSTAL}，预约确认）`,
+        payShipRule: "邮寄说明：6件以内分装可选无追踪信件 $3.99；6件以上一口价 $10.00（满 $99 包邮）。",
+        orderHeader: "【Rita's Journaling Nook 订单清单】",
+        orderCodeLine: code => `订单码：${code}（48小时内可恢复）`,
+        orderModePickup: `取货方式：自提（区域 ${PICKUP_POSTAL}）`,
+        orderModeShip: qty => `取货方式：邮寄（共 ${qty} 件）`,
+        orderSubtotal: "商品小计", orderDiscount: "9.5折优惠", orderShipping: "运费",
+        orderTotal: "预计合计",
+        orderPayLine: `支付：EMT/PayPal ${PAYMENT_EMAIL} 或现金自提 · 请务必备注订单码`
+      },
+      en: {
+        subtitle: "Molinta Catalog · 5% off $50+ · Free shipping $99+",
+        viewGrid: "Large", viewList: "Compact", searchPlaceholder: "Search name, SKU, or specs…",
+        refresh: "Refresh", cartBtn: "Cart", drawerTitle: "Shopping Cart",
+        restorePlaceholder: "Enter 48h order code…", restoreBtn: "Restore",
+        restoreNotFound: "Code not found or expired (>48h)", restoreOk: "Cart restored (within 48h)",
+        promoHint: "5% off $50+ · Free shipping $99+",
+        promoNeed50: n => `Add $${n.toFixed(2)} for 5% off`,
+        promoNeed99: n => `5% off applied! Add $${n.toFixed(2)} for free shipping`,
+        promoFreeShip: "5% off + Free shipping unlocked",
+        subtotal: "Subtotal", discount: "5% off ($50+)",
+        shippingFree: "FREE ($0.00)",
+        shippingPickup: "Local Pickup ($0.00)",
+        shippingLetter: "Untracked Lettermail (≤6 items $3.99)",
+        shippingParcel: "Flat-rate Shipping (>6 items $10.00)",
+        total: "Est. Total", clear: "Clear", confirmOrder: "Confirm & Generate Code",
+        orderCodeLabel: "Code: ", copyCode: "Copy Code", codeCopied: "Order code copied",
+        listCopied: "Code & order list copied. Include code in payment note.",
+        cartEmpty: "Your cart is empty. Open any item to pick an option and add.",
+        addToCart: "Add to Cart", added: n => `Added ${n} to cart`,
+        soldOut: "Sold out / Insufficient stock", maxStockTip: n => `Max ${n} available`,
+        loading: "Loading data from Google Sheets…", emptySheet: "No items found in the sheet.",
+        loadError: "Failed to load: ", loadErrorTip: " (Check if CSV is published and Google is reachable)",
+        all: "All", uncategorized: "Uncategorized", unnamed: "Untitled Item", noImage: "No image",
+        imgFail: "Image failed to load", tbdPrice: "TBD", stockPrefix: "Stock: ",
+        multiOptionBadge: n => `${n} options`,
+        rangeText: (start, end, total, page, pages) =>
+          total === 0 ? "0 items" : `${start}–${end} of ${total} items (Page ${page}/${pages}, max ${PAGE_SIZE}/page)`,
+        prevPage: "Prev", nextPage: "Next", noMatch: "No matching items found.",
+        labelId: "ID: ", labelCategory: "Category: ", labelVariant: "Option: ",
+        labelSpecs: "Specs: ", labelStock: "Stock: ", defaultVariant: "Default", remove: "Remove",
+        pickupLocked: `Pickup area: ${PICKUP_POSTAL}. After paying with order code in note, unlock full address below.`,
+        pickupUnlockedBtn: "I have paid — show full pickup address",
+        pickupUnlockedText: `Unlocked pickup address: ${PICKUP_FULL_ADDRESS} (${PICKUP_POSTAL}, appointment required).`,
+        payTitle: "Payment (Same email for EMT & PayPal, include order code):",
+        payEmt: `EMT / PayPal: ${PAYMENT_EMAIL} (same for inquiries)`,
+        payCash: `Cash Pickup (${PICKUP_POSTAL}, by appointment)`,
+        payShipRule: "Shipping: ≤6 items untracked lettermail $3.99; >6 items flat $10.00 (Free $99+).",
+        orderHeader: "[Rita's Journaling Nook Order]",
+        orderCodeLine: code => `Order Code: ${code} (recoverable for 48h)`,
+        orderModePickup: `Fulfillment: Local Pickup (${PICKUP_POSTAL})`,
+        orderModeShip: qty => `Fulfillment: Shipping (${qty} items)`,
+        orderSubtotal: "Subtotal", orderDiscount: "5% Discount", orderShipping: "Shipping",
+        orderTotal: "Est. Total",
+        orderPayLine: `Payment: EMT/PayPal ${PAYMENT_EMAIL} or Cash Pickup · Include code in note`
+      }
+    };
+
+    const KNOWN_KEYS = new Set(["id","category","category_en","name","name_en","variant","variant_en","specs","specs_en","image","price","stock","status"]);
+
+    let currentLang = localStorage.getItem("rjn_lang") || "zh";
+    let currentView = localStorage.getItem("rjn_view") || "grid";
+    let fulfillmentMode = localStorage.getItem("rjn_fulfillment") || "pickup";
+    let pickupUnlocked = false;
+    let currentPage = 1, allItems = [], selectedCategoryKey = "__ALL__";
+    let activeModalItem = null, activeVariantIdx = 0, activeGalleryIdx = 0, activeModalQty = 1;
+    let cart = loadCart(), lastOrderCode = "";
+
+    const t = k => I18N[currentLang][k];
+    const splitPipe = s => s ? String(s).split(/\s*[|｜]\s*/).map(x => x.trim()).filter(Boolean) : [];
+    const pickByIdx = (list, i) => (!list || !list.length) ? "" : (list[i] !== undefined ? list[i] : list[0]);
+    const getDisplayField = (item, zh, en, fb = "") => currentLang === "en" ? (item[en] || item[zh] || fb) : (item[zh] || item[en] || fb);
+    const escapeHtml = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const parsePriceNum = val => { const m = String(val || "").replace(/,/g, "").match(/[\d.]+/); return m ? Number(m[0]) : 0; };
+    const parseStockNum = val => { const raw = String(val || "").trim(); if (raw === "") return null; const m = raw.match(/\d+/); return m ? Number(m[0]) : null; };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+    function loadCart() { try { const p = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "[]"); return Array.isArray(p) ? p : []; } catch (_) { return []; } }
+    function saveCart() {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      document.getElementById("cartBadge").textContent = String(cart.reduce((s, e) => s + e.qty, 0));
+    }
+    function pruneAndLoadOrders() {
+      const now = Date.now();
+      let map = {};
+      try { map = JSON.parse(localStorage.getItem(SAVED_ORDERS_KEY) || "{}") || {}; } catch (_) { map = {}; }
+      const pruned = {};
+      Object.entries(map).forEach(([code, rec]) => { if (rec && rec.expiresAt && rec.expiresAt > now) pruned[code] = rec; });
+      localStorage.setItem(SAVED_ORDERS_KEY, JSON.stringify(pruned));
+      return pruned;
+    }
+    function generateOrderCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let rand = "";
+      for (let i = 0; i < 8; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+      return "RJN-" + rand;
+    }
+
+    function calcTotals() {
+      const itemCount = cart.reduce((s, e) => s + e.qty, 0);
+      const subtotal = cart.reduce((s, e) => s + e.priceNum * e.qty, 0);
+      const discount = subtotal >= 50 ? subtotal * 0.05 : 0;
+      const afterDiscount = subtotal - discount;
+      const freeShipping = subtotal > 0 && afterDiscount >= 99;
+      let shipping = 0;
+      let shippingLabelText = t("shippingFree");
+      if (subtotal === 0) {
+        shipping = 0;
+        shippingLabelText = t("shippingFree");
+      } else if (freeShipping) {
+        shipping = 0;
+        shippingLabelText = t("shippingFree");
+      } else if (fulfillmentMode === "pickup") {
+        shipping = 0;
+        shippingLabelText = t("shippingPickup");
+      } else if (itemCount <= 6) {
+        shipping = 3.99;
+        shippingLabelText = t("shippingLetter");
+      } else {
+        shipping = 10.0;
+        shippingLabelText = t("shippingParcel");
+      }
+      return { itemCount, subtotal, discount, afterDiscount, freeShipping, shipping, shippingLabelText, total: afterDiscount + shipping };
+    }
+
+    function extractDriveId(url) {
+      const s = String(url || "").trim();
+      for (const re of [/\/file\/d\/([a-zA-Z0-9_-]+)/, /[?&]id=([a-zA-Z0-9_-]+)/, /\/d\/([a-zA-Z0-9_-]+)/]) {
+        const m = s.match(re); if (m) return m[1];
+      }
+      return "";
+    }
+    function getImageCandidates(rawUrl) {
+      const clean = String(rawUrl || "").trim();
+      if (!clean) return [];
+      const id = extractDriveId(clean);
+      if (!id) return [clean];
+      return [
+        `https://lh3.googleusercontent.com/d/${id}=w1000`,
+        `https://drive.google.com/thumbnail?id=${id}&sz=w1000`,
+        `https://drive.google.com/uc?export=view&id=${id}`
+      ];
+    }
+    function renderImgTag(rawUrl, alt, className = "", eager = false) {
+      const urls = getImageCandidates(rawUrl);
+      if (!urls.length) return "";
+      const encoded = encodeURIComponent(JSON.stringify(urls));
+      return `<img src="${escapeHtml(urls[0])}" alt="${escapeHtml(alt)}" class="${className}" ${eager ? "" : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallbacks="${encoded}" data-step="0" onerror="handleImgFallback(this)" />`;
+    }
+    function handleImgFallback(img) {
+      try {
+        const urls = JSON.parse(decodeURIComponent(img.dataset.fallbacks || "[]"));
+        const next = Number(img.dataset.step || "0") + 1;
+        if (next < urls.length) { img.dataset.step = String(next); img.src = urls[next]; return; }
+      } catch (_) {}
+      img.parentElement.innerHTML = t("imgFail");
+    }
+
+    function parseCSV(text) {
+      const rows = []; let row = [], cell = "", inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i + 1];
+        if (ch === '"' && inQuotes && next === '"') { cell += '"'; i++; }
+        else if (ch === '"') { inQuotes = !inQuotes; }
+        else if (ch === "," && !inQuotes) { row.push(cell.trim()); cell = ""; }
+        else if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell.trim()); if (row.some(v => v !== "")) rows.push(row);
+          row = []; cell = "";
+        } else { cell += ch; }
+      }
+      if (cell.length || row.length) { row.push(cell.trim()); if (row.some(v => v !== "")) rows.push(row); }
+      return rows;
+    }
+    const normalizeHeader = h => (h || "").replace(/^\uFEFF/, "").trim().toLowerCase();
+
+    function applyStaticText() {
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.getElementById("subtitleText").textContent = t("subtitle");
+      document.getElementById("viewGridBtn").textContent = t("viewGrid");
+      document.getElementById("viewListBtn").textContent = t("viewList");
+      document.getElementById("viewGridBtn").classList.toggle("active", currentView === "grid");
+      document.getElementById("viewListBtn").classList.toggle("active", currentView === "list");
+      document.getElementById("grid").classList.toggle("list-mode", currentView === "list");
+      document.getElementById("searchInput").placeholder = t("searchPlaceholder");
+      document.getElementById("refreshBtn").textContent = t("refresh");
+      document.getElementById("cartBtnText").textContent = t("cartBtn");
+      document.getElementById("drawerTitle").textContent = t("drawerTitle");
+      document.getElementById("restoreCodeInput").placeholder = t("restorePlaceholder");
+      document.getElementById("restoreCodeBtn").textContent = t("restoreBtn");
+      document.getElementById("subtotalLabel").textContent = t("subtotal");
+      document.getElementById("discountLabel").textContent = t("discount");
+      document.getElementById("totalLabel").textContent = t("total");
+      document.getElementById("clearCartBtn").textContent = t("clear");
+      document.getElementById("confirmOrderBtn").textContent = t("confirmOrder");
+      document.getElementById("orderCodeLabel").textContent = t("orderCodeLabel");
+      document.getElementById("copyCodeBtn").textContent = t("copyCode");
+      document.getElementById("addToCartBtn").textContent = t("addToCart");
+      document.getElementById("unlockPickupBtn").textContent = t("pickupUnlockedBtn");
+      document.getElementById("payBox").innerHTML =
+        `<strong>${t("payTitle")}</strong><br/>• ${t("payEmt")}<br/>• ${t("payCash")}<br/>• ${t("payShipRule")}`;
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.toggle("active", b.dataset.lang === currentLang));
+      syncFulfillmentButtons();
+    }
+
+    function syncFulfillmentButtons() {
+      document.getElementById("modePickupBtn").classList.toggle("active", fulfillmentMode === "pickup");
+      document.getElementById("modeShipBtn").classList.toggle("active", fulfillmentMode === "shipping");
+      const box = document.getElementById("pickupUnlockBox");
+      box.classList.toggle("show", fulfillmentMode === "pickup" && cart.length > 0);
+      document.getElementById("pickupStatusText").textContent = pickupUnlocked ? t("pickupUnlockedText") : t("pickupLocked");
+      document.getElementById("unlockPickupBtn").style.display = pickupUnlocked ? "none" : "inline-block";
+    }
+
+    async function loadData() {
+      const statusBar = document.getElementById("statusBar");
+      statusBar.textContent = t("loading");
+      try {
+        const res = await fetch(CSV_URL + "&_t=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const rows = parseCSV(await res.text());
+        if (rows.length < 2) { allItems = []; statusBar.textContent = t("emptySheet"); render(); return; }
+        const rawHeaders = rows[0].map(h => (h || "").replace(/^\uFEFF/, "").trim());
+        const headers = rawHeaders.map(normalizeHeader);
+        const get = (r, name, fb) => { const i = headers.indexOf(name); return i >= 0 ? (r[i] || "").trim() : (fb !== undefined ? (r[fb] || "").trim() : ""); };
+        allItems = rows.slice(1).map(r => {
+          const extra = {};
+          headers.forEach((h, idx) => {
+            if (h && !KNOWN_KEYS.has(h) && (r[idx] || "").trim() !== "") extra[h] = { label: rawHeaders[idx], value: (r[idx] || "").trim() };
+          });
+          return {
+            id: get(r,"id",0), category: get(r,"category",1), category_en: get(r,"category_en"),
+            name: get(r,"name",2), name_en: get(r,"name_en"), variant: get(r,"variant",3), variant_en: get(r,"variant_en"),
+            specs: get(r,"specs",4), specs_en: get(r,"specs_en"), image: get(r,"image",5),
+            price: get(r,"price",6), stock: get(r,"stock",7), status: get(r,"status",8), extra
+          };
+        }).filter(item => (item.id || item.name || item.name_en || item.image) && !/^(draft|inactive|archived|off|下架)$/i.test(item.status));
+        statusBar.textContent = ""; currentPage = 1; renderCategories(); render();
+      } catch (err) {
+        statusBar.textContent = t("loadError") + err.message + t("loadErrorTip");
+      }
+    }
+
+    function renderCategories() {
+      const bar = document.getElementById("categoryBar");
+      const map = new Map();
+      allItems.forEach(item => {
+        const key = item.category || item.category_en || "__NONE__";
+        if (!map.has(key)) map.set(key, key === "__NONE__" ? t("uncategorized") : getDisplayField(item, "category", "category_en", t("uncategorized")));
+      });
+      const entries = [["__ALL__", t("all")], ...Array.from(map.entries())];
+      bar.innerHTML = entries.map(([k, l]) => `<button class="pill ${k === selectedCategoryKey ? "active" : ""}" data-cat="${escapeHtml(k)}" type="button">${escapeHtml(l)}</button>`).join("");
+      bar.querySelectorAll(".pill").forEach(btn => btn.addEventListener("click", () => { selectedCategoryKey = btn.dataset.cat; currentPage = 1; renderCategories(); render(); }));
+    }
+
+    function formatCardPrice(priceStr) {
+      const list = splitPipe(priceStr);
+      if (!list.length) return t("tbdPrice");
+      const uniq = [...new Set(list)];
+      return uniq.length === 1 ? "$" + uniq[0] : "$" + uniq[0] + " – $" + uniq[uniq.length - 1];
+    }
+
+    function getFilteredItems() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      return allItems.filter(item => {
+        const catKey = item.category || item.category_en || "__NONE__";
+        const matchCat = selectedCategoryKey === "__ALL__" || catKey === selectedCategoryKey;
+        const extraText = Object.values(item.extra || {}).map(e => e.value).join(" ");
+        const matchQ = !q || [item.id,item.name,item.name_en,item.category,item.category_en,item.variant,item.variant_en,item.specs,item.specs_en,extraText].some(v => (v||"").toLowerCase().includes(q));
+        return matchCat && matchQ;
+      });
+    }
+
+    function render() {
+      const filtered = getFilteredItems();
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+      document.getElementById("rangeLabel").textContent = t("rangeText")(total ? startIdx + 1 : 0, Math.min(startIdx + pageItems.length, total), total, currentPage, totalPages);
+      const grid = document.getElementById("grid");
+      grid.classList.toggle("list-mode", currentView === "list");
+      if (!pageItems.length) { grid.innerHTML = `<div class="status-bar">${t("noMatch")}</div>`; document.getElementById("pagination").innerHTML = ""; return; }
+      grid.innerHTML = pageItems.map((item, i) => {
+        const displayName = getDisplayField(item, "name", "name_en", t("unnamed"));
+        const displayCat = getDisplayField(item, "category", "category_en", t("uncategorized"));
+        const variants = splitPipe(getDisplayField(item, "variant", "variant_en", ""));
+        const mainImg = pickByIdx(splitPipe(item.image), 0);
+        const stockDisplay = splitPipe(item.stock)[0] || "";
+        return `<div class="card" data-index="${i}">
+          <div class="img-wrap">${mainImg ? renderImgTag(mainImg, displayName) : t("noImage")}${variants.length > 1 ? `<span class="variant-badge">${t("multiOptionBadge")(variants.length)}</span>` : ""}</div>
+          <div class="card-body">
+            <div class="meta"><span>${escapeHtml(displayCat)}</span><span>${escapeHtml(item.id)}</span></div>
+            <div class="title">${escapeHtml(displayName)}</div>
+            <div class="bottom"><div class="price">${formatCardPrice(item.price)}</div><div class="stock">${stockDisplay !== "" ? t("stockPrefix") + escapeHtml(stockDisplay) : ""}</div></div>
+          </div>
+        </div>`;
+      }).join("");
+      grid.querySelectorAll(".card").forEach(card => card.addEventListener("click", () => openModal(pageItems[Number(card.dataset.index)], 0, 0, 1)));
+      renderPagination(totalPages);
+    }
+
+    function renderPagination(totalPages) {
+      const pag = document.getElementById("pagination");
+      if (totalPages <= 1) { pag.innerHTML = ""; return; }
+      const pages = [];
+      for (let p = 1; p <= totalPages; p++) {
+        if (p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1) pages.push(p);
+        else if (pages[pages.length - 1] !== "...") pages.push("...");
+      }
+      pag.innerHTML = `
+        <button class="btn" id="prevPageBtn" type="button" ${currentPage <= 1 ? "disabled" : ""}>${t("prevPage")}</button>
+        ${pages.map(p => p === "..." ? `<span class="page-info">…</span>` : `<button class="pill ${p === currentPage ? "active" : ""}" data-page="${p}" type="button">${p}</button>`).join("")}
+        <button class="btn" id="nextPageBtn" type="button" ${currentPage >= totalPages ? "disabled" : ""}>${t("nextPage")}</button>
+      `;
+      document.getElementById("prevPageBtn")?.addEventListener("click", () => { currentPage--; render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+      document.getElementById("nextPageBtn")?.addEventListener("click", () => { currentPage++; render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+      pag.querySelectorAll("button[data-page]").forEach(b => b.addEventListener("click", () => { currentPage = Number(b.dataset.page); render(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+    }
+
+    function buildGalleryList(item, variantIdx) {
+      const imgs = splitPipe(item.image);
+      const list = [...imgs];
+      Object.entries(item.extra || {}).forEach(([k, obj]) => {
+        if (/img|image|photo|gallery|pic/i.test(k)) splitPipe(obj.value).forEach(u => { if (!list.includes(u)) list.push(u); });
+      });
+      if (!list.length) return [];
+      const matched = imgs[variantIdx];
+      return matched && list.includes(matched) ? [matched, ...list.filter(u => u !== matched)] : list;
+    }
+
+    function renderGallery(item, displayName) {
+      const gallery = buildGalleryList(item, activeVariantIdx);
+      if (activeGalleryIdx >= gallery.length) activeGalleryIdx = 0;
+      const stage = document.getElementById("galleryStage");
+      const thumbs = document.getElementById("thumbsRow");
+      if (!gallery.length) { stage.innerHTML = `<span>${t("noImage")}</span>`; thumbs.innerHTML = ""; return; }
+      stage.innerHTML = `${renderImgTag(gallery[activeGalleryIdx], displayName, "", true)}${gallery.length > 1 ? `<button type="button" class="gallery-nav prev" id="galPrev">‹</button><button type="button" class="gallery-nav next" id="galNext">›</button>` : ""}`;
+      document.getElementById("galPrev")?.addEventListener("click", e => { e.stopPropagation(); activeGalleryIdx = (activeGalleryIdx - 1 + gallery.length) % gallery.length; renderGallery(item, displayName); });
+      document.getElementById("galNext")?.addEventListener("click", e => { e.stopPropagation(); activeGalleryIdx = (activeGalleryIdx + 1) % gallery.length; renderGallery(item, displayName); });
+      if (gallery.length > 1) {
+        thumbs.innerHTML = gallery.map((url, idx) => `<button type="button" class="thumb-btn ${idx === activeGalleryIdx ? "active" : ""}" data-gidx="${idx}">${renderImgTag(url, `${displayName} ${idx + 1}`)}</button>`).join("");
+        thumbs.querySelectorAll(".thumb-btn").forEach(btn => btn.addEventListener("click", () => { activeGalleryIdx = Number(btn.dataset.gidx); renderGallery(item, displayName); }));
+      } else thumbs.innerHTML = "";
+    }
+
+    function openModal(item, variantIdx = 0, galleryIdx = 0, qty = 1) {
+      activeModalItem = item; activeVariantIdx = variantIdx; activeGalleryIdx = galleryIdx;
+      const displayName = getDisplayField(item, "name", "name_en", t("unnamed"));
+      const displayCat = getDisplayField(item, "category", "category_en", "");
+      const variants = splitPipe(getDisplayField(item, "variant", "variant_en", ""));
+      const curSpecs = pickByIdx(splitPipe(getDisplayField(item, "specs", "specs_en", "")), variantIdx);
+      const curPrice = pickByIdx(splitPipe(item.price), variantIdx);
+      const curStockRaw = pickByIdx(splitPipe(item.stock), variantIdx);
+      const maxStock = parseStockNum(curStockRaw);
+      activeModalQty = maxStock === 0 ? 0 : Math.max(1, maxStock !== null ? Math.min(qty, maxStock) : qty);
+      renderGallery(item, displayName);
+      document.getElementById("modalId").innerHTML = item.id ? `<strong>${t("labelId")}</strong>${escapeHtml(item.id)}` : "";
+      document.getElementById("modalTitle").textContent = displayName;
+      document.getElementById("modalPrice").textContent = curPrice ? "$" + curPrice : t("tbdPrice");
+      document.getElementById("modalCategory").innerHTML = displayCat ? `<strong>${t("labelCategory")}</strong>${escapeHtml(displayCat)}` : "";
+      const vw = document.getElementById("modalVariantWrap");
+      if (variants.length) {
+        vw.innerHTML = `<strong>${t("labelVariant")}</strong><div class="variant-group">${variants.map((v, idx) => `<button type="button" class="variant-btn ${idx === variantIdx ? "active" : ""}" data-vidx="${idx}">${escapeHtml(v)}</button>`).join("")}</div>`;
+        vw.querySelectorAll(".variant-btn").forEach(b => b.addEventListener("click", () => openModal(item, Number(b.dataset.vidx), 0, 1)));
+      } else vw.innerHTML = "";
+      document.getElementById("modalSpecs").innerHTML = curSpecs ? `<strong>${t("labelSpecs")}</strong>${escapeHtml(curSpecs)}` : "";
+      document.getElementById("modalStock").innerHTML = curStockRaw !== "" ? `<strong>${t("labelStock")}</strong>${escapeHtml(curStockRaw)}` : "";
+      const extraEntries = Object.entries(item.extra || {}).filter(([k]) => !/img|image|photo|gallery|pic/i.test(k));
+      document.getElementById("modalExtraSpecs").innerHTML = extraEntries.length
+        ? extraEntries.map(([k, obj]) => `<div class="spec-line"><strong>${escapeHtml(obj.label || k)}：</strong>${escapeHtml(pickByIdx(splitPipe(obj.value), variantIdx) || obj.value)}</div>`).join("")
+        : "";
+      document.getElementById("modalFeedback").textContent = "";
+      document.getElementById("modalQty").textContent = String(activeModalQty);
+      const addBtn = document.getElementById("addToCartBtn");
+      addBtn.disabled = maxStock === 0; addBtn.textContent = maxStock === 0 ? t("soldOut") : t("addToCart");
+      document.getElementById("modalBackdrop").classList.add("open");
+    }
+
+    function addActiveItemToCart() {
+      if (!activeModalItem || activeModalQty <= 0) return;
+      const item = activeModalItem;
+      const variantZh = pickByIdx(splitPipe(item.variant), activeVariantIdx) || t("defaultVariant");
+      const variantEn = pickByIdx(splitPipe(item.variant_en), activeVariantIdx) || variantZh;
+      const nameZh = item.name || item.name_en || t("unnamed");
+      const nameEn = item.name_en || item.name || t("unnamed");
+      const priceNum = parsePriceNum(pickByIdx(splitPipe(item.price), activeVariantIdx));
+      const maxStock = parseStockNum(pickByIdx(splitPipe(item.stock), activeVariantIdx));
+      const gallery = buildGalleryList(item, activeVariantIdx);
+      const thumb = gallery.length ? (getImageCandidates(gallery[0])[0] || "") : "";
+      const key = `${item.id || nameZh}__${activeVariantIdx}`;
+      const existing = cart.find(e => e.key === key);
+      const curInCart = existing ? existing.qty : 0;
+      const finalQty = maxStock !== null ? Math.min(curInCart + activeModalQty, maxStock) : curInCart + activeModalQty;
+      if (maxStock !== null && finalQty <= curInCart) { document.getElementById("modalFeedback").textContent = t("maxStockTip")(maxStock); return; }
+      if (existing) { existing.qty = finalQty; existing.maxStock = maxStock; }
+      else cart.push({ key, id: item.id, nameZh, nameEn, variantZh, variantEn, priceNum, qty: finalQty, maxStock, thumb });
+      saveCart();
+      const added = finalQty - curInCart;
+      document.getElementById("modalFeedback").textContent = t("added")(added);
+      showToast(t("added")(added));
+    }
+
+    function renderTotals() {
+      const { subtotal, discount, afterDiscount, shipping, shippingLabelText, total } = calcTotals();
+      document.getElementById("cartSubtotal").textContent = "$" + subtotal.toFixed(2);
+      document.getElementById("cartDiscount").textContent = "-$" + discount.toFixed(2);
+      document.getElementById("shippingLabel").textContent = shippingLabelText;
+      document.getElementById("cartShipping").textContent = "$" + shipping.toFixed(2);
+      document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
+      const hint = document.getElementById("promoHint");
+      if (subtotal === 0) hint.textContent = t("promoHint");
+      else if (subtotal < 50) hint.textContent = t("promoNeed50")(50 - subtotal);
+      else if (afterDiscount < 99) hint.textContent = t("promoNeed99")(99 - afterDiscount);
+      else hint.textContent = t("promoFreeShip");
+      syncFulfillmentButtons();
+    }
+
+    function renderCartDrawer() {
+      pruneAndLoadOrders();
+      const body = document.getElementById("drawerBody");
+      if (!cart.length) {
+        body.innerHTML = `<div class="status-bar">${t("cartEmpty")}</div>`;
+        renderTotals(); return;
+      }
+      body.innerHTML = cart.map((entry, idx) => {
+        const title = currentLang === "en" ? entry.nameEn : entry.nameZh;
+        const variant = currentLang === "en" ? entry.variantEn : entry.variantZh;
+        return `<div class="cart-item">
+          ${entry.thumb ? `<img src="${escapeHtml(entry.thumb)}" alt="${escapeHtml(title)}" referrerpolicy="no-referrer" />` : ""}
+          <div class="cart-item-info">
+            <div class="cart-item-title">${escapeHtml(title)}</div>
+            <div class="cart-item-meta">${escapeHtml(entry.id)} · ${escapeHtml(variant)} · $${entry.priceNum.toFixed(2)}</div>
+            <div class="cart-item-bottom">
+              <div class="mini-qty">
+                <button type="button" data-action="dec" data-idx="${idx}">−</button>
+                <span>${entry.qty}</span>
+                <button type="button" data-action="inc" data-idx="${idx}">+</button>
+              </div>
+              <button type="button" class="remove-btn" data-action="del" data-idx="${idx}">${t("remove")}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+      renderTotals();
+      body.querySelectorAll("button[data-action]").forEach(btn => btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx), action = btn.dataset.action, entry = cart[idx];
+        if (!entry) return;
+        if (action === "inc") { if (entry.maxStock !== null && entry.qty >= entry.maxStock) { showToast(t("maxStockTip")(entry.maxStock)); return; } entry.qty += 1; }
+        else if (action === "dec") { entry.qty -= 1; if (entry.qty <= 0) cart.splice(idx, 1); }
+        else if (action === "del") cart.splice(idx, 1);
+        saveCart(); renderCartDrawer();
+      }));
+    }
+
+    function buildOrderText(code) {
+      const { itemCount, subtotal, discount, shipping, shippingLabelText, total } = calcTotals();
+      const lines = [t("orderHeader"), t("orderCodeLine")(code), fulfillmentMode === "pickup" ? t("orderModePickup") : t("orderModeShip")(itemCount), "---"];
+      cart.forEach((e, i) => {
+        const title = currentLang === "en" ? e.nameEn : e.nameZh;
+        const variant = currentLang === "en" ? e.variantEn : e.variantZh;
+        lines.push(`${i + 1}. [${e.id}] ${title} - ${variant} × ${e.qty} ($${(e.priceNum * e.qty).toFixed(2)})`);
+      });
+      lines.push("---");
+      lines.push(`${t("orderSubtotal")}: $${subtotal.toFixed(2)}`);
+      if (discount > 0) lines.push(`${t("orderDiscount")}: -$${discount.toFixed(2)}`);
+      lines.push(`${t("orderShipping")} (${shippingLabelText}): $${shipping.toFixed(2)}`);
+      lines.push(`${t("orderTotal")}: $${total.toFixed(2)}`);
+      if (fulfillmentMode === "pickup" && pickupUnlocked) {
+        lines.push(`自提地址 / Pickup Address: ${PICKUP_FULL_ADDRESS}, ${PICKUP_POSTAL}`);
+      }
+      lines.push(t("orderPayLine"));
+      return lines.join("\n");
+    }
+
+    async function confirmAndGenerateOrder() {
+      if (!cart.length) return;
+      const code = generateOrderCode();
+      lastOrderCode = code;
+      const orders = pruneAndLoadOrders();
+      const totals = calcTotals();
+      const payload = { code, fulfillmentMode, pickupUnlocked, createdAt: Date.now(), expiresAt: Date.now() + ORDER_TTL_MS, cart: JSON.parse(JSON.stringify(cart)), totals };
+      orders[code] = payload;
+      localStorage.setItem(SAVED_ORDERS_KEY, JSON.stringify(orders));
+
+      if (ORDER_SYNC_URL) {
+        fetch(ORDER_SYNC_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(payload) }).catch(() => {});
+      }
+
+      document.getElementById("orderCodeValue").textContent = code;
+      document.getElementById("orderCodeBox").classList.add("show");
+      const text = buildOrderText(code);
+      const preview = document.getElementById("orderPreview");
+      preview.value = text; preview.classList.add("show");
+      try { await navigator.clipboard.writeText(text); showToast(t("listCopied")); }
+      catch (_) { preview.select(); showToast(t("listCopied")); }
+    }
+
+    document.querySelectorAll(".fulfillment-btn").forEach(btn => btn.addEventListener("click", () => {
+      fulfillmentMode = btn.dataset.mode;
+      localStorage.setItem("rjn_fulfillment", fulfillmentMode);
+      renderTotals();
+    }));
+
+    document.getElementById("unlockPickupBtn").addEventListener("click", () => {
+      pickupUnlocked = true;
+      syncFulfillmentButtons();
+      if (lastOrderCode) {
+        const preview = document.getElementById("orderPreview");
+        preview.value = buildOrderText(lastOrderCode);
+        preview.classList.add("show");
+      }
+    });
+
+    document.getElementById("copyCodeBtn").addEventListener("click", async () => {
+      if (!lastOrderCode) return;
+      try { await navigator.clipboard.writeText(lastOrderCode); } catch (_) {}
+      showToast(t("codeCopied"));
+    });
+
+    document.getElementById("restoreCodeBtn").addEventListener("click", () => {
+      const code = document.getElementById("restoreCodeInput").value.trim().toUpperCase();
+      if (!code) return;
+      const orders = pruneAndLoadOrders();
+      const rec = orders[code];
+      if (!rec || !Array.isArray(rec.cart)) { showToast(t("restoreNotFound")); return; }
+      cart = JSON.parse(JSON.stringify(rec.cart));
+      if (rec.fulfillmentMode) fulfillmentMode = rec.fulfillmentMode;
+      pickupUnlocked = Boolean(rec.pickupUnlocked);
+      lastOrderCode = code;
+      saveCart(); renderCartDrawer();
+      document.getElementById("orderCodeValue").textContent = code;
+      document.getElementById("orderCodeBox").classList.add("show");
+      showToast(t("restoreOk"));
+    });
+
+    document.querySelectorAll(".view-btn").forEach(b => b.addEventListener("click", () => { currentView = b.dataset.view; localStorage.setItem("rjn_view", currentView); applyStaticText(); render(); }));
+    document.querySelectorAll(".lang-btn").forEach(b => b.addEventListener("click", () => {
+      currentLang = b.dataset.lang; localStorage.setItem("rjn_lang", currentLang); currentPage = 1;
+      applyStaticText(); renderCategories(); render();
+      if (document.getElementById("modalBackdrop").classList.contains("open") && activeModalItem) openModal(activeModalItem, activeVariantIdx, activeGalleryIdx, activeModalQty);
+      if (document.getElementById("drawerBackdrop").classList.contains("open")) renderCartDrawer();
+    }));
+    document.getElementById("qtyMinus").addEventListener("click", () => { if (activeModalQty > 1) { activeModalQty -= 1; document.getElementById("modalQty").textContent = String(activeModalQty); } });
+    document.getElementById("qtyPlus").addEventListener("click", () => {
+      if (!activeModalItem) return;
+      const maxStock = parseStockNum(pickByIdx(splitPipe(activeModalItem.stock), activeVariantIdx));
+      if (maxStock !== null && activeModalQty >= maxStock) { document.getElementById("modalFeedback").textContent = t("maxStockTip")(maxStock); return; }
+      activeModalQty += 1; document.getElementById("modalQty").textContent = String(activeModalQty);
+    });
+    document.getElementById("addToCartBtn").addEventListener("click", addActiveItemToCart);
+    document.getElementById("openCartBtn").addEventListener("click", () => { renderCartDrawer(); document.getElementById("drawerBackdrop").classList.add("open"); });
+    document.getElementById("closeCartBtn").addEventListener("click", () => document.getElementById("drawerBackdrop").classList.remove("open"));
+    document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") document.getElementById("drawerBackdrop").classList.remove("open"); });
+    document.getElementById("clearCartBtn").addEventListener("click", () => { cart = []; pickupUnlocked = false; saveCart(); renderCartDrawer(); });
+    document.getElementById("confirmOrderBtn").addEventListener("click", confirmAndGenerateOrder);
+    document.getElementById("modalClose").addEventListener("click", () => document.getElementById("modalBackdrop").classList.remove("open"));
+    document.getElementById("modalBackdrop").addEventListener("click", e => { if (e.target.id === "modalBackdrop") document.getElementById("modalBackdrop").classList.remove("open"); });
+    document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; render(); });
+    document.getElementById("refreshBtn").addEventListener("click", loadData);
+
+    applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData();
+  </script>
+</body>
+</html>
