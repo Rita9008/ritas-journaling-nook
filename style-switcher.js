@@ -5,7 +5,7 @@
     {path:'index.html', en:'Atelier', zh:'法式纸品工作室', descriptionEn:'Warm cream · botanical details', descriptionZh:'奶油色 · 法式花草', color:'#eee5d7', accent:'#69765e', symbol:'✿'},
     {path:'snow.html', en:'Snow Edition', zh:'冬日余白', descriptionEn:'Misty blue · snowy pines', descriptionZh:'雾蓝色 · 雪地松林', color:'#e2edf3', accent:'#638497', symbol:'❄'},
     {path:'sakura.html', en:'Sakura Edition', zh:'樱花留白', descriptionEn:'Ivory · soft blush · cherry blossoms', descriptionZh:'米白 · 雾粉 · 樱花留白', color:'#f4e8e8', accent:'#96727c', symbol:'✿'},
-    {path:'teddy.html', en:'Cozy Teddy Edition', zh:'小熊礼物铺', descriptionEn:'Warm oat · teddy bears · little gifts', descriptionZh:'燕麦奶茶 · 小熊 · 温暖礼物', color:'#f2e4d1', accent:'#93674e', symbol:'♡'}
+    {path:'teddy.html', en:'Cozy Teddy Edition', zh:'小熊礼物铺', descriptionEn:'English vintage · navy · dusty rose', descriptionZh:'英式古董礼物店 · 海军蓝 · 暗玫瑰粉', color:'#e9d6dc', accent:'#243c59', symbol:'♡'}
   ];
   const sheet=document.createElement('style');
   sheet.textContent=`
