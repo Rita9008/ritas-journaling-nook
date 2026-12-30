@@ -13,7 +13,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px 14px 72px;
+      background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px 14px 96px;
     }
     .container { max-width: 1200px; margin: 0 auto; }
     header {
@@ -107,6 +107,40 @@
     .pagination { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
     .page-info { font-size: 13px; color: var(--muted); padding: 0 8px; }
 
+    /* Floating Mini Cart */
+    .fab-cart {
+      position: fixed; right: 16px; bottom: 18px; z-index: 900;
+      padding: 11px 16px; border-radius: 999px; border: 1px solid var(--accent);
+      background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(44, 40, 37, 0.25); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .mini-cart-popover {
+      position: fixed; right: 16px; bottom: 72px; width: min(340px, calc(100vw - 28px));
+      max-height: 400px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; box-shadow: 0 12px 32px rgba(44, 40, 37, 0.18);
+      z-index: 950; display: none; flex-direction: column; overflow: hidden;
+    }
+    .mini-cart-popover.open { display: flex; }
+    .mini-cart-head {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg);
+      display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600;
+    }
+    .mini-cart-body { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .mini-cart-item {
+      display: flex; gap: 8px; align-items: center; border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px; background: var(--bg);
+    }
+    .mini-cart-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+    .mini-cart-item-info { flex: 1; min-width: 0; font-size: 12px; }
+    .mini-cart-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+    .mini-cart-item-sub { color: var(--muted); font-size: 11px; }
+    .mini-cart-foot {
+      padding: 10px 12px; border-top: 1px solid var(--border); background: var(--card);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    /* Product Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: none;
       align-items: center; justify-content: center; padding: 12px; z-index: 1000;
@@ -138,7 +172,7 @@
     .thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .modal-info { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
     .modal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .modal-close { border: none; background: transparent; font-size: 24px; cursor: pointer; color: var(--muted); line-height: 1; }
+    .modal-close { border: none; background: transparent; font-size: 22px; cursor: pointer; color: var(--muted); line-height: 1; }
     .modal-title { font-size: 18px; font-weight: 600; }
     .modal-price { font-size: 20px; font-weight: 600; color: var(--accent); }
     .modal-row { font-size: 13px; color: var(--muted); }
@@ -173,17 +207,32 @@
     .cart-item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .cart-item-bottom { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .mini-qty { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
-    .mini-qty button { width: 28px; height: 28px; border: none; background: transparent; cursor: pointer; font-size: 15px; }
-    .mini-qty span { padding: 0 8px; font-size: 12px; }
+    .mini-qty button { width: 26px; height: 26px; border: none; background: transparent; cursor: pointer; font-size: 14px; }
+    .mini-qty span { padding: 0 7px; font-size: 12px; }
     .remove-btn { border: none; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
-    .drawer-foot { padding: 12px 18px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--card); overflow-y: auto; max-height: 66vh; }
+    .drawer-foot { padding: 12px 18px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--card); overflow-y: auto; max-height: 68vh; }
     .fulfillment-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .fulfillment-btn {
       padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
       color: var(--text); font-size: 12px; cursor: pointer; text-align: left;
     }
     .fulfillment-btn.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .pickup-slot-box {
+      display: none; border: 1px solid var(--border); background: var(--bg); border-radius: 8px;
+      padding: 8px 10px; flex-direction: column; gap: 6px; font-size: 12px;
+    }
+    .pickup-slot-box.show { display: flex; }
+    .pickup-slot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .pickup-slot-row input, .pickup-slot-row select {
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 12px;
+    }
+    .cal-actions { display: none; gap: 6px; flex-wrap: wrap; }
+    .cal-actions.show { display: flex; }
+    .cal-link {
+      flex: 1; text-align: center; text-decoration: none; padding: 6px 8px; border-radius: 6px;
+      border: 1px solid var(--accent); color: var(--accent); background: #fff; font-size: 11px; font-weight: 500;
+    }
     .calc-lines { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
     .calc-line { display: flex; justify-content: space-between; }
     .calc-line.discount { color: var(--ok); font-weight: 500; }
@@ -235,7 +284,7 @@
           <button class="lang-btn" data-lang="en" type="button">EN</button>
         </div>
         <button class="cart-trigger" id="openCartBtn" type="button">
-          <span id="cartBtnText">购物车</span>
+          <span id="cartBtnText">结算购物车</span>
           <span class="cart-badge" id="cartBadge">0</span>
         </button>
       </div>
@@ -261,6 +310,24 @@
     </div>
     <div class="grid" id="grid"></div>
     <div class="pagination" id="pagination"></div>
+  </div>
+
+  <!-- Floating Mini Cart -->
+  <button type="button" class="fab-cart" id="fabCartBtn">
+    <span id="fabCartLabel">🛒 购物车</span>
+    <span class="cart-badge" id="fabCartBadge">0</span>
+  </button>
+
+  <div class="mini-cart-popover" id="miniCartPopover">
+    <div class="mini-cart-head">
+      <span id="miniCartTitle">购物车预览</span>
+      <button class="modal-close" id="closeMiniCartBtn" type="button">×</button>
+    </div>
+    <div class="mini-cart-body" id="miniCartBody"></div>
+    <div class="mini-cart-foot">
+      <strong id="miniCartTotal">$0.00</strong>
+      <button type="button" class="btn btn-sm btn-primary" id="miniToDrawerBtn">展开结算</button>
+    </div>
   </div>
 
   <!-- Product Modal -->
@@ -295,7 +362,7 @@
     </div>
   </div>
 
-  <!-- Cart Drawer -->
+  <!-- Full Cart Drawer -->
   <div class="drawer-backdrop" id="drawerBackdrop">
     <div class="drawer" role="dialog" aria-label="Shopping Cart">
       <div class="drawer-head">
@@ -317,6 +384,26 @@
             <div><strong>邮寄 Shipping</strong></div>
             <div style="opacity:.8">≤6件 $3.99 / &gt;6件 $10</div>
           </button>
+        </div>
+
+        <div class="pickup-slot-box show" id="pickupSlotBox">
+          <div id="pickupSlotTitle"><strong>选择自提时间（10:00–17:00，每档1小时）：</strong></div>
+          <div class="pickup-slot-row">
+            <input type="date" id="pickupDateInput" />
+            <select id="pickupHourSelect">
+              <option value="10">10:00 – 11:00</option>
+              <option value="11">11:00 – 12:00</option>
+              <option value="12">12:00 – 13:00</option>
+              <option value="13">13:00 – 14:00</option>
+              <option value="14">14:00 – 15:00</option>
+              <option value="15">15:00 – 16:00</option>
+              <option value="16">16:00 – 17:00</option>
+            </select>
+          </div>
+          <div class="cal-actions" id="calActions">
+            <a class="cal-link" id="gcalLink" target="_blank" rel="noopener">一键存入 Google 日历</a>
+            <button type="button" class="cal-link" id="downloadIcsBtn" style="cursor:pointer;">下载 .ics（含前晚20:45提醒）</button>
+          </div>
         </div>
 
         <div class="promo-hint" id="promoHint">满 $50 自动 9.5 折 · 满 $99 包邮</div>
@@ -371,7 +458,9 @@
       zh: {
         subtitle: "Molinta 商品图录 · 满 $50 享 9.5 折 · 满 $99 包邮",
         viewGrid: "大图", viewList: "小图列表", searchPlaceholder: "搜索商品名称、编号、规格…",
-        refresh: "刷新数据", cartBtn: "购物车", drawerTitle: "购物车",
+        refresh: "刷新数据", cartBtn: "结算购物车", fabCart: "🛒 购物车",
+        miniTitle: "购物车预览", miniEmpty: "还是空的，点商品即可加入", miniExpand: "展开结算",
+        drawerTitle: "购物车",
         restorePlaceholder: "输入48h内订单码恢复…", restoreBtn: "恢复",
         restoreNotFound: "未找到该订单码或已超过 48 小时", restoreOk: "已恢复 48 小时内购物车",
         promoHint: "满 $50 自动 9.5 折 · 满 $99 包邮",
@@ -379,10 +468,8 @@
         promoNeed99: n => `已享 9.5 折！再买 $${n.toFixed(2)} 享包邮`,
         promoFreeShip: "已享 9.5 折 + 满 $99 包邮",
         subtotal: "商品小计", discount: "满 $50 享 9.5 折",
-        shippingFree: "免运费 ($0.00)",
-        shippingPickup: "当地自提 ($0.00)",
-        shippingLetter: "无追踪信件/分装 (≤6件 $3.99)",
-        shippingParcel: "邮寄一口价 (>6件 $10.00)",
+        shippingFree: "免运费 ($0.00)", shippingPickup: "当地自提 ($0.00)",
+        shippingLetter: "无追踪信件/分装 (≤6件 $3.99)", shippingParcel: "邮寄一口价 (>6件 $10.00)",
         total: "预计合计", clear: "清空", confirmOrder: "确认清单并生成码",
         orderCodeLabel: "订单码：", copyCode: "复制码", codeCopied: "订单码已复制",
         listCopied: "订单码与清单已复制，支付请备注订单码",
@@ -399,6 +486,9 @@
         prevPage: "上一页", nextPage: "下一页", noMatch: "没有找到匹配的商品。",
         labelId: "编号：", labelCategory: "分类：", labelVariant: "选择款式：",
         labelSpecs: "规格参数：", labelStock: "当前库存：", defaultVariant: "默认款式", remove: "移除",
+        pickupSlotTitle: "选择自提时间（10:00–17:00，每档1小时）：",
+        gcalBtn: "一键存入 Google 日历", icsBtn: "下载 .ics（含前晚20:45提醒）",
+        needPickupDate: "请先选择自提日期",
         pickupLocked: `自提区域：${PICKUP_POSTAL}。付款并备注订单码后，点击下方确认解锁详细自提地址。`,
         pickupUnlockedBtn: "我已完成付款，显示详细自提地址",
         pickupUnlockedText: `已确认解锁详细自提地址：${PICKUP_FULL_ADDRESS}（${PICKUP_POSTAL}，请预约取货）。`,
@@ -408,16 +498,17 @@
         payShipRule: "邮寄说明：6件以内分装可选无追踪信件 $3.99；6件以上一口价 $10.00（满 $99 包邮）。",
         orderHeader: "【Rita's Journaling Nook 订单清单】",
         orderCodeLine: code => `订单码：${code}（48小时内可恢复）`,
-        orderModePickup: `取货方式：自提（区域 ${PICKUP_POSTAL}）`,
+        orderModePickup: slot => `取货方式：自提（${PICKUP_POSTAL}）｜预约时段：${slot}`,
         orderModeShip: qty => `取货方式：邮寄（共 ${qty} 件）`,
         orderSubtotal: "商品小计", orderDiscount: "9.5折优惠", orderShipping: "运费",
-        orderTotal: "预计合计",
-        orderPayLine: `支付：EMT/PayPal ${PAYMENT_EMAIL} 或现金自提 · 请务必备注订单码`
+        orderTotal: "预计合计", orderPayLine: `支付：EMT/PayPal ${PAYMENT_EMAIL} 或现金自提 · 请务必备注订单码`
       },
       en: {
         subtitle: "Molinta Catalog · 5% off $50+ · Free shipping $99+",
         viewGrid: "Large", viewList: "Compact", searchPlaceholder: "Search name, SKU, or specs…",
-        refresh: "Refresh", cartBtn: "Cart", drawerTitle: "Shopping Cart",
+        refresh: "Refresh", cartBtn: "Checkout Cart", fabCart: "🛒 Cart",
+        miniTitle: "Cart Preview", miniEmpty: "Empty — tap any item to add", miniExpand: "Checkout",
+        drawerTitle: "Shopping Cart",
         restorePlaceholder: "Enter 48h order code…", restoreBtn: "Restore",
         restoreNotFound: "Code not found or expired (>48h)", restoreOk: "Cart restored (within 48h)",
         promoHint: "5% off $50+ · Free shipping $99+",
@@ -425,10 +516,8 @@
         promoNeed99: n => `5% off applied! Add $${n.toFixed(2)} for free shipping`,
         promoFreeShip: "5% off + Free shipping unlocked",
         subtotal: "Subtotal", discount: "5% off ($50+)",
-        shippingFree: "FREE ($0.00)",
-        shippingPickup: "Local Pickup ($0.00)",
-        shippingLetter: "Untracked Lettermail (≤6 items $3.99)",
-        shippingParcel: "Flat-rate Shipping (>6 items $10.00)",
+        shippingFree: "FREE ($0.00)", shippingPickup: "Local Pickup ($0.00)",
+        shippingLetter: "Untracked Lettermail (≤6 items $3.99)", shippingParcel: "Flat-rate Shipping (>6 items $10.00)",
         total: "Est. Total", clear: "Clear", confirmOrder: "Confirm & Generate Code",
         orderCodeLabel: "Code: ", copyCode: "Copy Code", codeCopied: "Order code copied",
         listCopied: "Code & order list copied. Include code in payment note.",
@@ -445,6 +534,9 @@
         prevPage: "Prev", nextPage: "Next", noMatch: "No matching items found.",
         labelId: "ID: ", labelCategory: "Category: ", labelVariant: "Option: ",
         labelSpecs: "Specs: ", labelStock: "Stock: ", defaultVariant: "Default", remove: "Remove",
+        pickupSlotTitle: "Select pickup slot (10:00–17:00, 1h each):",
+        gcalBtn: "Add to Google Calendar", icsBtn: "Download .ics (20:45 prev-day alert)",
+        needPickupDate: "Please select a pickup date first",
         pickupLocked: `Pickup area: ${PICKUP_POSTAL}. After paying with order code in note, unlock full address below.`,
         pickupUnlockedBtn: "I have paid — show full pickup address",
         pickupUnlockedText: `Unlocked pickup address: ${PICKUP_FULL_ADDRESS} (${PICKUP_POSTAL}, appointment required).`,
@@ -454,11 +546,10 @@
         payShipRule: "Shipping: ≤6 items untracked lettermail $3.99; >6 items flat $10.00 (Free $99+).",
         orderHeader: "[Rita's Journaling Nook Order]",
         orderCodeLine: code => `Order Code: ${code} (recoverable for 48h)`,
-        orderModePickup: `Fulfillment: Local Pickup (${PICKUP_POSTAL})`,
+        orderModePickup: slot => `Fulfillment: Pickup (${PICKUP_POSTAL}) | Slot: ${slot}`,
         orderModeShip: qty => `Fulfillment: Shipping (${qty} items)`,
         orderSubtotal: "Subtotal", orderDiscount: "5% Discount", orderShipping: "Shipping",
-        orderTotal: "Est. Total",
-        orderPayLine: `Payment: EMT/PayPal ${PAYMENT_EMAIL} or Cash Pickup · Include code in note`
+        orderTotal: "Est. Total", orderPayLine: `Payment: EMT/PayPal ${PAYMENT_EMAIL} or Cash Pickup · Include code in note`
       }
     };
 
@@ -479,6 +570,14 @@
     const escapeHtml = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     const parsePriceNum = val => { const m = String(val || "").replace(/,/g, "").match(/[\d.]+/); return m ? Number(m[0]) : 0; };
     const parseStockNum = val => { const raw = String(val || "").trim(); if (raw === "") return null; const m = raw.match(/\d+/); return m ? Number(m[0]) : null; };
+    const pad2 = n => String(n).padStart(2, "0");
+
+    function getSelectedPickupSlotText() {
+      const dateStr = document.getElementById("pickupDateInput").value;
+      const hour = Number(document.getElementById("pickupHourSelect").value || 10);
+      if (!dateStr) return currentLang === "zh" ? "待定" : "TBD";
+      return `${dateStr} ${pad2(hour)}:00–${pad2(hour + 1)}:00`;
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -489,7 +588,10 @@
     function loadCart() { try { const p = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "[]"); return Array.isArray(p) ? p : []; } catch (_) { return []; } }
     function saveCart() {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
-      document.getElementById("cartBadge").textContent = String(cart.reduce((s, e) => s + e.qty, 0));
+      const count = String(cart.reduce((s, e) => s + e.qty, 0));
+      document.getElementById("cartBadge").textContent = count;
+      document.getElementById("fabCartBadge").textContent = count;
+      renderMiniCart();
     }
     function pruneAndLoadOrders() {
       const now = Date.now();
@@ -513,25 +615,62 @@
       const discount = subtotal >= 50 ? subtotal * 0.05 : 0;
       const afterDiscount = subtotal - discount;
       const freeShipping = subtotal > 0 && afterDiscount >= 99;
-      let shipping = 0;
-      let shippingLabelText = t("shippingFree");
-      if (subtotal === 0) {
-        shipping = 0;
-        shippingLabelText = t("shippingFree");
-      } else if (freeShipping) {
-        shipping = 0;
-        shippingLabelText = t("shippingFree");
-      } else if (fulfillmentMode === "pickup") {
-        shipping = 0;
-        shippingLabelText = t("shippingPickup");
-      } else if (itemCount <= 6) {
-        shipping = 3.99;
-        shippingLabelText = t("shippingLetter");
-      } else {
-        shipping = 10.0;
-        shippingLabelText = t("shippingParcel");
-      }
+      let shipping = 0, shippingLabelText = t("shippingFree");
+      if (subtotal === 0) { shipping = 0; shippingLabelText = t("shippingFree"); }
+      else if (freeShipping) { shipping = 0; shippingLabelText = t("shippingFree"); }
+      else if (fulfillmentMode === "pickup") { shipping = 0; shippingLabelText = t("shippingPickup"); }
+      else if (itemCount <= 6) { shipping = 3.99; shippingLabelText = t("shippingLetter"); }
+      else { shipping = 10.0; shippingLabelText = t("shippingParcel"); }
       return { itemCount, subtotal, discount, afterDiscount, freeShipping, shipping, shippingLabelText, total: afterDiscount + shipping };
+    }
+
+    function updateCalendarExports(code) {
+      const dateStr = document.getElementById("pickupDateInput").value;
+      const hour = Number(document.getElementById("pickupHourSelect").value || 10);
+      const box = document.getElementById("calActions");
+      if (!dateStr || fulfillmentMode !== "pickup" || !code) { box.classList.remove("show"); return; }
+      const ymd = dateStr.replace(/-/g, "");
+      const start = `${ymd}T${pad2(hour)}0000`;
+      const end = `${ymd}T${pad2(hour + 1)}0000`;
+      const title = `自提 ${code} - Rita's Journaling Nook`;
+      const details = buildOrderText(code);
+      const loc = pickupUnlocked ? `${PICKUP_FULL_ADDRESS}, ${PICKUP_POSTAL}` : PICKUP_POSTAL;
+      const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&ctz=America/Toronto&details=${encodeURIComponent(details)}&location=${encodeURIComponent(loc)}`;
+      document.getElementById("gcalLink").href = gcalUrl;
+      box.classList.add("show");
+    }
+
+    function downloadPickupIcs(code) {
+      const dateStr = document.getElementById("pickupDateInput").value;
+      if (!dateStr) { showToast(t("needPickupDate")); return; }
+      const hour = Number(document.getElementById("pickupHourSelect").value || 10);
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const startLocal = `${dateStr.replace(/-/g, "")}T${pad2(hour)}0000`;
+      const endLocal = `${dateStr.replace(/-/g, "")}T${pad2(hour + 1)}0000`;
+      const prev = new Date(y, m - 1, d - 1);
+      const triggerStr = `${prev.getFullYear()}${pad2(prev.getMonth() + 1)}${pad2(prev.getDate())}T204500`;
+      const loc = pickupUnlocked ? `${PICKUP_FULL_ADDRESS}, ${PICKUP_POSTAL}` : PICKUP_POSTAL;
+      const ics = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//RitasJournalingNook//Pickup//CN",
+        "BEGIN:VEVENT",
+        `UID:${code || Date.now()}@ritas-nook`,
+        `SUMMARY:自提 ${code || ""} - Rita's Journaling Nook`,
+        `DTSTART;TZID=America/Toronto:${startLocal}`,
+        `DTEND;TZID=America/Toronto:${endLocal}`,
+        `LOCATION:${loc}`,
+        `DESCRIPTION:${buildOrderText(code || "").replace(/\n/g, "\\n")}`,
+        "BEGIN:VALARM", "ACTION:DISPLAY",
+        `DESCRIPTION:明日自提提醒：${code || ""}（${getSelectedPickupSlotText()}）`,
+        `TRIGGER;VALUE=DATE-TIME:${triggerStr}`,
+        "END:VALARM",
+        "END:VEVENT", "END:VCALENDAR"
+      ].join("\r\n");
+      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `pickup-${code || "order"}.ics`;
+      a.click();
+      URL.revokeObjectURL(a.href);
     }
 
     function extractDriveId(url) {
@@ -596,9 +735,15 @@
       document.getElementById("searchInput").placeholder = t("searchPlaceholder");
       document.getElementById("refreshBtn").textContent = t("refresh");
       document.getElementById("cartBtnText").textContent = t("cartBtn");
+      document.getElementById("fabCartLabel").textContent = t("fabCart");
+      document.getElementById("miniCartTitle").textContent = t("miniTitle");
+      document.getElementById("miniToDrawerBtn").textContent = t("miniExpand");
       document.getElementById("drawerTitle").textContent = t("drawerTitle");
       document.getElementById("restoreCodeInput").placeholder = t("restorePlaceholder");
       document.getElementById("restoreCodeBtn").textContent = t("restoreBtn");
+      document.getElementById("pickupSlotTitle").innerHTML = `<strong>${t("pickupSlotTitle")}</strong>`;
+      document.getElementById("gcalLink").textContent = t("gcalBtn");
+      document.getElementById("downloadIcsBtn").textContent = t("icsBtn");
       document.getElementById("subtotalLabel").textContent = t("subtotal");
       document.getElementById("discountLabel").textContent = t("discount");
       document.getElementById("totalLabel").textContent = t("total");
@@ -617,10 +762,50 @@
     function syncFulfillmentButtons() {
       document.getElementById("modePickupBtn").classList.toggle("active", fulfillmentMode === "pickup");
       document.getElementById("modeShipBtn").classList.toggle("active", fulfillmentMode === "shipping");
+      document.getElementById("pickupSlotBox").classList.toggle("show", fulfillmentMode === "pickup");
       const box = document.getElementById("pickupUnlockBox");
       box.classList.toggle("show", fulfillmentMode === "pickup" && cart.length > 0);
       document.getElementById("pickupStatusText").textContent = pickupUnlocked ? t("pickupUnlockedText") : t("pickupLocked");
       document.getElementById("unlockPickupBtn").style.display = pickupUnlocked ? "none" : "inline-block";
+    }
+
+    function renderMiniCart() {
+      const body = document.getElementById("miniCartBody");
+      if (!cart.length) {
+        body.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">${t("miniEmpty")}</div>`;
+        document.getElementById("miniCartTotal").textContent = "$0.00";
+        return;
+      }
+      body.innerHTML = cart.map((e, idx) => {
+        const title = currentLang === "en" ? e.nameEn : e.nameZh;
+        return `<div class="mini-cart-item">
+          ${e.thumb ? `<img src="${escapeHtml(e.thumb)}" alt="${escapeHtml(title)}" referrerpolicy="no-referrer" />` : ""}
+          <div class="mini-cart-item-info">
+            <div class="mini-cart-item-name">${escapeHtml(title)}</div>
+            <div class="mini-cart-item-sub">$${e.priceNum.toFixed(2)} × ${e.qty}</div>
+          </div>
+          <div class="mini-qty">
+            <button type="button" data-mact="dec" data-idx="${idx}">−</button>
+            <span>${e.qty}</span>
+            <button type="button" data-mact="inc" data-idx="${idx}">+</button>
+          </div>
+        </div>`;
+      }).join("");
+      const { total } = calcTotals();
+      document.getElementById("miniCartTotal").textContent = "$" + total.toFixed(2);
+      body.querySelectorAll("button[data-mact]").forEach(btn => btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx), act = btn.dataset.mact, entry = cart[idx];
+        if (!entry) return;
+        if (act === "inc") {
+          if (entry.maxStock !== null && entry.qty >= entry.maxStock) { showToast(t("maxStockTip")(entry.maxStock)); return; }
+          entry.qty += 1;
+        } else {
+          entry.qty -= 1;
+          if (entry.qty <= 0) cart.splice(idx, 1);
+        }
+        saveCart();
+        if (document.getElementById("drawerBackdrop").classList.contains("open")) renderCartDrawer();
+      }));
     }
 
     async function loadData() {
@@ -636,9 +821,7 @@
         const get = (r, name, fb) => { const i = headers.indexOf(name); return i >= 0 ? (r[i] || "").trim() : (fb !== undefined ? (r[fb] || "").trim() : ""); };
         allItems = rows.slice(1).map(r => {
           const extra = {};
-          headers.forEach((h, idx) => {
-            if (h && !KNOWN_KEYS.has(h) && (r[idx] || "").trim() !== "") extra[h] = { label: rawHeaders[idx], value: (r[idx] || "").trim() };
-          });
+          headers.forEach((h, idx) => { if (h && !KNOWN_KEYS.has(h) && (r[idx] || "").trim() !== "") extra[h] = { label: rawHeaders[idx], value: (r[idx] || "").trim() }; });
           return {
             id: get(r,"id",0), category: get(r,"category",1), category_en: get(r,"category_en"),
             name: get(r,"name",2), name_en: get(r,"name_en"), variant: get(r,"variant",3), variant_en: get(r,"variant_en"),
@@ -733,9 +916,7 @@
     function buildGalleryList(item, variantIdx) {
       const imgs = splitPipe(item.image);
       const list = [...imgs];
-      Object.entries(item.extra || {}).forEach(([k, obj]) => {
-        if (/img|image|photo|gallery|pic/i.test(k)) splitPipe(obj.value).forEach(u => { if (!list.includes(u)) list.push(u); });
-      });
+      Object.entries(item.extra || {}).forEach(([k, obj]) => { if (/img|image|photo|gallery|pic/i.test(k)) splitPipe(obj.value).forEach(u => { if (!list.includes(u)) list.push(u); }); });
       if (!list.length) return [];
       const matched = imgs[variantIdx];
       return matched && list.includes(matched) ? [matched, ...list.filter(u => u !== matched)] : list;
@@ -780,8 +961,7 @@
       document.getElementById("modalStock").innerHTML = curStockRaw !== "" ? `<strong>${t("labelStock")}</strong>${escapeHtml(curStockRaw)}` : "";
       const extraEntries = Object.entries(item.extra || {}).filter(([k]) => !/img|image|photo|gallery|pic/i.test(k));
       document.getElementById("modalExtraSpecs").innerHTML = extraEntries.length
-        ? extraEntries.map(([k, obj]) => `<div class="spec-line"><strong>${escapeHtml(obj.label || k)}：</strong>${escapeHtml(pickByIdx(splitPipe(obj.value), variantIdx) || obj.value)}</div>`).join("")
-        : "";
+        ? extraEntries.map(([k, obj]) => `<div class="spec-line"><strong>${escapeHtml(obj.label || k)}：</strong>${escapeHtml(pickByIdx(splitPipe(obj.value), variantIdx) || obj.value)}</div>`).join("") : "";
       document.getElementById("modalFeedback").textContent = "";
       document.getElementById("modalQty").textContent = String(activeModalQty);
       const addBtn = document.getElementById("addToCartBtn");
@@ -826,15 +1006,13 @@
       else if (afterDiscount < 99) hint.textContent = t("promoNeed99")(99 - afterDiscount);
       else hint.textContent = t("promoFreeShip");
       syncFulfillmentButtons();
+      updateCalendarExports(lastOrderCode);
     }
 
     function renderCartDrawer() {
       pruneAndLoadOrders();
       const body = document.getElementById("drawerBody");
-      if (!cart.length) {
-        body.innerHTML = `<div class="status-bar">${t("cartEmpty")}</div>`;
-        renderTotals(); return;
-      }
+      if (!cart.length) { body.innerHTML = `<div class="status-bar">${t("cartEmpty")}</div>`; renderTotals(); return; }
       body.innerHTML = cart.map((entry, idx) => {
         const title = currentLang === "en" ? entry.nameEn : entry.nameZh;
         const variant = currentLang === "en" ? entry.variantEn : entry.variantZh;
@@ -867,7 +1045,12 @@
 
     function buildOrderText(code) {
       const { itemCount, subtotal, discount, shipping, shippingLabelText, total } = calcTotals();
-      const lines = [t("orderHeader"), t("orderCodeLine")(code), fulfillmentMode === "pickup" ? t("orderModePickup") : t("orderModeShip")(itemCount), "---"];
+      const slot = getSelectedPickupSlotText();
+      const lines = [
+        t("orderHeader"), t("orderCodeLine")(code),
+        fulfillmentMode === "pickup" ? t("orderModePickup")(slot) : t("orderModeShip")(itemCount),
+        "---"
+      ];
       cart.forEach((e, i) => {
         const title = currentLang === "en" ? e.nameEn : e.nameZh;
         const variant = currentLang === "en" ? e.variantEn : e.variantZh;
@@ -878,9 +1061,7 @@
       if (discount > 0) lines.push(`${t("orderDiscount")}: -$${discount.toFixed(2)}`);
       lines.push(`${t("orderShipping")} (${shippingLabelText}): $${shipping.toFixed(2)}`);
       lines.push(`${t("orderTotal")}: $${total.toFixed(2)}`);
-      if (fulfillmentMode === "pickup" && pickupUnlocked) {
-        lines.push(`自提地址 / Pickup Address: ${PICKUP_FULL_ADDRESS}, ${PICKUP_POSTAL}`);
-      }
+      if (fulfillmentMode === "pickup" && pickupUnlocked) lines.push(`自提地址 / Pickup Address: ${PICKUP_FULL_ADDRESS}, ${PICKUP_POSTAL}`);
       lines.push(t("orderPayLine"));
       return lines.join("\n");
     }
@@ -891,16 +1072,22 @@
       lastOrderCode = code;
       const orders = pruneAndLoadOrders();
       const totals = calcTotals();
-      const payload = { code, fulfillmentMode, pickupUnlocked, createdAt: Date.now(), expiresAt: Date.now() + ORDER_TTL_MS, cart: JSON.parse(JSON.stringify(cart)), totals };
+      const pickupDate = document.getElementById("pickupDateInput").value;
+      const pickupHour = document.getElementById("pickupHourSelect").value;
+      const payload = {
+        code, fulfillmentMode, pickupUnlocked, pickupDate, pickupHour,
+        pickupSlot: getSelectedPickupSlotText(),
+        createdAt: Date.now(), expiresAt: Date.now() + ORDER_TTL_MS,
+        cart: JSON.parse(JSON.stringify(cart)), totals
+      };
       orders[code] = payload;
       localStorage.setItem(SAVED_ORDERS_KEY, JSON.stringify(orders));
-
       if (ORDER_SYNC_URL) {
         fetch(ORDER_SYNC_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(payload) }).catch(() => {});
       }
-
       document.getElementById("orderCodeValue").textContent = code;
       document.getElementById("orderCodeBox").classList.add("show");
+      updateCalendarExports(code);
       const text = buildOrderText(code);
       const preview = document.getElementById("orderPreview");
       preview.value = text; preview.classList.add("show");
@@ -908,41 +1095,51 @@
       catch (_) { preview.select(); showToast(t("listCopied")); }
     }
 
+    // Events
+    document.getElementById("fabCartBtn").addEventListener("click", () => {
+      document.getElementById("miniCartPopover").classList.toggle("open");
+      renderMiniCart();
+    });
+    document.getElementById("closeMiniCartBtn").addEventListener("click", () => document.getElementById("miniCartPopover").classList.remove("open"));
+    document.getElementById("miniToDrawerBtn").addEventListener("click", () => {
+      document.getElementById("miniCartPopover").classList.remove("open");
+      renderCartDrawer();
+      document.getElementById("drawerBackdrop").classList.add("open");
+    });
+
+    document.getElementById("pickupDateInput").addEventListener("change", () => { updateCalendarExports(lastOrderCode); if (lastOrderCode) document.getElementById("orderPreview").value = buildOrderText(lastOrderCode); });
+    document.getElementById("pickupHourSelect").addEventListener("change", () => { updateCalendarExports(lastOrderCode); if (lastOrderCode) document.getElementById("orderPreview").value = buildOrderText(lastOrderCode); });
+    document.getElementById("downloadIcsBtn").addEventListener("click", () => downloadPickupIcs(lastOrderCode));
+
     document.querySelectorAll(".fulfillment-btn").forEach(btn => btn.addEventListener("click", () => {
       fulfillmentMode = btn.dataset.mode;
       localStorage.setItem("rjn_fulfillment", fulfillmentMode);
       renderTotals();
     }));
-
     document.getElementById("unlockPickupBtn").addEventListener("click", () => {
-      pickupUnlocked = true;
-      syncFulfillmentButtons();
-      if (lastOrderCode) {
-        const preview = document.getElementById("orderPreview");
-        preview.value = buildOrderText(lastOrderCode);
-        preview.classList.add("show");
-      }
+      pickupUnlocked = true; syncFulfillmentButtons(); updateCalendarExports(lastOrderCode);
+      if (lastOrderCode) { const preview = document.getElementById("orderPreview"); preview.value = buildOrderText(lastOrderCode); preview.classList.add("show"); }
     });
-
     document.getElementById("copyCodeBtn").addEventListener("click", async () => {
       if (!lastOrderCode) return;
       try { await navigator.clipboard.writeText(lastOrderCode); } catch (_) {}
       showToast(t("codeCopied"));
     });
-
     document.getElementById("restoreCodeBtn").addEventListener("click", () => {
       const code = document.getElementById("restoreCodeInput").value.trim().toUpperCase();
       if (!code) return;
-      const orders = pruneAndLoadOrders();
-      const rec = orders[code];
+      const rec = pruneAndLoadOrders()[code];
       if (!rec || !Array.isArray(rec.cart)) { showToast(t("restoreNotFound")); return; }
       cart = JSON.parse(JSON.stringify(rec.cart));
       if (rec.fulfillmentMode) fulfillmentMode = rec.fulfillmentMode;
+      if (rec.pickupDate) document.getElementById("pickupDateInput").value = rec.pickupDate;
+      if (rec.pickupHour) document.getElementById("pickupHourSelect").value = rec.pickupHour;
       pickupUnlocked = Boolean(rec.pickupUnlocked);
       lastOrderCode = code;
       saveCart(); renderCartDrawer();
       document.getElementById("orderCodeValue").textContent = code;
       document.getElementById("orderCodeBox").classList.add("show");
+      updateCalendarExports(code);
       showToast(t("restoreOk"));
     });
 
@@ -952,6 +1149,7 @@
       applyStaticText(); renderCategories(); render();
       if (document.getElementById("modalBackdrop").classList.contains("open") && activeModalItem) openModal(activeModalItem, activeVariantIdx, activeGalleryIdx, activeModalQty);
       if (document.getElementById("drawerBackdrop").classList.contains("open")) renderCartDrawer();
+      renderMiniCart();
     }));
     document.getElementById("qtyMinus").addEventListener("click", () => { if (activeModalQty > 1) { activeModalQty -= 1; document.getElementById("modalQty").textContent = String(activeModalQty); } });
     document.getElementById("qtyPlus").addEventListener("click", () => {
@@ -964,12 +1162,16 @@
     document.getElementById("openCartBtn").addEventListener("click", () => { renderCartDrawer(); document.getElementById("drawerBackdrop").classList.add("open"); });
     document.getElementById("closeCartBtn").addEventListener("click", () => document.getElementById("drawerBackdrop").classList.remove("open"));
     document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") document.getElementById("drawerBackdrop").classList.remove("open"); });
-    document.getElementById("clearCartBtn").addEventListener("click", () => { cart = []; pickupUnlocked = false; saveCart(); renderCartDrawer(); });
+    document.getElementById("clearCartBtn").addEventListener("click", () => { cart = []; pickupUnlocked = false; lastOrderCode = ""; saveCart(); renderCartDrawer(); });
     document.getElementById("confirmOrderBtn").addEventListener("click", confirmAndGenerateOrder);
     document.getElementById("modalClose").addEventListener("click", () => document.getElementById("modalBackdrop").classList.remove("open"));
     document.getElementById("modalBackdrop").addEventListener("click", e => { if (e.target.id === "modalBackdrop") document.getElementById("modalBackdrop").classList.remove("open"); });
     document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; render(); });
     document.getElementById("refreshBtn").addEventListener("click", loadData);
+
+    // 默认日期设为明天
+    const tomorrow = new Date(Date.now() + 86400000);
+    document.getElementById("pickupDateInput").value = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
 
     applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData();
   </script>
