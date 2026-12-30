@@ -597,6 +597,33 @@
     let fulfillmentMode = localStorage.getItem("rjn_fulfillment") || "pickup";
     let currentPage = 1, allItems = [], selectedCategoryKey = "__ALL__", holdsMap = new Map();
     let activeModalItem = null, activeVariantIdx = 0, activeGalleryIdx = 0, activeModalQty = 1;
+    let bookedSlots = new Set();
+    async function loadBookedSlots() {
+      if (!ORDER_SYNC_URL) return;
+      const dateStr = document.getElementById("pickupDateInput").value;
+      try {
+        const res = await fetch(`${ORDER_SYNC_URL}?action=slots&date=${encodeURIComponent(dateStr)}&_t=${Date.now()}`);
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.booked_slots)) {
+          bookedSlots = new Set(data.booked_slots);
+          refreshPickupSlotOptions();
+        }
+      } catch (_) {}
+    }
+    function refreshPickupSlotOptions() {
+      const dateStr = document.getElementById("pickupDateInput").value;
+      const sel = document.getElementById("pickupHourSelect");
+      let firstFree = null;
+      Array.from(sel.options).forEach(opt => {
+        const h = Number(opt.value);
+        const slotText = `${dateStr} ${pad2(h)}:00–${pad2(h + 1)}:00`;
+        const taken = Boolean(dateStr) && bookedSlots.has(slotText);
+        opt.disabled = taken;
+        opt.textContent = `${pad2(h)}:00 – ${pad2(h + 1)}:00${taken ? " (已约)" : ""}`;
+        if (!taken && firstFree === null) firstFree = opt.value;
+      });
+      if (sel.options[sel.selectedIndex]?.disabled && firstFree !== null) sel.value = firstFree;
+    }
     let cart = loadCart(), lastOrderCode = "", titleClickCount = 0;
 
     const t = k => I18N[currentLang][k];
@@ -1102,28 +1129,28 @@
     }
 
     function buildOrderText(code) {
-      const { itemCount, subtotal, discount, shipping, shippingLabelText, total } = calcTotals();
+      const { itemCount, subtotal, shipping, shippingLabelText } = calcTotals();
       const slot = getSelectedPickupSlotText();
+      const note = document.getElementById("customerNoteInput").value.trim();
       const shipName = document.getElementById("shipNameInput").value.trim();
       const shipAddr = document.getElementById("shipAddressInput").value.trim();
       const shipPhone = document.getElementById("shipPhoneInput").value.trim();
-      const lines = [
-        t("orderHeader"), t("orderCodeLine")(code),
-        fulfillmentMode === "pickup" ? t("orderModePickup")(slot) : t("orderModeShip")(itemCount, shipName, shipAddr, shipPhone),
-        "---"
-      ];
-      cart.forEach((e, i) => {
+      const header = [
+        `Order: ${code}`,
+        fulfillmentMode === "pickup" ? `Pickup: ${slot}` : `Shipping (${itemCount}): ${shipName} | ${shipPhone} | ${shipAddr}`,
+        note ? `Note: ${note}` : ""
+      ].filter(Boolean).join("  |  ");
+      const items = cart.map((e, i) => {
         const title = currentLang === "en" ? e.nameEn : e.nameZh;
         const variant = currentLang === "en" ? e.variantEn : e.variantZh;
-        lines.push(`${i + 1}. [${e.id}] ${title} - ${variant} × ${e.qty} ($${(e.priceNum * e.qty).toFixed(2)})`);
+        return `${String(i + 1).padStart(2, "0")}. ${title} (${variant}) x${e.qty}  $${(e.priceNum * e.qty).toFixed(2)}`;
       });
-      lines.push("---");
-      lines.push(`${t("orderSubtotal")}: $${subtotal.toFixed(2)}`);
-      if (discount > 0) lines.push(`${t("orderDiscount")}: -$${discount.toFixed(2)}`);
-      lines.push(`${t("orderShipping")} (${shippingLabelText}): $${shipping.toFixed(2)}`);
-      lines.push(`${t("orderTotal")}: $${total.toFixed(2)}`);
-      lines.push(t("orderPayLine"));
-      return lines.join("\n");
+      const tail = [
+        `Subtotal: $${subtotal.toFixed(2)}`,
+        `Shipping (${shippingLabelText}): $${shipping.toFixed(2)}`
+      ];
+      return [header, "----------------------------------------", ...items, "----------------------------------------", ...tail].join("
+");
     }
 
     async function confirmAndGenerateOrder() {
@@ -1176,6 +1203,11 @@
       preview.value = text; preview.classList.add("show");
       try { await navigator.clipboard.writeText(text); } catch (_) {}
 
+      if (isTest) {
+        alert("此订单无效，如需购买请提交正式订单！");
+        setServerFeedback("此订单无效，如需购买请提交正式订单！", true);
+        return;
+      }
       alert(t("orderConfirmAlert")(code));
 
       if (ORDER_SYNC_URL) {
@@ -1188,7 +1220,7 @@
           const data = await res.json();
           if (data && data.ok) {
             setServerFeedback(`${code} · ${data.message || "已同步"}`, false);
-            loadHolds();
+            loadHolds(); loadBookedSlots();
           } else {
             setServerFeedback(`${code} · ${data?.error || "同步失败"}`, true);
           }
@@ -1245,7 +1277,7 @@
       document.getElementById("drawerBackdrop").classList.add("open");
     });
 
-    document.getElementById("pickupDateInput").addEventListener("change", () => { updateCalendarExports(lastOrderCode); if (lastOrderCode) document.getElementById("orderPreview").value = buildOrderText(lastOrderCode); });
+    document.getElementById("pickupDateInput").addEventListener("change", () => { loadBookedSlots(); updateCalendarExports(lastOrderCode); if (lastOrderCode) document.getElementById("orderPreview").value = buildOrderText(lastOrderCode); });
     document.getElementById("pickupHourSelect").addEventListener("change", () => { updateCalendarExports(lastOrderCode); if (lastOrderCode) document.getElementById("orderPreview").value = buildOrderText(lastOrderCode); });
     document.getElementById("downloadIcsBtn").addEventListener("click", () => downloadPickupIcs(lastOrderCode));
 
@@ -1320,7 +1352,7 @@
     const tomorrow = new Date(Date.now() + 86400000);
     document.getElementById("pickupDateInput").value = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
 
-    applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData();
+    applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData(); loadBookedSlots();
   </script>
 </body>
 </html>
