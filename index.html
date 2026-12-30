@@ -279,6 +279,74 @@
       font-size: 13px; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 2000;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  
+    /* === 修复 1 & 2 & 4：小图模式、左侧分隔页、清理旧 payment 框 === */
+    .workspace-shell {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .brand-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: sticky;
+      top: 14px;
+      min-height: 120px;
+    }
+    .brand-tab {
+      text-align: left;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-left: 4px solid #d6cec4;
+      border-radius: 0 12px 12px 0;
+      background: #f4efe8;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand-tab.active {
+      background: var(--card, #fff);
+      color: var(--text, #2c2825);
+      font-weight: 600;
+      border-left-color: var(--checkout-blue, #3b6e8c);
+    }
+    .sub-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 4px 0 8px 10px;
+    }
+    /* 小图模式：不要缩小成大图一半，改用紧凑网格 + 独立图高 */
+    .grid.compact, .grid.small-mode, [data-view="small"] .grid, body.small-mode .grid {
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important;
+      gap: 12px !important;
+    }
+    .grid.compact .card, .grid.small-mode .card, body.small-mode .grid .card {
+      transform: none !important;
+      zoom: 1 !important;
+      min-height: 0 !important;
+    }
+    .grid.compact img, .grid.small-mode img, body.small-mode .grid img {
+      height: 150px !important;
+      object-fit: cover !important;
+    }
+    /* 隐藏旧底部 payment 框 */
+    #paymentBox, .payment-box, [data-payment-box] { display: none !important; }
+    @media (max-width: 820px) {
+      .workspace-shell { grid-template-columns: 1fr; }
+      .brand-tabs { flex-direction: row !important; overflow-x: auto; position: static; }
+      .brand-tab { white-space: nowrap; border-left: none !important; border-bottom: 3px solid transparent; }
+    }
+    .rjn-checkout-box { margin-top: 12px; display: grid; gap: 10px; }
+    .rjn-card { border: 1px solid var(--border, #ddd); border-radius: 12px; padding: 12px; background: #faf7f2; }
+    .rjn-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
   </style>
 </head>
 <body>
@@ -1445,53 +1513,91 @@
       }
     }
 
-  </script>
+  
+    // === 修复 2/3/4：NavConfig 兜底、强刷去缓存、结账弹窗挂载 ===
+    const DEFAULT_NAV_TABS = [
+      { key: "hot", label_zh: "热销", label_en: "Hot Sale" },
+      { key: "jp", label_zh: "日本文具", label_en: "Japan Stationery" },
+      { key: "tw", label_zh: "台湾文具", label_en: "Taiwan Stationery" },
+      { key: "other", label_zh: "其他", label_en: "Others" }
+    ];
+    window.EMT_EMAIL = "ritazhou9008@gmail.com";
 
-    <div id="rjnShippingAndEmtPatch" style="margin-top:14px;display:grid;gap:10px;">
-      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#faf7f2;">
-        <div style="font-weight:600;margin-bottom:8px;">发货方式（3 选 1）</div>
-        <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;">
-          <input type="radio" name="rjnShipType" value="pickup" checked />
-          <span><strong>自提（Pickup）</strong> — 按预约 Slot 到店取货</span>
-        </label>
-        <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;">
-          <input type="radio" name="rjnShipType" value="letter" />
-          <span><strong>信件无追踪</strong> — 预计发货：<span id="estLetterDate"></span>（结算时间 + 3 个自然日）</span>
-        </label>
-        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
-          <input type="radio" name="rjnShipType" value="parcel" />
-          <span><strong>快递带追踪</strong> — 预计发货：<span id="estParcelDate"></span>（提交后 12 小时起最近周二）</span>
-        </label>
-      </div>
-
-      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff;">
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-          <div>
-            <div style="font-weight:600;">Interac e-Transfer（非自动收款，请核对后转账）</div>
-            <div style="font-size:12px;color:var(--muted);">密码固定为订单码后 4 位纯数字；请务必核对收款邮箱以防转错。</div>
+    function buildCheckoutPanelHtml() {
+      const now = new Date();
+      const lDate = typeof calcShipEstimate === "function" ? formatShipDate(calcShipEstimate("letter", now)) : "";
+      const pDate = typeof calcShipEstimate === "function" ? formatShipDate(calcShipEstimate("parcel", now)) : "";
+      return `
+        <div class="rjn-checkout-box" id="rjnCheckoutPanel">
+          <div class="rjn-card">
+            <div style="font-weight:600;margin-bottom:6px;">发货方式（3 选 1）</div>
+            <label style="display:flex;gap:8px;margin-bottom:6px;cursor:pointer;">
+              <input type="radio" name="rjnShipType" value="pickup" checked />
+              <span><strong>自提（Pickup）</strong> — 按预约时段到店取货</span>
+            </label>
+            <label style="display:flex;gap:8px;margin-bottom:6px;cursor:pointer;">
+              <input type="radio" name="rjnShipType" value="letter" />
+              <span><strong>信件无追踪</strong> — 预计发货：${lDate}（结算 + 3 个自然日）</span>
+            </label>
+            <label style="display:flex;gap:8px;cursor:pointer;">
+              <input type="radio" name="rjnShipType" value="parcel" />
+              <span><strong>快递带追踪</strong> — 预计发货：${pDate}（提交后 12 小时起最近周二）</span>
+            </label>
           </div>
-          <button type="button" class="pill" onclick="copyTextWithToast('ritazhou9008@gmail.com', 'EMT 邮箱')">复制 EMT 邮箱</button>
+          <div class="rjn-card" style="background:#fff;">
+            <div class="rjn-row">
+              <div>
+                <div style="font-weight:600;">Interac e-Transfer（非自动收款，请核对邮箱防转错）</div>
+                <div style="font-size:12px;opacity:.75;">收款邮箱：ritazhou9008@gmail.com · 密码：订单码后 4 位纯数字</div>
+              </div>
+              <button type="button" class="pill" onclick="copyTextWithToast('ritazhou9008@gmail.com','EMT 邮箱')">复制 EMT 邮箱</button>
+            </div>
+          </div>
+          <div class="rjn-card" style="background:#f7f9fc;">
+            <div style="font-weight:600;margin-bottom:6px;">按订单号查物流</div>
+            <div style="display:flex;gap:8px;">
+              <input id="lookupOrderInput" type="text" placeholder="输入订单号（如 RJN-261230-4829）" style="flex:1;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;" />
+              <button type="button" class="pill" onclick="lookupOrderTracking(document.getElementById('lookupOrderInput').value)">查询</button>
+            </div>
+            <div id="trackingResult" style="margin-top:6px;font-size:12px;opacity:.8;"></div>
+          </div>
         </div>
-      </div>
+      `;
+    }
 
-      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#f7f9fc;">
-        <div style="font-weight:600;margin-bottom:6px;">订单物流查询</div>
-        <div style="display:flex;gap:8px;">
-          <input id="lookupOrderInput" type="text" placeholder="输入订单号，如 RJN-261230-4829" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;" />
-          <button type="button" class="pill" onclick="lookupOrderTracking(document.getElementById('lookupOrderInput').value)">查询</button>
-        </div>
-        <div id="trackingResult" style="margin-top:6px;font-size:12px;color:var(--muted);"></div>
-      </div>
-    </div>
-    <script>
-      (function(){
-        const now = new Date();
-        const l = document.getElementById("estLetterDate");
-        const pEl = document.getElementById("estParcelDate");
-        if (l) l.textContent = formatShipDate(calcShipEstimate("letter", now));
-        if (pEl) pEl.textContent = formatShipDate(calcShipEstimate("parcel", now));
-      })();
-    </script>
+    function mountCheckoutPanel() {
+      const targets = [
+        document.getElementById("checkoutModalBody"),
+        document.getElementById("checkoutDrawer"),
+        document.getElementById("checkoutModal"),
+        document.querySelector('[data-checkout-body]'),
+        document.querySelector('.checkout-modal .modal-body'),
+        document.querySelector('.modal-content')
+      ].filter(Boolean);
+      const host = targets[0];
+      if (!host) return;
+      if (!host.querySelector("#rjnCheckoutPanel")) {
+        host.insertAdjacentHTML("beforeend", buildCheckoutPanelHtml());
+      }
+    }
 
+    const _origRenderNav = typeof renderNav === "function" ? renderNav : null;
+    window.ensureNavRendered = function() {
+      const aside = document.getElementById("brandTabs");
+      if (!aside) return;
+      if (typeof navConfig !== "undefined" && (!navConfig.tabs || !navConfig.tabs.length)) {
+        navConfig.tabs = DEFAULT_NAV_TABS;
+      }
+      if (_origRenderNav) _origRenderNav();
+      mountCheckoutPanel();
+    };
+
+    document.addEventListener("DOMContentLoaded", () => {
+      ensureNavRendered();
+      const obs = new MutationObserver(() => mountCheckoutPanel());
+      obs.observe(document.body, { childList: true, subtree: true });
+    });
+
+  </script>
 </body>
 </html>
