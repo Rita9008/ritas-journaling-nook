@@ -279,75 +279,40 @@
       font-size: 13px; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 2000;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  
-    /* === 修复 1 & 2 & 4：小图模式、左侧分隔页、清理旧 payment 框 === */
-    .workspace-shell {
-      display: grid;
-      grid-template-columns: 220px minmax(0, 1fr);
-      gap: 18px;
-      align-items: start;
-    }
-    .brand-tabs {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      position: sticky;
-      top: 14px;
-      min-height: 120px;
-    }
-    .brand-tab {
-      text-align: left;
-      padding: 11px 14px;
-      border: 1px solid var(--border);
-      border-left: 4px solid #d6cec4;
-      border-radius: 0 12px 12px 0;
-      background: #f4efe8;
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .brand-tab.active {
-      background: var(--card, #fff);
-      color: var(--text, #2c2825);
-      font-weight: 600;
-      border-left-color: var(--checkout-blue, #3b6e8c);
-    }
-    .sub-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 4px 0 8px 10px;
-    }
-    /* 小图模式：不要缩小成大图一半，改用紧凑网格 + 独立图高 */
-    .grid.compact, .grid.small-mode, [data-view="small"] .grid, body.small-mode .grid {
-      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important;
-      gap: 12px !important;
-    }
-    .grid.compact .card, .grid.small-mode .card, body.small-mode .grid .card {
-      transform: none !important;
-      zoom: 1 !important;
-      min-height: 0 !important;
-    }
-    .grid.compact img, .grid.small-mode img, body.small-mode .grid img {
-      height: 150px !important;
-      object-fit: cover !important;
-    }
-    /* 隐藏旧底部 payment 框 */
-    #paymentBox, .payment-box, [data-payment-box] { display: none !important; }
-    @media (max-width: 820px) {
-      .workspace-shell { grid-template-columns: 1fr; }
-      .brand-tabs { flex-direction: row !important; overflow-x: auto; position: static; }
-      .brand-tab { white-space: nowrap; border-left: none !important; border-bottom: 3px solid transparent; }
-    }
-    .rjn-checkout-box { margin-top: 12px; display: grid; gap: 10px; }
-    .rjn-card { border: 1px solid var(--border, #ddd); border-radius: 12px; padding: 12px; background: #faf7f2; }
-    .rjn-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-
   </style>
+    
+<style id="rjnCheckoutUnifiedCss">
+  #payBox, #paymentBox, .pay-box, .payment-box { display: none !important; }
+  .rjn-unified-panel { margin-top: 12px; display: grid; gap: 10px; font-size: 13px; }
+  .rjn-unified-card { border: 1px solid #dfd7cc; border-radius: 12px; padding: 12px; background: #faf7f2; }
+  .rjn-unified-card--white { background: #fff; }
+  .rjn-unified-card--blue { background: #f7f9fc; }
+  .rjn-unified-title { font-weight: 600; margin-bottom: 8px; }
+  .rjn-unified-opt { display: flex; gap: 8px; margin-bottom: 6px; cursor: pointer; align-items: flex-start; }
+  .rjn-unified-opt:last-child { margin-bottom: 0; }
+  .rjn-unified-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rjn-unified-btn { padding: 6px 12px; border-radius: 999px; border: 1px solid #cfc5b8; background: #f4efe8; cursor: pointer; }
+  .rjn-unified-lookup { display: flex; gap: 8px; }
+  .rjn-unified-input { flex: 1; padding: 7px 10px; border: 1px solid #cfc5b8; border-radius: 8px; }
+  .rjn-unified-submit { padding: 7px 12px; border-radius: 8px; border: 1px solid #2f6f8f; background: #2f6f8f; color: #fff; cursor: pointer; }
+</style>
+<style id="rjnCheckoutCleanCss">
+  #payBox, #paymentBox, .pay-box, .payment-box,
+  #modePickupBtn, #modeShipBtn, #pickupSlotBox, #promoHint,
+  #orderPreview, .order-preview, #rjnDrawerCheckoutPanel, #rjnCheckoutPanel {
+    display: none !important;
+  }
+  .rjn-clean-box { margin-top: 10px; display: grid; gap: 8px; font-size: 13px; }
+  .rjn-clean-card { border: 1px solid #dfd7cc; border-radius: 10px; padding: 10px 12px; background: #faf7f2; }
+  .rjn-clean-card--white { background: #fff; }
+  .rjn-clean-opt { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; cursor: pointer; }
+  .rjn-clean-opt:last-child { margin-bottom: 0; }
+  .rjn-clean-pickup { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rjn-clean-pickup .full { grid-column: 1 / -1; }
+  .rjn-clean-input { width: 100%; padding: 7px 9px; border: 1px solid #cfc5b8; border-radius: 8px; font-size: 13px; box-sizing: border-box; }
+  .rjn-clean-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rjn-clean-btn { padding: 5px 11px; border-radius: 999px; border: 1px solid #cfc5b8; background: #f4efe8; cursor: pointer; font-size: 12px; }
+</style>
 </head>
 <body>
   <div class="container">
@@ -385,13 +350,16 @@
       <button class="btn" id="refreshBtn" type="button">刷新数据</button>
     </div>
 
-    <div class="categories" id="categoryBar"></div>
+    <div class="workspace-shell" id="rjnWorkspaceShell">
+      <aside class="brand-tabs" id="brandTabs" aria-label="分隔页"></aside>
+      <div class="catalog-pane"><div class="categories" id="categoryBar"></div>
     <div class="meta-bar">
       <div id="rangeLabel">加载中…</div>
       <div id="statusBar"></div>
     </div>
     <div class="grid" id="grid"></div>
-    <div class="pagination" id="pagination"></div>
+    <div class="pagination" id="pagination"></div></div>
+    </div>
   </div>
 
   <button type="button" class="fab-cart" id="fabCartBtn">
@@ -545,7 +513,7 @@
 
   <script>
     const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRH3mdOCc6_Vul8wjI4swmRYUKbzyUb4TyCDd1jal8o60Xlcz3ZCCoAsx0io-RYAvz5yncCPwksF5sb/pub?gid=0&single=true&output=csv";
-    const ORDER_SYNC_URL = "https://script.google.com/macros/s/AKfycby8ey2bJJEq_ufRRml07qNz5MhhNRowGyLFjjPDrb4Rti2oZmdlHhGH5XT5Y9Ti7kwERg/exec";
+    const ORDER_SYNC_URL = "https://script.google.com/macros/s/AKfycbxfIGJJB73S3cqHhgyNy_7WWlrsP9SUP5RXwBhRgwRKLeAwA0xpYj93oXKxWu_zsSBkEg/exec";
     const PICKUP_POSTAL = "L9G 0H2";
     const PAYMENT_EMAIL = "ritazhou9008@gmail.com";
 
@@ -1418,186 +1386,509 @@
     document.getElementById("pickupDateInput").value = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
 
     applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData(); loadBookedSlots();
-  
-    // === 发货方案计算（信件 +3天 / 快递 12h后最近周二） ===
-    function calcShipEstimate(method, baseDate = new Date()) {
-      const d = new Date(baseDate.getTime());
-      if (method === "letter") {
-        d.setDate(d.getDate() + 3);
-        return d;
-      }
-      if (method === "parcel") {
-        const cutoff = new Date(d.getTime() + 12 * 3600 * 1000);
-        const target = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate());
-        const day = target.getDay(); // 0=Sun, 2=Tue
-        let diff = (2 - day + 7) % 7;
-        if (diff === 0 && cutoff > target) diff = 7;
-        target.setDate(target.getDate() + diff);
-        return target;
-      }
-      return d;
-    }
-
-    function formatShipDate(d) {
-      return d.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
-    }
-
-    function generateNumericOrderId(prefix = "RJN") {
-      const now = new Date();
-      const ymd = [
-        String(now.getFullYear()).slice(-2),
-        String(now.getMonth() + 1).padStart(2, "0"),
-        String(now.getDate()).padStart(2, "0")
-      ].join("");
-      const tail4 = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
-      return `${prefix}-${ymd}-${tail4}`;
-    }
-
-    async function copyTextWithToast(text, label = "已复制") {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch (_) {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
-      }
-      if (typeof showToast === "function") showToast(`${label}：${text}`);
-    }
-
-    // 后台确认发货 & 快递物流号回写（需 ORDER_SYNC_URL 支持 action=ship_update）
-    async function confirmShipment(orderId, shippingType, trackingNumber = "") {
-      const payload = {
-        action: "ship_update",
-        order_id: orderId,
-        shipping_type: shippingType,
-        tracking_number: (trackingNumber || "").trim(),
-        status: "Shipped",
-        shipped_at: new Date().toISOString()
-      };
-      if (typeof ORDER_SYNC_URL !== "undefined" && ORDER_SYNC_URL) {
-        await fetch(ORDER_SYNC_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      }
-      if (typeof showToast === "function") {
-        showToast(shippingType === "parcel" ? `已保存快递单号 ${trackingNumber}` : `已确认信件发货 ${orderId}`);
-      }
-    }
-
-    // 顾客按订单号查询物流号（从 ORDER_SYNC_URL 拉取匹配记录）
-    async function lookupOrderTracking(orderId) {
-      const clean = (orderId || "").trim();
-      const box = document.getElementById("trackingResult");
-      if (!box) return;
-      if (!clean) { box.textContent = "请输入订单号"; return; }
-      box.textContent = "查询中…";
-      try {
-        const sep = ORDER_SYNC_URL.includes("?") ? "&" : "?";
-        const res = await fetch(`${ORDER_SYNC_URL}${sep}action=lookup&order_id=${encodeURIComponent(clean)}&_t=${Date.now()}`);
-        const data = await res.json();
-        if (!data || !data.found) {
-          box.textContent = "未找到该订单号，请核对后重试（若刚下单请稍后再查）。";
-          return;
-        }
-        const shipLabel = data.shipping_type === "parcel" ? "快递带追踪" : (data.shipping_type === "letter" ? "信件无追踪" : "自提");
-        const trackText = data.tracking_number ? `物流号：${data.tracking_number}` : "无追踪号（信件/自提）";
-        box.innerHTML = `状态：<strong>${escapeHtml(data.status || "已登记")}</strong> · 方式：${shipLabel} · ${escapeHtml(trackText)}`;
-      } catch (_) {
-        box.textContent = "暂无法自动读取最新物流，请凭订单号联系店主核对。";
-      }
-    }
-
-  
-    // === 修复 2/3/4：NavConfig 兜底、强刷去缓存、结账弹窗挂载 ===
-    const DEFAULT_NAV_TABS = [
-      { key: "hot", label_zh: "热销", label_en: "Hot Sale" },
-      { key: "jp", label_zh: "日本文具", label_en: "Japan Stationery" },
-      { key: "tw", label_zh: "台湾文具", label_en: "Taiwan Stationery" },
-      { key: "other", label_zh: "其他", label_en: "Others" }
-    ];
-    window.EMT_EMAIL = "ritazhou9008@gmail.com";
-
-    function buildCheckoutPanelHtml() {
-      const now = new Date();
-      const lDate = typeof calcShipEstimate === "function" ? formatShipDate(calcShipEstimate("letter", now)) : "";
-      const pDate = typeof calcShipEstimate === "function" ? formatShipDate(calcShipEstimate("parcel", now)) : "";
-      return `
-        <div class="rjn-checkout-box" id="rjnCheckoutPanel">
-          <div class="rjn-card">
-            <div style="font-weight:600;margin-bottom:6px;">发货方式（3 选 1）</div>
-            <label style="display:flex;gap:8px;margin-bottom:6px;cursor:pointer;">
-              <input type="radio" name="rjnShipType" value="pickup" checked />
-              <span><strong>自提（Pickup）</strong> — 按预约时段到店取货</span>
-            </label>
-            <label style="display:flex;gap:8px;margin-bottom:6px;cursor:pointer;">
-              <input type="radio" name="rjnShipType" value="letter" />
-              <span><strong>信件无追踪</strong> — 预计发货：${lDate}（结算 + 3 个自然日）</span>
-            </label>
-            <label style="display:flex;gap:8px;cursor:pointer;">
-              <input type="radio" name="rjnShipType" value="parcel" />
-              <span><strong>快递带追踪</strong> — 预计发货：${pDate}（提交后 12 小时起最近周二）</span>
-            </label>
-          </div>
-          <div class="rjn-card" style="background:#fff;">
-            <div class="rjn-row">
-              <div>
-                <div style="font-weight:600;">Interac e-Transfer（非自动收款，请核对邮箱防转错）</div>
-                <div style="font-size:12px;opacity:.75;">收款邮箱：ritazhou9008@gmail.com · 密码：订单码后 4 位纯数字</div>
-              </div>
-              <button type="button" class="pill" onclick="copyTextWithToast('ritazhou9008@gmail.com','EMT 邮箱')">复制 EMT 邮箱</button>
-            </div>
-          </div>
-          <div class="rjn-card" style="background:#f7f9fc;">
-            <div style="font-weight:600;margin-bottom:6px;">按订单号查物流</div>
-            <div style="display:flex;gap:8px;">
-              <input id="lookupOrderInput" type="text" placeholder="输入订单号（如 RJN-261230-4829）" style="flex:1;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;" />
-              <button type="button" class="pill" onclick="lookupOrderTracking(document.getElementById('lookupOrderInput').value)">查询</button>
-            </div>
-            <div id="trackingResult" style="margin-top:6px;font-size:12px;opacity:.8;"></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function mountCheckoutPanel() {
-      const targets = [
-        document.getElementById("checkoutModalBody"),
-        document.getElementById("checkoutDrawer"),
-        document.getElementById("checkoutModal"),
-        document.querySelector('[data-checkout-body]'),
-        document.querySelector('.checkout-modal .modal-body'),
-        document.querySelector('.modal-content')
-      ].filter(Boolean);
-      const host = targets[0];
-      if (!host) return;
-      if (!host.querySelector("#rjnCheckoutPanel")) {
-        host.insertAdjacentHTML("beforeend", buildCheckoutPanelHtml());
-      }
-    }
-
-    const _origRenderNav = typeof renderNav === "function" ? renderNav : null;
-    window.ensureNavRendered = function() {
-      const aside = document.getElementById("brandTabs");
-      if (!aside) return;
-      if (typeof navConfig !== "undefined" && (!navConfig.tabs || !navConfig.tabs.length)) {
-        navConfig.tabs = DEFAULT_NAV_TABS;
-      }
-      if (_origRenderNav) _origRenderNav();
-      mountCheckoutPanel();
-    };
-
-    document.addEventListener("DOMContentLoaded", () => {
-      ensureNavRendered();
-      const obs = new MutationObserver(() => mountCheckoutPanel());
-      obs.observe(document.body, { childList: true, subtree: true });
-    });
-
   </script>
+
+<script id="rjnCheckoutUnifiedJs">
+(function() {
+  const EMT_EMAIL = "ritazhou9008@gmail.com";
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function fmtDate(d) {
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  function calcLetterDate(base = new Date()) {
+    const d = new Date(base);
+    d.setDate(d.getDate() + 3);
+    return d;
+  }
+  function calcParcelDate(base = new Date()) {
+    const d = new Date(base.getTime() + 12 * 3600 * 1000);
+    const diff = (2 - d.getDay() + 7) % 7;
+    d.setDate(d.getDate() + diff);
+    return d;
+  }
+
+  window.rjnCopyEmt = function() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(EMT_EMAIL).catch(() => {});
+    }
+    const tip = document.getElementById("rjnEmtCopiedTip");
+    if (tip) {
+      tip.textContent = "已复制 " + EMT_EMAIL;
+      setTimeout(() => { if (tip) tip.textContent = ""; }, 2500);
+    }
+  };
+
+  function purgeDuplicates() {
+    document.querySelectorAll("#rjnCheckoutPanel, #rjnDrawerCheckoutPanel").forEach((el, idx) => {
+      if (idx > 0) el.remove();
+    });
+    document.querySelectorAll("#payBox, #paymentBox, .pay-box, .payment-box").forEach(el => {
+      el.style.setProperty("display", "none", "important");
+    });
+  }
+
+  function buildPanel() {
+    const now = new Date();
+    const lStr = fmtDate(calcLetterDate(now));
+    const pStr = fmtDate(calcParcelDate(now));
+    const wrap = document.createElement("div");
+    wrap.id = "rjnDrawerCheckoutPanel";
+    wrap.className = "rjn-unified-panel";
+    wrap.innerHTML = `
+      <div class="rjn-unified-card">
+        <div class="rjn-unified-title">发货方式（3 选 1）</div>
+        <label class="rjn-unified-opt">
+          <input type="radio" name="rjnShipMethod" value="pickup" checked style="margin-top:3px;" />
+          <span><strong>自提（Pickup）</strong> — 按预约时段取货（L9G 0H2）</span>
+        </label>
+        <label class="rjn-unified-opt">
+          <input type="radio" name="rjnShipMethod" value="letter" style="margin-top:3px;" />
+          <span><strong>信件无追踪</strong> — 预计发货：<strong>${lStr}</strong>（结算 + 3 天）</span>
+        </label>
+        <label class="rjn-unified-opt">
+          <input type="radio" name="rjnShipMethod" value="parcel" style="margin-top:3px;" />
+          <span><strong>快递带追踪</strong> — 预计发货：<strong>${pStr}</strong>（12 小时后最近周二）</span>
+        </label>
+      </div>
+      <div class="rjn-unified-card rjn-unified-card--white">
+        <div class="rjn-unified-row">
+          <div>
+            <div style="font-weight:600;">Interac e-Transfer（非自动收款，请核对邮箱防转错）</div>
+            <div style="opacity:.85;margin-top:2px;">收款邮箱：<strong>${EMT_EMAIL}</strong> · 密码：订单码后 4 位纯数字</div>
+            <div id="rjnEmtCopiedTip" style="color:#2f6f8f;font-size:12px;margin-top:2px;"></div>
+          </div>
+          <button type="button" class="rjn-unified-btn" onclick="rjnCopyEmt()">复制邮箱</button>
+        </div>
+      </div>
+      <div class="rjn-unified-card rjn-unified-card--blue">
+        <div class="rjn-unified-title" style="margin-bottom:6px;">按订单号查物流</div>
+        <div class="rjn-unified-lookup">
+          <input id="rjnLookupInput" class="rjn-unified-input" type="text" placeholder="输入订单号查询状态 / 物流号" />
+          <button type="button" id="rjnLookupBtn" class="rjn-unified-submit">查询</button>
+        </div>
+        <div id="rjnLookupStatus" style="margin-top:6px;font-size:12px;opacity:.85;"></div>
+      </div>
+    `;
+    wrap.querySelector("#rjnLookupBtn").onclick = () => {
+      const val = (document.getElementById("rjnLookupInput").value || "").trim();
+      const st = document.getElementById("rjnLookupStatus");
+      if (!val) { st.textContent = "请先输入订单号。"; return; }
+      if (typeof lookupOrderTracking === "function") {
+        lookupOrderTracking(val);
+      } else {
+        st.textContent = "已收到查询号 " + val + "（需后端支持查询后显示实时物流）。";
+      }
+    };
+    return wrap;
+  }
+
+  function mountOnce() {
+    purgeDuplicates();
+    const host = document.getElementById("drawerBody");
+    if (!host) return;
+    const existing = document.querySelectorAll("#rjnDrawerCheckoutPanel, #rjnCheckoutPanel");
+    if (existing.length === 0) {
+      host.appendChild(buildPanel());
+    } else if (existing[0].parentElement !== host) {
+      host.appendChild(existing[0]);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountOnce);
+  } else {
+    mountOnce();
+  }
+  ["openCartBtn", "fabCartBtn", "miniToDrawerBtn"].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) btn.addEventListener("click", () => setTimeout(mountOnce, 60));
+  });
+})();
+</script>
+<script id="rjnCheckoutCleanJs">
+(function() {
+  const EMT = "ritazhou9008@gmail.com";
+  const pad2 = n => String(n).padStart(2, "0");
+  const fmt = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  const letterDate = () => { const d = new Date(); d.setDate(d.getDate() + 3); return fmt(d); };
+  const parcelDate = () => {
+    const d = new Date(Date.now() + 12 * 3600 * 1000);
+    d.setDate(d.getDate() + ((2 - d.getDay() + 7) % 7));
+    return fmt(d);
+  };
+
+  function copyText(text, tipId) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+    const el = document.getElementById(tipId);
+    if (el) { el.textContent = "已复制"; setTimeout(() => { if (el) el.textContent = ""; }, 1800); }
+  }
+  window.rjnCopyEmtClean = () => copyText(EMT, "rjnEmtTip");
+  window.rjnCopyNoteClean = () => {
+    const noteEl = document.getElementById("orderNoteInput") || document.getElementById("rjnNoteInput");
+    copyText((noteEl && noteEl.value) || "", "rjnNoteTip");
+  };
+
+  function buildClean() {
+    const wrap = document.createElement("div");
+    wrap.id = "rjnCleanCheckout";
+    wrap.className = "rjn-clean-box";
+    wrap.innerHTML = `
+      <div class="rjn-clean-card">
+        <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="pickup" checked /><span>自提（Pickup）</span></label>
+        <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="letter" /><span>信件无追踪 — 预计发货：<strong>${letterDate()}</strong></span></label>
+        <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="parcel" /><span>快递带追踪 — 预计发货：<strong>${parcelDate()}</strong></span></label>
+        <div id="rjnPickupFields" class="rjn-clean-pickup">
+          <input id="rjnPickupName" class="rjn-clean-input full" type="text" placeholder="自提姓名（必填）" />
+          <input id="rjnPickupDate" class="rjn-clean-input" type="date" />
+          <select id="rjnPickupSlot" class="rjn-clean-input">
+            <option value="10:00-11:00">10:00–11:00</option>
+            <option value="11:00-12:00">11:00–12:00</option>
+            <option value="13:00-14:00">13:00–14:00</option>
+            <option value="14:00-15:00">14:00–15:00</option>
+            <option value="15:00-16:00">15:00–16:00</option>
+            <option value="16:00-17:00">16:00–17:00</option>
+          </select>
+        </div>
+      </div>
+      <div class="rjn-clean-card rjn-clean-card--white">
+        <div class="rjn-clean-row">
+          <div>
+            <div>汇款邮箱：<strong>${EMT}</strong></div>
+            <div style="opacity:.8;font-size:12px;">密码：订单码后 4 位纯数字 <span id="rjnEmtTip" style="color:#2f6f8f;"></span></div>
+          </div>
+          <button type="button" class="rjn-clean-btn" onclick="rjnCopyEmtClean()">复制邮箱</button>
+        </div>
+      </div>
+      <div class="rjn-clean-card rjn-clean-card--white">
+        <div class="rjn-clean-row" style="margin-bottom:6px;">
+          <strong>备注信息</strong>
+          <span><span id="rjnNoteTip" style="color:#2f6f8f;font-size:12px;margin-right:6px;"></span><button type="button" class="rjn-clean-btn" onclick="rjnCopyNoteClean()">复制备注</button></span>
+        </div>
+        <input id="rjnNoteInput" class="rjn-clean-input" type="text" placeholder="选填备注" />
+      </div>
+    `;
+    const togglePickup = () => {
+      const mode = (wrap.querySelector('input[name="rjnShip"]:checked') || {}).value;
+      const pf = wrap.querySelector("#rjnPickupFields");
+      if (pf) pf.style.display = mode === "pickup" ? "grid" : "none";
+      const origNote = document.getElementById("orderNoteInput");
+      const rjnNote = wrap.querySelector("#rjnNoteInput");
+      if (origNote && rjnNote && origNote.value && !rjnNote.value) rjnNote.value = origNote.value;
+    };
+    wrap.querySelectorAll('input[name="rjnShip"]').forEach(r => r.addEventListener("change", togglePickup));
+    wrap.querySelector("#rjnNoteInput").addEventListener("input", e => {
+      const origNote = document.getElementById("orderNoteInput");
+      if (origNote) origNote.value = e.target.value;
+    });
+    togglePickup();
+    return wrap;
+  }
+
+  function mount() {
+    const body = document.getElementById("drawerBody");
+    if (!body) return;
+    if (!body.querySelector("#rjnCleanCheckout")) {
+      const anchor = body.querySelector(".calc-lines") || body.lastElementChild;
+      const panel = buildClean();
+      if (anchor) body.insertBefore(panel, anchor);
+      else body.appendChild(panel);
+    }
+    const origDate = document.getElementById("pickupDateInput");
+    const rjnDate = document.getElementById("rjnPickupDate");
+    if (origDate && rjnDate && !rjnDate.value && origDate.value) rjnDate.value = origDate.value;
+  }
+
+  ["openCartBtn", "fabCartBtn", "miniToDrawerBtn"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener("click", () => setTimeout(mount, 60));
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
+})();
+</script>
+<script id="rjnEndpointBindJs">
+(function() {
+  const ENDPOINT = "https://script.google.com/macros/s/AKfycbxfIGJJB73S3cqHhgyNy_7WWlrsP9SUP5RXwBhRgwRKLeAwA0xpYj93oXKxWu_zsSBkEg/exec";
+  window.RJN_ORDER_ENDPOINT = ENDPOINT;
+
+  function collectSnapshot(orderCode) {
+    const shipRadio = document.querySelector('input[name="rjnShip"]:checked');
+    const shipVal = shipRadio ? shipRadio.value : "pickup";
+    const estText = shipRadio && shipRadio.parentElement ? (shipRadio.parentElement.textContent || "").trim() : "";
+    const pickupName = (document.getElementById("rjnPickupName") || {}).value || "";
+    const pickupDate = (document.getElementById("rjnPickupDate") || {}).value || "";
+    const pickupSlot = (document.getElementById("rjnPickupSlot") || {}).value || "";
+    const note = (document.getElementById("rjnNoteInput") || document.getElementById("orderNoteInput") || {}).value || "";
+    const totalText = ((document.getElementById("cartTotal") || {}).textContent || "").trim();
+    const itemsSummary = Array.from(document.querySelectorAll("#drawerBody .cart-item, #drawerBody [data-cart-item]"))
+      .map(el => (el.textContent || "").replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join(" | ");
+    const code = (typeof window.rjnNormalizeOrderCode === "function")
+      ? window.rjnNormalizeOrderCode(orderCode)
+      : String(orderCode || "");
+    const pin4 = (code.match(/(\d{4})$/) || ["", ""])[1];
+    return {
+      order_code: code,
+      emt_pin: pin4,
+      ship_method: shipVal,
+      est_ship_date: shipVal === "pickup" ? pickupDate : (estText.split("：")[1] || estText),
+      pickup_name: pickupName,
+      pickup_slot: shipVal === "pickup" ? pickupSlot : "",
+      total_cad: totalText,
+      note,
+      items_summary: itemsSummary
+    };
+  }
+
+  window.rjnSubmitOrderToSheet = async function(extraPayload = {}) {
+    const snap = collectSnapshot(extraPayload.order_code);
+    const payload = Object.assign({ action: "create_order" }, snap, extraPayload);
+    localStorage.setItem("rjn_last_order_admin", JSON.stringify(payload));
+    // Apps Script Web App 跨域最稳用 text/plain 避免预检失败
+    await fetch(ENDPOINT, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return payload;
+  };
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = function(input, init) {
+      try {
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        if (init && typeof init.body === "string" && (url.includes("/exec") || init.body.includes("order_code"))) {
+          const obj = JSON.parse(init.body);
+          if (obj && typeof obj === "object") {
+            const snap = collectSnapshot(obj.order_code);
+            const merged = Object.assign({}, obj, snap, { order_code: snap.order_code, emt_pin: snap.emt_pin });
+            localStorage.setItem("rjn_last_order_admin", JSON.stringify(merged));
+            init = Object.assign({}, init, { body: JSON.stringify(merged) });
+          }
+        }
+      } catch (_) {}
+      return origFetch.call(this, input, init);
+    };
+  }
+})();
+</script>
+<script id="rjnCheckoutFix3Js">
+(function() {
+  const ENDPOINT = "https://script.google.com/macros/s/AKfycbxfIGJJB73S3cqHhgyNy_7WWlrsP9SUP5RXwBhRgwRKLeAwA0xpYj93oXKxWu_zsSBkEg/exec";
+  const EMT = "ritazhou9008@gmail.com";
+  const SHIP_FEES = { pickup: 0, letter: 3.99, parcel: 10.0 };
+  const SHIP_LABELS = { pickup: "自提", letter: "信件无追踪", parcel: "快递带追踪" };
+
+  const pad2 = n => String(n).padStart(2, "0");
+  const fmt = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  const letterDate = () => { const d = new Date(); d.setDate(d.getDate() + 3); return fmt(d); };
+  const parcelDate = () => {
+    const d = new Date(Date.now() + 12 * 3600 * 1000);
+    d.setDate(d.getDate() + ((2 - d.getDay() + 7) % 7));
+    return fmt(d);
+  };
+
+  function parseMoney(txt) {
+    const n = parseFloat(String(txt || "").replace(/[^0-9.-]/g, ""));
+    return Number.isFinite(n) ? n : 0;
+  }
+  function fmtMoney(n) { return "$" + Number(n || 0).toFixed(2); }
+
+  function currentShip() {
+    const r = document.querySelector('input[name="rjnShip"]:checked');
+    return (r && SHIP_FEES.hasOwnProperty(r.value)) ? r.value : "pickup";
+  }
+
+  function ensureOrderCode() {
+    const el = document.getElementById("orderCodeValue");
+    let code = (el && el.textContent || "").trim().toUpperCase();
+    if (!/^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9-]*\d{4}$/.test(code)) {
+      const pool = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let mid = "";
+      for (let i = 0; i < 4; i++) mid += pool[Math.floor(Math.random() * pool.length)];
+      if (!/[A-Z]/.test(mid)) mid = "R" + mid.slice(1);
+      if (!/[0-9]/.test(mid)) mid = mid.slice(0, -1) + "7";
+      const tail4 = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
+      code = "RJN-" + mid + tail4;
+      if (el) el.textContent = code;
+    }
+    return code;
+  }
+
+  function recalcTotals() {
+    const ship = currentShip();
+    const fee = SHIP_FEES[ship] || 0;
+    const subEl = document.getElementById("cartSubtotal");
+    const discEl = document.getElementById("cartDiscount");
+    const shipEl = document.getElementById("cartShipping");
+    const totEl = document.getElementById("cartTotal");
+    const sub = parseMoney(subEl && subEl.textContent);
+    const disc = Math.abs(parseMoney(discEl && discEl.textContent));
+    const total = Math.max(0, sub - disc + fee);
+    if (shipEl) shipEl.textContent = fmtMoney(fee);
+    if (totEl) totEl.textContent = fmtMoney(total);
+    return { ship, fee, sub, disc, total };
+  }
+
+  function collectItemsSummary() {
+    const body = document.getElementById("drawerBody");
+    if (!body) return "";
+    const rows = Array.from(body.querySelectorAll(".cart-item, .drawer-item, [data-cart-item], tr"));
+    const parts = rows
+      .map(el => (el.textContent || "").replace(/\s+/g, " ").trim())
+      .filter(t => t && !t.includes("商品小计") && !t.includes("预计合计") && !t.includes("确认订单"));
+    return parts.slice(0, 20).join(" | ");
+  }
+
+  let syncing = false;
+  function mountAndSync() {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const body = document.getElementById("drawerBody");
+      if (!body) return;
+
+      let panel = body.querySelector("#rjnCleanCheckout");
+      if (!panel) {
+        const prevShip = currentShip();
+        const prevName = (document.getElementById("rjnPickupName") || {}).value || "";
+        const prevDate = (document.getElementById("rjnPickupDate") || {}).value || "";
+        const prevSlot = (document.getElementById("rjnPickupSlot") || {}).value || "10:00-11:00";
+        const prevNote = (document.getElementById("rjnNoteInput") || document.getElementById("orderNoteInput") || {}).value || "";
+
+        panel = document.createElement("div");
+        panel.id = "rjnCleanCheckout";
+        panel.className = "rjn-clean-box";
+        panel.innerHTML = `
+          <div class="rjn-clean-card">
+            <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="pickup" /><span>自提（Pickup）— $0.00</span></label>
+            <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="letter" /><span>信件无追踪 — 预计发货：<strong>${letterDate()}</strong> · $3.99</span></label>
+            <label class="rjn-clean-opt"><input type="radio" name="rjnShip" value="parcel" /><span>快递带追踪 — 预计发货：<strong>${parcelDate()}</strong> · $10.00</span></label>
+            <div id="rjnPickupFields" class="rjn-clean-pickup">
+              <input id="rjnPickupName" class="rjn-clean-input full" type="text" placeholder="自提姓名（必填）" />
+              <input id="rjnPickupDate" class="rjn-clean-input" type="date" />
+              <select id="rjnPickupSlot" class="rjn-clean-input">
+                <option value="10:00-11:00">10:00–11:00</option>
+                <option value="11:00-12:00">11:00–12:00</option>
+                <option value="13:00-14:00">13:00–14:00</option>
+                <option value="14:00-15:00">14:00–15:00</option>
+                <option value="15:00-16:00">15:00–16:00</option>
+                <option value="16:00-17:00">16:00–17:00</option>
+              </select>
+            </div>
+          </div>
+          <div class="rjn-clean-card rjn-clean-card--white">
+            <div class="rjn-clean-row">
+              <div>
+                <div>汇款邮箱：<strong>${EMT}</strong></div>
+                <div style="opacity:.8;font-size:12px;">密码：订单码后 4 位纯数字 <span id="rjnEmtTip" style="color:#2f6f8f;"></span></div>
+              </div>
+              <button type="button" class="rjn-clean-btn" onclick="rjnCopyEmtClean()">复制邮箱</button>
+            </div>
+          </div>
+          <div class="rjn-clean-card rjn-clean-card--white">
+            <div class="rjn-clean-row" style="margin-bottom:6px;">
+              <strong>备注信息</strong>
+              <span><span id="rjnNoteTip" style="color:#2f6f8f;font-size:12px;margin-right:6px;"></span><button type="button" class="rjn-clean-btn" onclick="rjnCopyNoteClean()">复制备注</button></span>
+            </div>
+            <input id="rjnNoteInput" class="rjn-clean-input" type="text" placeholder="选填备注" />
+          </div>
+        `;
+        const anchor = body.querySelector(".calc-lines") || body.lastElementChild;
+        if (anchor) body.insertBefore(panel, anchor);
+        else body.appendChild(panel);
+
+        const r = panel.querySelector(`input[name="rjnShip"][value="${prevShip}"]`) || panel.querySelector('input[name="rjnShip"]');
+        if (r) r.checked = true;
+        panel.querySelector("#rjnPickupName").value = prevName;
+        panel.querySelector("#rjnPickupDate").value = prevDate;
+        panel.querySelector("#rjnPickupSlot").value = prevSlot;
+        panel.querySelector("#rjnNoteInput").value = prevNote;
+
+        const togglePickup = () => {
+          const m = currentShip();
+          const pf = panel.querySelector("#rjnPickupFields");
+          if (pf) pf.style.display = m === "pickup" ? "grid" : "none";
+          recalcTotals();
+        };
+        panel.querySelectorAll('input[name="rjnShip"]').forEach(x => x.addEventListener("change", togglePickup));
+        panel.querySelector("#rjnNoteInput").addEventListener("input", e => {
+          const orig = document.getElementById("orderNoteInput");
+          if (orig) orig.value = e.target.value;
+        });
+        togglePickup();
+      } else {
+        recalcTotals();
+      }
+    } finally {
+      syncing = false;
+    }
+  }
+
+  async function sendOrderLog() {
+    const ship = currentShip();
+    if (ship === "pickup") {
+      const nameVal = ((document.getElementById("rjnPickupName") || {}).value || "").trim();
+      if (!nameVal) {
+        alert("请选择自提姓名后再确认订单。");
+        throw new Error("missing pickup name");
+      }
+    }
+    const code = ensureOrderCode();
+    const { fee, total } = recalcTotals();
+    const payload = {
+      action: "create_order",
+      order_code: code,
+      emt_pin: (code.match(/(\d{4})$/) || ["", ""])[1],
+      ship_method: ship,
+      ship_label: SHIP_LABELS[ship],
+      shipping_fee: fee,
+      est_ship_date: ship === "pickup"
+        ? ((document.getElementById("rjnPickupDate") || {}).value || "")
+        : (ship === "letter" ? letterDate() : parcelDate()),
+      pickup_name: ship === "pickup" ? ((document.getElementById("rjnPickupName") || {}).value || "") : "",
+      pickup_slot: ship === "pickup" ? ((document.getElementById("rjnPickupSlot") || {}).value || "") : "",
+      total_cad: fmtMoney(total),
+      note: ((document.getElementById("rjnNoteInput") || document.getElementById("orderNoteInput") || {}).value || ""),
+      items_summary: collectItemsSummary()
+    };
+    localStorage.setItem("rjn_last_order_admin", JSON.stringify(payload));
+    await fetch(ENDPOINT, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+  }
+
+  document.addEventListener("click", e => {
+    const btn = e.target && e.target.closest("button");
+    if (!btn) return;
+    const txt = (btn.textContent || "").trim();
+    if (txt === "确认订单" || btn.id === "confirmOrderBtn" || btn.id === "submitOrderBtn") {
+      sendOrderLog().catch(() => {});
+    }
+  }, true);
+
+  function attachObserver() {
+    const body = document.getElementById("drawerBody");
+    if (!body || body.dataset.rjnObs) return;
+    body.dataset.rjnObs = "1";
+    new MutationObserver(() => setTimeout(mountAndSync, 30)).observe(body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { mountAndSync(); attachObserver(); });
+  } else {
+    mountAndSync();
+    attachObserver();
+  }
+  setInterval(() => { mountAndSync(); attachObserver(); }, 600);
+})();
+</script>
 </body>
 </html>
