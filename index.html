@@ -1350,6 +1350,148 @@
     document.getElementById("pickupDateInput").value = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
 
     applyStaticText(); saveCart(); pruneAndLoadOrders(); loadData(); loadBookedSlots();
+  
+    // === 发货方案计算（信件 +3天 / 快递 12h后最近周二） ===
+    function calcShipEstimate(method, baseDate = new Date()) {
+      const d = new Date(baseDate.getTime());
+      if (method === "letter") {
+        d.setDate(d.getDate() + 3);
+        return d;
+      }
+      if (method === "parcel") {
+        const cutoff = new Date(d.getTime() + 12 * 3600 * 1000);
+        const target = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate());
+        const day = target.getDay(); // 0=Sun, 2=Tue
+        let diff = (2 - day + 7) % 7;
+        if (diff === 0 && cutoff > target) diff = 7;
+        target.setDate(target.getDate() + diff);
+        return target;
+      }
+      return d;
+    }
+
+    function formatShipDate(d) {
+      return d.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+    }
+
+    function generateNumericOrderId(prefix = "RJN") {
+      const now = new Date();
+      const ymd = [
+        String(now.getFullYear()).slice(-2),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")
+      ].join("");
+      const tail4 = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
+      return `${prefix}-${ymd}-${tail4}`;
+    }
+
+    async function copyTextWithToast(text, label = "已复制") {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      if (typeof showToast === "function") showToast(`${label}：${text}`);
+    }
+
+    // 后台确认发货 & 快递物流号回写（需 ORDER_SYNC_URL 支持 action=ship_update）
+    async function confirmShipment(orderId, shippingType, trackingNumber = "") {
+      const payload = {
+        action: "ship_update",
+        order_id: orderId,
+        shipping_type: shippingType,
+        tracking_number: (trackingNumber || "").trim(),
+        status: "Shipped",
+        shipped_at: new Date().toISOString()
+      };
+      if (typeof ORDER_SYNC_URL !== "undefined" && ORDER_SYNC_URL) {
+        await fetch(ORDER_SYNC_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      }
+      if (typeof showToast === "function") {
+        showToast(shippingType === "parcel" ? `已保存快递单号 ${trackingNumber}` : `已确认信件发货 ${orderId}`);
+      }
+    }
+
+    // 顾客按订单号查询物流号（从 ORDER_SYNC_URL 拉取匹配记录）
+    async function lookupOrderTracking(orderId) {
+      const clean = (orderId || "").trim();
+      const box = document.getElementById("trackingResult");
+      if (!box) return;
+      if (!clean) { box.textContent = "请输入订单号"; return; }
+      box.textContent = "查询中…";
+      try {
+        const sep = ORDER_SYNC_URL.includes("?") ? "&" : "?";
+        const res = await fetch(`${ORDER_SYNC_URL}${sep}action=lookup&order_id=${encodeURIComponent(clean)}&_t=${Date.now()}`);
+        const data = await res.json();
+        if (!data || !data.found) {
+          box.textContent = "未找到该订单号，请核对后重试（若刚下单请稍后再查）。";
+          return;
+        }
+        const shipLabel = data.shipping_type === "parcel" ? "快递带追踪" : (data.shipping_type === "letter" ? "信件无追踪" : "自提");
+        const trackText = data.tracking_number ? `物流号：${data.tracking_number}` : "无追踪号（信件/自提）";
+        box.innerHTML = `状态：<strong>${escapeHtml(data.status || "已登记")}</strong> · 方式：${shipLabel} · ${escapeHtml(trackText)}`;
+      } catch (_) {
+        box.textContent = "暂无法自动读取最新物流，请凭订单号联系店主核对。";
+      }
+    }
+
   </script>
+
+    <div id="rjnShippingAndEmtPatch" style="margin-top:14px;display:grid;gap:10px;">
+      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#faf7f2;">
+        <div style="font-weight:600;margin-bottom:8px;">发货方式（3 选 1）</div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;">
+          <input type="radio" name="rjnShipType" value="pickup" checked />
+          <span><strong>自提（Pickup）</strong> — 按预约 Slot 到店取货</span>
+        </label>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;">
+          <input type="radio" name="rjnShipType" value="letter" />
+          <span><strong>信件无追踪</strong> — 预计发货：<span id="estLetterDate"></span>（结算时间 + 3 个自然日）</span>
+        </label>
+        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
+          <input type="radio" name="rjnShipType" value="parcel" />
+          <span><strong>快递带追踪</strong> — 预计发货：<span id="estParcelDate"></span>（提交后 12 小时起最近周二）</span>
+        </label>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-weight:600;">Interac e-Transfer（非自动收款，请核对后转账）</div>
+            <div style="font-size:12px;color:var(--muted);">密码固定为订单码后 4 位纯数字；请务必核对收款邮箱以防转错。</div>
+          </div>
+          <button type="button" class="pill" onclick="copyTextWithToast('ritazhou9008@gmail.com', 'EMT 邮箱')">复制 EMT 邮箱</button>
+        </div>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#f7f9fc;">
+        <div style="font-weight:600;margin-bottom:6px;">订单物流查询</div>
+        <div style="display:flex;gap:8px;">
+          <input id="lookupOrderInput" type="text" placeholder="输入订单号，如 RJN-261230-4829" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;" />
+          <button type="button" class="pill" onclick="lookupOrderTracking(document.getElementById('lookupOrderInput').value)">查询</button>
+        </div>
+        <div id="trackingResult" style="margin-top:6px;font-size:12px;color:var(--muted);"></div>
+      </div>
+    </div>
+    <script>
+      (function(){
+        const now = new Date();
+        const l = document.getElementById("estLetterDate");
+        const pEl = document.getElementById("estParcelDate");
+        if (l) l.textContent = formatShipDate(calcShipEstimate("letter", now));
+        if (pEl) pEl.textContent = formatShipDate(calcShipEstimate("parcel", now));
+      })();
+    </script>
+
 </body>
 </html>
