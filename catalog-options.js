@@ -119,11 +119,36 @@ export function plannedOptions(data){
  if(d.mode==="shared")pairs.push({style:"",pack:"整包",spec:d.sharedSpec});
  return pairs;
 }
-export function importReviewRows(current,reviews,{append=false}={}){
+// Research rows may describe several materials under a generic or repeated style name.
+// Produce stable, distinct secondary choices before building the editor draft.
+export function researchCandidates(reviews){
+ if(!Array.isArray(reviews))return [];
+ const placeholder=v=>["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(clean(v));
+ const candidates=reviews.map(r=>({...r,style:placeholder(r.style)?DEFAULT_STYLE:styleLabel(r.style),material:placeholder(r.material)?"":clean(r.material)}));
+ const counts=new Map();for(const r of candidates)counts.set(r.style,(counts.get(r.style)||0)+1);
+ const multiple=candidates.length>1;
+ for(const r of candidates){
+  if(multiple&&r.style===DEFAULT_STYLE&&r.material)r.style=r.material;
+  else if((counts.get(r.style)||0)>1&&r.material&&r.style!==DEFAULT_STYLE)r.style=r.style+" · "+r.material;
+ }
+ const seen=new Set();
+ for(const r of candidates){const k=r.style.toLowerCase();if(seen.has(k))fail("研究建议中的款式/材质仍重复："+r.style+"，请先核实");seen.add(k);}
+ return candidates;
+}
+export function importReviewRows(current,reviews,{append=false,expandDefault=false}={}){
  if(!Array.isArray(reviews)||!reviews.length)fail("该商品暂时没有研究建议");
+ reviews=researchCandidates(reviews);
  const mode=current.mode,rows=current.rows.map(r=>({...r}));let sharedSpec=current.sharedSpec||"";
  const isBlank=v=>["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(clean(v));
  const named=rows.map(r=>styleLabel(r.style));
+ const fromResearch=item=>({style:styleLabel(item.style),sampleSpec:isBlank(item.sampleSpec)?"":clean(item.sampleSpec),fullPackage:FULL.has(clean(item.fullPackage))?clean(item.fullPackage):"完整包装（待确认）",fullSpec:isBlank(item.fullSpec)?"":clean(item.fullSpec)});
+ // An unassigned generic default is not a real named material. When the editor
+ // explicitly allows it, replace only that draft placeholder with each supplied
+ // named candidate; never copy its old price, inventory or guessed specs.
+ if(append&&expandDefault&&mode==="standard"&&rows.length===1&&named[0]===DEFAULT_STYLE){
+  const namedResearch=reviews.filter(r=>styleLabel(r.style)!==DEFAULT_STYLE);
+  if(namedResearch.length)return {mode,rows:namedResearch.map(fromResearch),sharedSpec,expandedDefault:true};
+ }
  for(const item of reviews){
   const style=styleLabel(item.style);
   if(mode==="shared"&&WHOLE.has(style)){if(isBlank(sharedSpec)&&clean(item.fullSpec))sharedSpec=clean(item.fullSpec);continue;}
@@ -131,16 +156,15 @@ export function importReviewRows(current,reviews,{append=false}={}){
   if(index<0&&named.length===1&&reviews.length===1&&style===DEFAULT_STYLE)index=0;
   if(index<0){
    if(!append)continue;
-   if(rows.some(r=>styleLabel(r.style)===DEFAULT_STYLE))fail("原默认款已有资料，请先手动为它命名，再追加新款；不会覆盖现有值");
+   if(rows.some(r=>styleLabel(r.style)===DEFAULT_STYLE))fail("原默认款已有确认资料或手动输入，不能猜它对应哪种材质；请先为原款命名，再添加研究款");
    if(style===DEFAULT_STYLE)continue;
    if(mode==="shared"&&clean(item.fullSpec))fail("整套商品不能追加每款独立整件规格，请审核");
-   rows.push({style,sampleSpec:clean(item.sampleSpec),fullPackage:FULL.has(clean(item.fullPackage))?clean(item.fullPackage):"完整包装（待确认）",fullSpec:clean(item.fullSpec)});
-   continue;
+   rows.push(fromResearch(item));continue;
   }
   const r=rows[index];
-  if(isBlank(r.sampleSpec)&&clean(item.sampleSpec))r.sampleSpec=clean(item.sampleSpec);
+  if(isBlank(r.sampleSpec)&&!isBlank(item.sampleSpec))r.sampleSpec=clean(item.sampleSpec);
   if((!FULL.has(r.fullPackage)||r.fullPackage==="完整包装（待确认）")&&FULL.has(clean(item.fullPackage)))r.fullPackage=clean(item.fullPackage);
-  if(mode==="standard"&&isBlank(r.fullSpec)&&clean(item.fullSpec))r.fullSpec=clean(item.fullSpec);
+  if(mode==="standard"&&isBlank(r.fullSpec)&&!isBlank(item.fullSpec))r.fullSpec=clean(item.fullSpec);
  }
  return {mode,rows,sharedSpec};
 }
