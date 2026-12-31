@@ -1,5 +1,5 @@
 /**
- * Rita SKU sync v1.3 (structured shared assortments + whole-row order). Replace the earlier Rita SKU sync file; keep existing doGet/onOpen.
+ * Rita SKU sync v1.4 (structured shared assortments + pricing drafts + whole-row order). Replace the earlier Rita SKU sync file; keep existing doGet/onOpen.
  * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
  * Does NOT publish the website, alter order records or overwrite manual prices.
  */
@@ -206,6 +206,46 @@ function ritaApplySkuOrder_(main,sku,read){
  return plan.moves.length;
 }
 
+
+function ritaApplyPendingPricing_(main,sku,read,parents,newIds){
+ const m=read(main),s=read(sku),keys={priceOverride:'price_override',purchaseRmb:'purchase_rmb',packTotal:'pack_total',saleQuantity:'sale_quantity',unit:'unit'};
+ const column=h=>s.headers.indexOf(h)+1,aa=m.headers.indexOf('pending_price_json')+1;
+ if(!aa)return {applied:0,left:0,warnings:['MAIN 未配置待同步定价列']};
+ const norm=v=>String(v==null?'':v).trim()==='默认款'?'':String(v==null?'':v).trim(),text=v=>String(v==null?'':v).trim();
+ const cell=v=>v==null?'':v,valid=(k,v)=>v===''||(k==='unit'?['cm','mm','m','枚','张','片','个','页','本','套','盒','包','pcs'].includes(v):typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1000000&&(!['priceOverride','purchaseRmb'].includes(k)||Math.abs(v*100-Math.round(v*100))<1e-6));
+ const warnings=[];let applied=0,left=0;
+ for(const p of parents){
+  const source=m.rows.find(r=>r.id===p.p.id);if(!source||!source.pending_price_json)continue;
+  let entries;try{entries=JSON.parse(source.pending_price_json);if(!Array.isArray(entries)||entries.length>200)throw Error();}catch{warnings.push(p.p.id+' 待同步定价格式异常，保留原记录');continue;}
+  const remaining=[];
+  // If AA changed from the confirmed plan during sync, leave it alone.
+  if(cell(source.pending_price_json)!==cell(p.p.pending_price_json)){warnings.push(p.p.id+' 待同步定价在同步期间变化，保留原值');left+=entries.length;continue;}
+  for(const e of entries){
+   const matches=s.rows.filter(r=>r.parent_id===p.p.id&&norm(r.style)===norm(e?.style)&&text(r.package)===text(e?.pack)&&text(r.specs)===text(e?.spec));
+   const fields=e?.changes,ks=fields&&typeof fields==='object'&&!Array.isArray(fields)?Object.keys(fields):[];
+   if(matches.length!==1||!ks.length||ks.some(k=>!keys[k]||!valid(k,fields[k])||column(keys[k])<1)){remaining.push(e);continue;}
+   const row=matches[0],fresh={};for(const k of Object.keys(keys))fresh[k]=cell(sku.getRange(row.row,column(keys[k])).getValue());
+   // For a genuinely new row, O/P/Q were just derived by this same sync; confirmed pending numbers may replace them.
+   // Never overwrite a different nonempty manual cost or override, even on a new row.
+   const conflict=ks.some(k=>fresh[k]!==''&&fresh[k]!==fields[k]&&!(newIds.has(row.sku_id)&&['packTotal','saleQuantity','unit'].includes(k))&&!(e.previousId===row.sku_id&&Object.prototype.hasOwnProperty.call(e.expected||{},k)&&fresh[k]===e.expected[k]));
+   const next={...fresh,...fields};
+   if(conflict||next.packTotal!==''&&next.saleQuantity!==''&&(next.saleQuantity>next.packTotal||row.package!=='分装'&&next.saleQuantity!==next.packTotal)||row.status==='Active'&&!next.priceOverride&&(!next.purchaseRmb||!next.packTotal||!next.saleQuantity||!next.unit)){
+    remaining.push(e);warnings.push(p.p.id+' '+row.sku_id+' 待同步定价冲突/数量不足，保留现有手动值');continue;
+   }
+   try{
+    for(const k of ks)sku.getRange(row.row,column(keys[k])).setValue(fields[k]);
+    SpreadsheetApp.flush();
+    if(ks.some(k=>cell(sku.getRange(row.row,column(keys[k])).getValue())!==fields[k]))throw Error('回读未匹配');
+    applied++;
+   }catch(err){remaining.push(e);warnings.push(p.p.id+' '+row.sku_id+' 定价未确认，保留待同步记录');}
+  }
+  left+=remaining.length;
+  // Remove only entries whose writes were read back, and only if AA has not been changed since reading.
+  if(remaining.length!==entries.length&&cell(main.getRange(source.row,aa).getValue())===cell(source.pending_price_json))main.getRange(source.row,aa).setValue(JSON.stringify(remaining));
+ }
+ return {applied,left,warnings};
+}
+
 function ritaSkuRun_(all,preview=false){
  const ss=SpreadsheetApp.getActiveSpreadsheet(), ui=SpreadsheetApp.getUi();
  const main=ss.getSheetByName('MAIN'), sku=ss.getSheetByName('SKU');
@@ -228,7 +268,7 @@ function ritaSkuRun_(all,preview=false){
  let initial;try{initial=plan();}catch(e){ui.alert(e.message);return;}
  const summary=x=>x.plans.reduce((a,p)=>[a[0]+p.adds.length,a[1]+p.updates.filter(u=>u.changed).length,a[2]+p.retire.length],[0,0,0]);
  const counts=summary(initial);
- const msg='同步完成后会按 MAIN 系列、款式及分装→整件移动整行，不会覆盖SKU编号、库存、价格、公式或格式。\n新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
+ const msg='已确认的待同步定价仅在唯一匹配 SKU 且不覆盖不同手动值时应用；冲突保留待审核。\n同步完成后会按 MAIN 系列、款式及分装→整件移动整行，不会覆盖SKU编号、库存、价格、公式或格式。\n新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
  if(preview){ui.alert('SKU 预检（未写入）',msg,ui.ButtonSet.OK);return;}
  if(ui.alert('确认更新 SKU',msg,ui.ButtonSet.OK_CANCEL)!==ui.Button.OK)return;
  const lock=LockService.getDocumentLock();if(!lock.tryLock(10000)){ui.alert('同步繁忙，请稍后重试');return;}
@@ -240,7 +280,7 @@ function ritaSkuRun_(all,preview=false){
   if(signature(now)!==signature(initial)){result='表格在确认期间已变化，请重新运行。';return;}
   const col=(h)=>now.s.headers.indexOf(h)+1, mc=now.m.headers.indexOf('sku_sync_check')+1;
   const set=(r,h,v)=>sku.getRange(r,col(h)).setValue(v);
-  let end=sku.getLastRow();
+  let end=sku.getLastRow();const newIds=new Set();
   const record=(r,v,isNew)=>{
    set(r,'product_name',v.name);set(r,'style',v.style);set(r,'package',v.pack);set(r,'specs',v.spec);
    set(r,'pack_total',v.total);set(r,'sale_quantity',v.sale);set(r,'unit',v.unit);
@@ -259,7 +299,7 @@ function ritaSkuRun_(all,preview=false){
     sku.getRange(2,1,1,now.s.headers.length).copyTo(sku.getRange(r,1,1,now.s.headers.length),SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION,false);
     sku.getRange(r,1,1,now.s.headers.length).clearContent();
     for(const h of ['price_cad','pricing_check','auto_price_cad','unit_cost_cad'])sku.getRange(2,col(h)).copyTo(sku.getRange(r,col(h)),SpreadsheetApp.CopyPasteType.PASTE_FORMULA,false);
-    record(r,a.record,true);set(r,'sku_id',a.id);set(r,'parent_id',p.p.id);
+    record(r,a.record,true);set(r,'sku_id',a.id);newIds.add(a.id);set(r,'parent_id',p.p.id);
     set(r,'status',a.record.pack==='分装'?'Draft':'Hidden');if(a.record.pack!=='分装')set(r,'stock',0);
     set(r,'source','MAIN 手动菜单同步');
    }
@@ -268,8 +308,9 @@ function ritaSkuRun_(all,preview=false){
   }
   for(const err of now.errors){const id=err.split('：')[0],p=now.m.rows.find(x=>x.id===id);if(p)main.getRange(p.row,mc).setValue('未同步：'+err);}
   SpreadsheetApp.flush();
-  try{const moved=ritaApplySkuOrder_(main,sku,read);result='同步完成，SKU 已排序并回读核对（移动 '+moved+' 行）。'+msg;}
-  catch(e){result='同步完成，但自动排序未确认：'+e.message+'。请刷新 SKU 核实，不要重复同步。\n'+msg;}
+  const priceResult=ritaApplyPendingPricing_(main,sku,read,now.plans,newIds);const priceMsg='\n待同步定价已应用 '+priceResult.applied+' 条，保留 '+priceResult.left+' 条。'+(priceResult.warnings.length?'\n'+priceResult.warnings.join('\n'):'');
+  try{const moved=ritaApplySkuOrder_(main,sku,read);result='同步完成，SKU 已排序并回读核对（移动 '+moved+' 行）。'+msg+priceMsg;}
+  catch(e){result='同步完成，但自动排序未确认：'+e.message+'。请刷新 SKU 核实，不要重复同步。\n'+msg+priceMsg;}
  }catch(e){result='同步未完整完成：'+e.message+'。请检查SKU后再执行。';}
  finally{lock.releaseLock();if(result)ui.alert(result);}
 }
