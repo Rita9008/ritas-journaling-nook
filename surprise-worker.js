@@ -1,3 +1,4 @@
+import { studioCatalog } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -47,6 +48,7 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/catalog")return studioCatalog(request,env,url);
  if(request.method!=="GET"&&request.method!=="HEAD")return json({error:"Method not allowed"},405);
  if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
  if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
