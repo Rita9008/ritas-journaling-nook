@@ -27,7 +27,16 @@ const msg=(en,zh)=>t(en,zh);
 const samplePrice=2.5,fullPrice=12;
 const exact=(a,b)=>String(a??"").trim().toLowerCase()===String(b??"").trim().toLowerCase();
 function customerOptions(p,skus,review){
- const baseline=groupOptions(p,skus), candidates=review.filter(x=>x.parentId===p.id);
+ const baseline=groupOptions(p,skus); let candidates=review.filter(x=>x.parentId===p.id);
+ const named=styleList(p).filter(v=>!["分装","整卷","整本","整盒","整包","完整包装（待确认）"].includes(v));
+ if(!baseline.flat&&named.length===1&&named[0]&&candidates.length===1&&!norm(candidates[0].style)){
+  // A default research candidate describes the sole named variant; preserve current MAIN specs.
+  const parsed=String(p.spec||"").split(/[|｜]/).map(g=>g.trim().match(/^([^：:]+)[：:](.+)$/)).filter(Boolean);
+  const group=parsed.length===1&&norm(parsed[0][1])===named[0]?parsed[0]:null;
+  if(group){const items=group[2].split("、").map(v=>v.trim().match(/^([^@]+)@(.+)$/)).filter(Boolean),s=items.find(v=>v[1].trim()==="分装"),f=items.find(v=>v[1].trim()!=="分装");
+   candidates=s&&f?[{...candidates[0],style:named[0],sampleSpec:s[2].trim(),fullPackage:f[1].trim(),fullSpec:f[2].trim(),fromMain:true}]:[];
+  }else candidates=[];
+ }
  const groups=new Map();
  function add(key,pack,spec,source){
   key=key==="__whole__"?key:norm(key);
@@ -40,9 +49,9 @@ function customerOptions(p,skus,review){
  }
  if(candidates.length){
   for(const r of candidates){
-   if(baseline.flat&&wholeLabels.has(r.style)){add("__whole__",r.fullPackage||"整包",r.fullSpec,"review");continue}
-   add(r.style,"分装",r.sampleSpec,"review");
-   if(!baseline.flat)add(r.style,r.fullPackage||"完整包装（待确认）",r.fullSpec,"review");
+   if(baseline.flat&&wholeLabels.has(r.style)){add("__whole__",r.fullPackage||"整包",r.fullSpec,r.fromMain?"recorded":"review");continue}
+   add(r.style,"分装",r.sampleSpec,r.fromMain?"recorded":"review");
+   if(!baseline.flat)add(r.style,r.fullPackage||"完整包装（待确认）",r.fullSpec,r.fromMain?"recorded":"review");
   }
   // Preserve existing named variants missing from a partial draft; do not resurrect an old default when named variants exist.
   for(const g of baseline.groups)if(!groups.has(g.key)&&(g.key||!groups.size||groups.has("")))for(const x of g.options)add(g.key,x.pack,x.spec,"recorded");
@@ -131,7 +140,7 @@ detail=function(id){
   if(!opts.length)sizes.textContent=msg("No matching SKU. Run sync and refresh.","没有匹配的 SKU，请同步后刷新。");
   for(const x of opts){const b=document.createElement("button");b.type="button";b.classList.toggle("selected",selected===x.id);b.setAttribute("aria-pressed",String(selected===x.id));b.innerHTML='<span class="option-copy"><strong>'+esc(packText(x))+'</strong><small>'+esc(x.spec||msg("Size pending","规格待确认"))+'</small></span><span class="option-value"><strong>'+esc(priceText(x))+'</strong><small>'+esc(customer?(x.source==="review"?msg("Draft specification","待核实规格"):msg("Recorded specification","现有规格")):statusText(x)+" · "+stockText(x))+'</small></span>';b.onclick=()=>{selected=x.id;photo(imgFor(p,x));draw()};sizes.append(b)}
   const choice=opts.find(x=>x.id===selected);
-  if(window.RitaStyleDetails){const k=chosen==="__whole__"?"整包":chosen||"默认款";window.RitaStyleDetails.paint($("skuStyleDetails"),window.RitaStyleDetails.match(p.confirmedDetails,k),customer?window.RitaStyleDetails.match(p.reviewDetails,k):null);}
+  if(window.RitaStyleDetails){const k=chosen==="__whole__"?"整包":chosen||"默认款";window.RitaStyleDetails.paint($("skuStyleDetails"),window.RitaStyleDetails.match(p.confirmedDetails,k),customer?window.RitaStyleDetails.matchResearch(p.reviewDetails,k,groups.map(g=>g.key==="__whole__"?"整包":g.key||"默认款")):null);}
   if(customer){$("skuPreviewInfo").hidden=!!choice;$("skuPreviewInfo").textContent=choice?"":msg("Select a package first.","请选择售卖规格。");$("previewAdd").disabled=!choice;$("previewAdd").onclick=()=>{if(choice)previewAdd(p,chosen,choice,Number($("previewQty").value))};return;}
   $("skuPreviewInfo").innerHTML=choice?'<dl>'+[[msg("SKU","独立 SKU"),choice.id],[msg("Style","款式"),styleText(chosen)],[msg("Package","单位"),packText(choice)],[msg("Specification","规格"),choice.spec||msg("Pending","待确认")],[msg("Price","售价"),priceText(choice)],[msg("Stock","库存"),stockText(choice)],[msg("Status","状态"),statusText(choice)]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>':esc(msg("Select a package to see its exact SKU, price and stock. Hidden options are selectable for inspection only.","点击售卖规格，查看对应的独立 SKU、价格和库存。隐藏选项仅供核对。"));
  }
