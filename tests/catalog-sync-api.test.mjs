@@ -5,14 +5,14 @@ export async function runSyncApiFixtures(sync,createCatalogSyncApi){
  const assert=(v,msg)=>{if(!v)throw Error(msg);};
  const c=v=>v===""||v==null?{}:{userEnteredValue:typeof v==="number"?{numberValue:v}:String(v).startsWith("=")?{formulaValue:v}:{stringValue:v}};
  const mainHeaders=["tab_key","sub_tab_key","kind_key","id","brand","","name","variant","specs","image","price","","status","","","","","","","sku_sync_check","","","","","","style_details_json","pending_price_json"];
- const skuHeaders=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id"];
+ const skuHeaders=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id","weight_source"];
  function main(id,style,spec){const a=Array(27).fill("");Object.assign(a,{3:id,6:"Series "+id,7:style,8:spec,12:"Pending"});return {values:a.map(c)};}
  const t=Array(25).fill("");Object.assign(t,{0:"Template",1:"",2:"分装",3:"1枚",8:"Draft",10:"T-S",11:"T"});for(const j of [4,12,19,20])t[j]=sync.catalogSyncTemplateFormula(j,2);
  let raw={sheets:[{properties:{title:"MAIN",sheetId:0,gridProperties:{rowCount:100,columnCount:27}},data:[{rowData:[{values:mainHeaders.map(c)},main("T","默认款","默认款：分装@1枚、整包@2枚"),main("P","A","A：分装@1枚、整包@2枚")]}]},
- {properties:{title:"SKU",sheetId:123,gridProperties:{rowCount:100,columnCount:25}},data:[{rowData:[{values:skuHeaders.map(c)},{values:t.map(c)}]}]}]};
+ {properties:{title:"SKU",sheetId:123,gridProperties:{rowCount:100,columnCount:26}},data:[{rowData:[{values:skuHeaders.map(c)},{values:t.map(c)}]}]}]};
  const clone=x=>JSON.parse(JSON.stringify(x));
  const sh=id=>raw.sheets.find(s=>s.properties.sheetId===id);
- function cells(sheet,row){const g=sheet.data[0].rowData;while(g.length<=row)g.push({values:[]});const r=g[row];while(r.values.length<25)r.values.push({});return r.values;}
+ function cells(sheet,row){const g=sheet.data[0].rowData;while(g.length<=row)g.push({values:[]});const r=g[row];while(r.values.length<26)r.values.push({});return r.values;}
  let writes=0,sortCalls=0,serial=1;
  const getCatalog=()=>{const snap=sync.parseSyncSnapshot(raw);return {products:snap.products,skus:snap.skus};};
  const applyBatch=async(_env,requests)=>{writes++;for(const request of requests){
