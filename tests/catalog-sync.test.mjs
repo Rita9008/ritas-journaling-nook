@@ -5,7 +5,7 @@ export function runCatalogSyncFixtures(sync,serializePending){
  const assert=(v,msg)=>{if(!v)throw Error(msg);};
  const equal=(a,b,msg)=>assert(JSON.stringify(a)===JSON.stringify(b),msg);
  const mainHeaders=["tab_key","sub_tab_key","kind_key","id","brand","","name","variant","specs","image","price","","status","","","","","","","sku_sync_check","","","","","","style_details_json","pending_price_json"];
- const skuHeaders=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id"];
+ const skuHeaders=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id","weight_source"];
  const c=v=>v===""||v==null?{}:{userEnteredValue:typeof v==="number"?{numberValue:v}:String(v).startsWith("=")?{formulaValue:v}:{stringValue:v}};
  function mainRow(id,style,spec,pending=""){const v=Array(27).fill("");v[3]=id;v[6]="Series "+id;v[7]=style;v[8]=spec;v[12]="Pending";v[26]=pending;return v.map(c);}
  function skuRow(r,id,parent,style,pack,spec,{stock="",override="",cost="",total="",sale="",unit="",custom="",status="Draft",formula=true}={}){
