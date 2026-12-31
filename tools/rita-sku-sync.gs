@@ -1,5 +1,5 @@
 /**
- * Rita SKU sync v1.1. Add as a NEW bound script file; keep existing doGet/onOpen.
+ * Rita SKU sync v1.2 (structured shared assortments). Add as a NEW bound script file; keep existing doGet/onOpen.
  * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
  * Does NOT publish the website, alter order records or overwrite manual prices.
  */
@@ -24,9 +24,25 @@ function ritaParseOptions_(p){
  const full=/^(整卷|整本|整盒|整包|完整包装（待确认）)$/;
  let out=[];
  // Flat assortment: individual styles plus ONE whole assortment, not a full pack per style.
- if(!spec.includes('@') && styles.includes('整包') && /见图|未能成功识别/.test(spec)){
+ const shared=styles.includes('整包')&&styles.some(x=>!['分装','整包','整卷','整本','整盒','完整包装（待确认）','默认款'].includes(x));
+ if(shared&&!spec.includes('@')&& /见图|未能成功识别/.test(spec)){
   out=styles.filter(x=>x!=='整包').map(style=>({style,pack:'分装',spec:spec+'；'+unknown,flat:true}));
   out.push({style:'',pack:'整包',spec:unknown,flat:true});
+ }else if(shared&&spec.includes('@')){
+  const expected=styles.filter(x=>x!=='整包');
+  const seen=new Set();
+  for(const group of spec.split(/[|｜]/)){
+   const m=group.trim().match(/^([^：:]+)[：:](.+)$/);
+   if(!m)throw Error('整套规格格式不正确：'+group);
+   const label=clean(m[1]);
+   if(seen.has(label)||(!expected.includes(label)&&label!=='整包'))throw Error('整套款式重复或 H/I 不一致：'+label);
+   seen.add(label);
+   const v=m[2].trim().match(/^([^@]+)@([^@、]+)$/);
+   const wanted=label==='整包'?'整包':'分装';
+   if(!v||clean(v[1])!==wanted||!clean(v[2]))throw Error('整套商品每款仅可有分装，整包仅可出现一次：'+label);
+   out.push({style:label==='整包'?'':label,pack:wanted,spec:clean(v[2]),flat:true,explicit:true});
+  }
+  if(!seen.has('整包')||expected.some(x=>!seen.has(x)))throw Error('整套商品缺少款式或完整整包规格');
  }else{
   for(const group of spec.split(/[|｜]/)){
    const m=group.trim().match(/^([^：:]+)[：:](.+)$/);
@@ -76,15 +92,22 @@ function ritaSkuPlan_(parents,rows){
     const fq=o.pack!=='分装'?q:full.length===1?ritaQuantity_(full[0].spec):null;
     const qty=q&&fq&&q.u===fq.u&&q.n<=fq.n?{total:fq.n,sale:q.n,unit:q.u}:{total:'',sale:'',unit:''};
     const record={name:p.name,style:o.style,pack:o.pack,spec:o.spec,...qty};
+    if(o.explicit&&o.pack==='分装'&&q&&qty.total===''){record.sale=q.n;record.unit=q.u;record.review='整套商品的独立款式包装总量需手动核实';}
     if(match){
      // For flat assortments MAIN only describes the structure. Keep existing per-style details
      // and manually entered/previously provisional quantities; they remain subject to review.
      if(o.flat&&qty.total===''){
-      record.spec=String(match.specs||'').trim()||o.spec;
       record.total=match.pack_total??'';
       record.sale=match.sale_quantity??'';
       record.unit=match.unit??'';
       record.review='独立款式参数需手动核实';
+      if(!o.explicit)record.spec=String(match.specs||'').trim()||o.spec;
+      else if(o.pack==='分装'&&q){
+       const existingUnit=String(match.unit??'').trim(),existingTotal=Number(match.pack_total);
+       if(existingUnit&&existingUnit!==q.u&&(match.pack_total!==''&&match.pack_total!=null||match.sale_quantity!==''&&match.sale_quantity!=null))throw Error('整套款式的新单位与已有计价单位不一致，暂停该商品：'+o.style);
+       if(Number.isFinite(existingTotal)&&existingTotal>0&&q.n>existingTotal)throw Error('整套款式分装量大于已录入包装总量，暂停该商品：'+o.style);
+       record.sale=q.n;record.unit=q.u;
+      }
      }else if(qty.total===''&&(match.pack_total!==''&&match.pack_total!=null||match.sale_quantity!==''&&match.sale_quantity!=null)){
       throw Error('原数量存在但新规格无法识别，暂停该商品，需人工核实：'+o.style+'/'+o.pack);
      }
