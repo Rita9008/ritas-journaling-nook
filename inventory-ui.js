@@ -95,7 +95,7 @@ export async function mountInventory(root,focusId=""){
   const opId=crypto.randomUUID();body={...body,operationId:opId};busy=true;message("提交中，请勿刷新…");for(const x of root.querySelectorAll("button,select,input"))x.disabled=true;
   try{const d=await api("POST",body);if(!d.ok||!d.receipt)throw Error("操作结果未确认");queue.clear();if(d.catalog){state=d.catalog}else state=await api();
    if(d.receipt.summary.kind==="custom"){selected=d.receipt.summary.id;splitSource=body.sourceId;splitTarget=selected}
-   message("已写入并回读 · 操作 "+opId+(d.duplicate?"（重复请求未再次写入）":""));busy=false;if(q("invRefresh"))q("invRefresh").disabled=false;render();
+   message(d.duplicate?"已找到原操作流水 · "+opId+"（未再次写入，已刷新最新库存）":"已写入并回读 · 操作 "+opId);busy=false;if(q("invRefresh"))q("invRefresh").disabled=false;render();
   }catch(e){busy=false;uncertain=opId;message("结果需核实："+e.message);if(!root.isConnected||!q("invRecovery"))return;q("invRecovery").innerHTML='<div class="note">操作编号 '+esc(opId)+' · 未确认时禁止重复写入。<button id="invCheck">查询流水并重新读取</button></div>';q("invCheck").onclick=check; q("invRefresh").disabled=true;}
  }
  async function check(){
