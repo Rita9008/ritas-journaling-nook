@@ -279,7 +279,7 @@ if(active==="products"){
  $("results").onchange=e=>{const size=e.target.closest("[data-page-size]");if(size){pageSize=Number(size.value)||50;pageIndex=1;render();}};
  $("results").onclick=e=>{const step=e.target.closest("[data-page-step]");if(step&&!step.disabled){pageIndex+=Number(step.dataset.pageStep);render();$("results").scrollIntoView({block:"start",behavior:"auto"});return;}const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",x=(sku?SNAP.skus:SNAP.products).find(r=>r.id===(b.dataset.edit||b.dataset.sync));if(!x)return;if(b.dataset.sync){const root=$("editPanel");if(!root.hidden){$("catalogState").textContent="请先保存或关闭当前编辑，避免丢失未保存内容。";return;}repairSavedSku(x,render);}else editProduct(x,sku,render);};render();
  }
-if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20261231-batchreview1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
+if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-history1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){
  let price=null,manualRate=false;const node=$("studioConfigStatus"),type=$("ptype");
  const calc=()=>{
