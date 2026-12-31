@@ -98,12 +98,12 @@ async function orderSkuRows(env,initial,includeReview){
  const next=await getCatalog(env);
  if(skuOrderSignature(initial)!==skuOrderSignature(next))throw Error("排序前发现并发款式或 SKU 行变化；已暂停");
  const desired=desiredSkuOrder(next.products,next.skus),requests=planRowMoves(next.skus,desired,sheetId);
- if(!requests.length)return {catalog:initial,skuOrdering:{ok:true,moved:0,needsSync:true,message:"现有 SKU 已按 MAIN 排列；新规格可在商品管理预检并同步。"}};
+ if(!requests.length)return {catalog:initial,skuOrdering:{ok:true,moved:0,needsSync:true,message:"现有 SKU 已按 MAIN 排列；新规格随商品保存自动同步。"}};
  if(requests.length>1000)throw Error("排序移动次数过多，请先检查 SKU 表");
  await sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
  const verified=await getCatalog(env,includeReview);
  if(JSON.stringify(verified.skus.map(s=>s.id))!==JSON.stringify(desired))throw Error("已发出行移动，但顺序核对不一致；请刷新并检查 SKU，不要重复提交");
- return {catalog:verified,skuOrdering:{ok:true,moved:requests.length,needsSync:true,message:"现有 SKU 整行排序并回读验证；新规格可在商品管理预检并同步。"}};
+ return {catalog:verified,skuOrdering:{ok:true,moved:requests.length,needsSync:true,message:"现有 SKU 整行排序并回读验证；新规格随商品保存自动同步。"}};
 }
 
 async function readSkuSyncRaw(env){
@@ -122,11 +122,11 @@ async function editCatalog(request,env,url){
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
  const raw=await request.text();if(raw.length>180000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
- if(b?.action==="sync_preview"||b?.action==="sync_apply")return syncCatalogAction(b,env,url);
+ if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair")return syncCatalogAction(b,env,url);
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
  const rules=kind==="sku"?skuFields:mainFields,keys=Object.keys(changes);
- if((!keys.length&&!pricingEdits.length)||!Array.isArray(pricingEdits)||pricingEdits.length>200||!Array.isArray(discardPendingKeys)||discardPendingKeys.length>200||(kind!=="main"&&(pricingEdits.length||discardPendingKeys.length))||keys.some(k=>!Object.hasOwn(rules,k)||!rules[k][1](changes[k])||!Object.hasOwn(expected,k)))throw fail(400,"字段或输入值无效");
+ if((!keys.length&&!pricingEdits.length&&!(kind==="main"&&b.syncSaved===true))||!Array.isArray(pricingEdits)||pricingEdits.length>200||!Array.isArray(discardPendingKeys)||discardPendingKeys.length>200||(kind!=="main"&&(pricingEdits.length||discardPendingKeys.length))||keys.some(k=>!Object.hasOwn(rules,k)||!rules[k][1](changes[k])||!Object.hasOwn(expected,k)))throw fail(400,"字段或输入值无效");
  const catalog=await getCatalog(env),row=(kind==="sku"?catalog.skus:catalog.products).find(r=>r.id===id);
  if(!row)throw fail(404,"编号不存在，请刷新");
  if(keys.some(k=>!equal(row[k],expected[k])))throw fail(409,"记录已变化，请刷新后再编辑");
@@ -179,27 +179,31 @@ async function editCatalog(request,env,url){
  const sheet=kind==="sku"?"SKU":"MAIN";
  const data=keys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
  for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
- if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；待后台 SKU 预检同步"]]});
+ if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；自动同步中"]]});
  // Pricing config and planning take time: immediately re-check all owner-provided
  // expectations and row identities before the batch. Sheets has no CAS, so the
  // subsequent external-write race cannot be eliminated, only minimized/detected.
- if(kind==="main"&&(pricingWrites.length||Object.hasOwn(changes,"pendingPricing"))){
+ if(kind==="main"){
   const latest=await getCatalog(env),freshMain=latest.products.find(p=>p.id===id);
-  if(!latest.pricingReady||!freshMain||freshMain.row!==row.row||Object.keys(expected).some(k=>!equal(freshMain[k],expected[k])))throw fail(409,"商品位置或内容在定价期间已变化，请刷新核实后保存");
+  if(((pricingWrites.length||Object.hasOwn(changes,"pendingPricing"))&&!latest.pricingReady)||!freshMain||freshMain.row!==row.row||Object.keys(expected).some(k=>!equal(freshMain[k],expected[k])))throw fail(409,"商品位置或内容在定价期间已变化，请刷新核实后保存");
   for(const {sku} of pricingWrites){
    const latestSku=latest.skus.find(s=>s.id===sku.id);
    if(!latestSku||latestSku.row!==sku.row||["parent","style","pack","spec","status",...Object.keys(PRICE_FIELDS)].some(k=>!equal(latestSku[k],sku[k])))throw fail(409,"SKU 位置、规格或原价格在保存期间变化，请刷新核实："+sku.id);
   }
  }
  // Update only changed, whitelisted cells. RAW preserves text and prevents formula injection.
- await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
+ if(data.length)await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
  // This is an owner edit, not an atomic inventory transaction. Verify after write; never auto-retry writes.
  const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
  if(!saved||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
- if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
-  try{return out({ok:true,...await orderSkuRows(env,fresh,url.searchParams.get("review")==="1")});}
-  catch(e){return out({ok:true,catalog:fresh,skuOrdering:{ok:false,needsSync:true,message:"MAIN 已保存；SKU 自动排序未确认："+(e.message||"未知错误")+"。请刷新核实，再使用后台 SKU 预检同步。"}});}
+ if(kind==="main"){
+  // Saving the MAIN editor is explicit authorization to synchronize its uniquely
+  // identified sale options. No additional preview/confirmation is needed.
+  const explicit=Object.fromEntries(pricingWrites.map(({sku,fields})=>[sku.id,fields]));
+  const result=await syncCatalogAction.syncSaved(env,id,fresh,explicit);
+  const {catalog:syncCatalog,...syncResult}=result;
+  return out({ok:true,catalog:syncCatalog||fresh,syncResult,...(result.skuOrdering?{skuOrdering:result.skuOrdering}:{})});
  }
  return out({ok:true,catalog:fresh});
 }
