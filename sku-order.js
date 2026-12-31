@@ -1,3 +1,4 @@
+import {sameSpecIdentity} from "./catalog-pricing.js";
 // Pure ordering plan, shared in spirit with the Apps Script implementation.
 // Moves whole rows only; never copies/replaces SKU attributes or prices.
 const clean=v=>String(v??"").trim();
@@ -35,7 +36,7 @@ export function desiredSkuOrder(parents,skus){
   let current=styleRank!==undefined&&packs.has(p)&&(!k.shared||p==="分装"&&style!==""||p==="整包"&&style==="")&&(!k.canonical||k.expected.has(identity));
   const group=pairGroups.get(JSON.stringify([s.parent,pair(actualStyle,p)]));
   if(current&&group.length>1){
-   const exact=group.filter(x=>k.expected.has(identity)&&clean(x.spec)===k.expected.get(identity));
+   const exact=group.filter(x=>k.expected.has(identity)&&sameSpecIdentity(x.spec,k.expected.get(identity)));
    // Only unique exact matches rank in the current list; ambiguity stays historical.
    current=exact.length===1&&exact[0].id===s.id;
   }
