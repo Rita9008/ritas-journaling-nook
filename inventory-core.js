@@ -82,9 +82,19 @@ export function customPreview(source,quantity,unit,priceOverride,skus){
  if(!physicalEqual(canonicalQuantity(total,q.unit),f))bad("无法准确转换包装单位，请选择与整件相同单位");
  return {spec:String(quantity)+q.unit,packTotal:total,saleQuantity:quantity,unit:q.unit,purchaseRmb:purchase,priceOverride};
 }
+// A SKU may be activated only from a current parent and an actual confirmed stock number.
+export function activationIssues(s,products,skus,proposedStock=s.stock){
+ const items=[],parent=products.find(p=>p.id===s.parent);
+ if(!parent)items.push("主链接不存在");else if(parent.status!=="Active")items.push("主链接未上架");
+ if(!currentOption(s,products,skus))items.push("规格待确认／同步");
+ if(!stock(proposedStock))items.push(proposedStock===""||proposedStock==null?"库存未盘点":"库存数量无效");
+ if(!finiteQty(s.price))items.push("售价待确认");
+ return items;
+}
 export function planInventory({products,skus},body){
  const kind=body?.kind, expected=body?.expected, updates=[], events=[];let created=null,summary;
- const requireSku=id=>{if(!idMatch(id))bad("SKU 编号无效");const x=skus.find(s=>s.id===id);if(!x)conflict("SKU 已不存在，重新读取");if(!expected||expected[id]!==skuSignature(x))conflict("SKU "+id+" 已变化，请刷新并重新核对");return x};
+ const skuById=new Map(skus.map(s=>[s.id,s])),productById=new Map(products.map(p=>[p.id,p])),byParent=new Map();for(const s of skus){if(!byParent.has(s.parent))byParent.set(s.parent,[]);byParent.get(s.parent).push(s);}
+ const requireSku=id=>{if(!idMatch(id))bad("SKU 编号无效");const x=skuById.get(id);if(!x)conflict("SKU 已不存在，重新读取");if(!expected||expected[id]!==skuSignature(x))conflict("SKU "+id+" 已变化，请刷新并重新核对");return x};
  const requireParent=x=>{const p=products.find(p=>p.id===x.parent);if(!p||body.parentExpected!==parentSignature(p))conflict("主商品已变化，请刷新确认");return p};
  const event=(sku,type,before,after,note)=>events.push({skuId:sku.id,type,before,after,delta:stock(before)&&stock(after)?after-before:"",note});
  if(kind==="adjust"){
@@ -97,6 +107,30 @@ export function planInventory({products,skus},body){
    if(!stock(after))bad("库存不足或超出上限："+s.id);
    updates.push({sku:s,fields:{stock:after}});event(s,mode==="count"?"stock_count":mode==="add"?"stock_receive":"stock_reduce",s.stock,after,{mode,quantity:q});
   }summary={kind,items:events.map(e=>({id:e.skuId,before:e.before,after:e.after}))};
+ }else if(kind==="batch_review"){
+  if(!Array.isArray(body.items)||!body.items.length||body.items.length>1000)bad("一次审核请选择 1–1000 个独立 SKU");
+  const ids=new Set();let counts=0,statuses=0,active=0,draft=0,hidden=0;
+  for(const item of body.items){
+   if(!item||typeof item!=="object"||Array.isArray(item)||Object.keys(item).some(k=>!["id","stock","status"].includes(k)))bad("批量审核字段无效");
+   const s=requireSku(item.id);if(ids.has(s.id))bad("同一 SKU 只能出现一次");ids.add(s.id);
+   const fields={},hasStock=Object.hasOwn(item,"stock"),hasStatus=Object.hasOwn(item,"status"),after=hasStock?item.stock:s.stock;
+   if(!hasStock&&!hasStatus)bad("没有要修改的库存或状态："+s.id);
+   if(hasStock&&!stock(after))bad(s.id+"：实物库存必须填写 0–1000000 的整数；空库存不能自动填 0");
+   if(hasStatus&&!["Draft","Active","Hidden"].includes(item.status))bad(s.id+"：上架状态无效");
+   if(hasStock&&after!==s.stock){fields.stock=after;counts++;event(s,"stock_count",s.stock,after,{mode:"count",quantity:after,batchReview:true});}
+   if(hasStatus&&item.status!==s.status){
+    const p=productById.get(s.parent);if(body.parentExpected?.[s.parent]!==parentSignature(p))conflict(s.id+"：主商品已变化，请刷新确认");
+    if(item.status==="Active"){
+     const issue=activationIssues(s,p?[p]:[],byParent.get(s.parent)||[],after);
+     if(issue.length)bad(s.id+"：不能上架："+issue.join("、"));active++;
+    }else if(item.status==="Draft")draft++;else hidden++;
+    fields.status=item.status;statuses++;event(s,"sku_status",after,after,{from:s.status,to:item.status,parentStatus:p?.status??"",batchReview:true});
+   }
+   if(!Object.keys(fields).length)continue;
+   updates.push({sku:s,fields});
+  }
+  if(!updates.length)bad("选中的 SKU 没有实际改动");
+  summary={kind,skuCount:updates.length,stockCount:counts,statusCount:statuses,activeCount:active,draftCount:draft,hiddenCount:hidden};
  }else if(kind==="convert"){
   const source=requireSku(body.sourceId),target=requireSku(body.targetId);requireParent(source);
   if(!currentOption(source,products,skus)||!currentOption(target,products,skus))bad("源或目标不是当前有效的主商品规格，先审核并同步 SKU");
@@ -107,7 +141,7 @@ export function planInventory({products,skus},body){
  }else if(kind==="status"){
   const s=requireSku(body.id),p=requireParent(s);const status=body.status;
   if(!["Draft","Active","Hidden"].includes(status))bad("库存显示状态无效");
-  if(status==="Active"&&(!currentOption(s,products,skus)||!stock(s.stock)||!finiteQty(s.price)))bad("上架前需要已同步的当前规格、有效售价、已盘点库存；0 库存显示售罄");
+  if(status==="Active"){const issue=activationIssues(s,products,skus,s.stock);if(issue.length)bad("不能上架："+issue.join("、")+"；库存 0 可售罄显示");}
   if(status===s.status)bad("状态未改变");
   updates.push({sku:s,fields:{status}});event(s,"sku_status",s.stock,s.stock,{from:s.status,to:status,parentStatus:p.status});summary={kind,id:s.id,from:s.status,to:status,parentStatus:p.status};
  }else if(kind==="custom"){
