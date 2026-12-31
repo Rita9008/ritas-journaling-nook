@@ -66,9 +66,9 @@ const rows=`001|memos|6|8|163vGHpaA-Cex2bANC7g5Slo3UQVGsGWg|各种各样的混�
 034|tapes|2|5|1rIDsS3frj2NUDhweHQdwFfZevLRmzkbN|阿卓菲林絮语|Film collage tape sample`;
 const STOCK_API = 'https://script.google.com/macros/s/AKfycbwhkUj-M7sJKUM0_8JJ5LaVjXiX65JC2UT87GNO1GmmGAiimHhgUdhGKK_FAD9siCWgPQ/exec';
 let stockSyncState='loading', stockUpdatedAt=null, stockMissing=0;
-const products=rows.split('\n').map(r=>{let [n,kind,price,stock,img,zh,en,v]=r.split('|');return {id:'Molinta_'+n,tab:n==='033'?'jp':'hot',sub:n==='033'?'sanrio':'molinta',kind,price:+price,stock:+stock,img:'https://drive.google.com/thumbnail?id='+img+'&sz=w1200',zh,en,variants:v?v.split(';'):[]}});
+const products=rows.split('\n').map(r=>{let [n,kind,price,stock,img,zh,en,v]=r.split('|');return {id:'Molinta_'+n,tab:n==='033'?'jp':'hot',sub:n==='033'?'sanrio':'molinta',kind,price:+price,stock:+stock,img:new URL('/media/'+encodeURIComponent(img),location.origin).href,zh,en,variants:v?v.split(';'):[]}});
 // Match galleries by exact SKU and style names, not by folder order.
-const mediaURL=(id,size=1200)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+size;
+const mediaURL=(id,size=1200)=>new URL('/media/'+encodeURIComponent(id),location.origin).href;
 for(const p of products){const files=window.RITA_MEDIA?.[p.id]||[];p.images=files.map(f=>mediaURL(f[1]));p.variantImages={};for(const v of p.variants){const key=v.replace(/[（(].*?[）)]/g,'').trim();const match=files.find(f=>key&&f[0].includes(key)&&!/_main-|_detail-/i.test(f[0]));if(match)p.variantImages[v]=mediaURL(match[1]);}}
 if(document.documentElement.classList.contains("rjn-public-store")){window.RitaLegacyMedia=new Map(products.map(p=>[p.id,p]));products.splice(0,products.length);}
 const nav=`tab|hot||热销|Hot Sale|1
@@ -209,4 +209,4 @@ $('wechatContact').onclick=async()=>{try{await navigator.clipboard.writeText('_R
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncStock();});
 
 </script><script src="campaign-ui.js?v=20261231-campaign3"></script><script src="homepage-store.js?v=20261231-compact4"></script><script src="style-switcher.js?v=20261231-theme1" defer></script><script src="style-details-ui.js?v=20261231-details2"></script><script src="order-weight.js?v=20261231-weight1"></script>
-  <script src="customer-product-ui.js?v=20261231-stylegallery1"></script><script src="sku-preview.js?v=20261231-stylegallery1"></script><script src="surprise-quota.js?v=20261231-cpreview1"></script><script src="store-checkout-ui.js?v=20261231-cpreview1"></script><script src="live-catalog-ui.js?v=20261231-stylegallery1"></script><script src="storefront-live.js?v=20261231-stylegallery1"></script></body></html>
+  <script src="customer-product-ui.js?v=20261231-media1"></script><script src="sku-preview.js?v=20261231-media1"></script><script src="surprise-quota.js?v=20261231-cpreview1"></script><script src="store-checkout-ui.js?v=20261231-cpreview1"></script><script src="live-catalog-ui.js?v=20261231-media1"></script><script src="storefront-live.js?v=20261231-media1"></script></body></html>
