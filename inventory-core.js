@@ -1,5 +1,5 @@
 // Pure validated inventory rules. No spreadsheet or network writes here.
-import {parseMainOptions,plannedOptions} from "./catalog-options.js";
+import {parseMainOptions,plannedOptions,reconcileMainOptions} from "./catalog-options.js";
 import {sameSpecIdentity} from "./catalog-pricing.js";
 const clean=v=>String(v??"").trim(), norm=v=>clean(v)==="默认款"?"":clean(v);
 const FULL=new Set(["整卷","整本","整盒","整包"]), LENGTH={mm:1,cm:10,m:1000,"毫米":1,"厘米":10,"米":1000};
@@ -36,7 +36,7 @@ function sampleQty(s){
 export function currentOption(s,products,skus){
  const parent=products.find(p=>p.id===s.parent);if(!parent)return false;
  let opts;
- try{const d=parseMainOptions(parent.style,parent.spec,skus.filter(x=>x.parent===s.parent&&!x.customSplitSourceId));if(d.blocked)return false;opts=plannedOptions(d)}catch{return false}
+ try{const d=reconcileMainOptions(parent,skus);if(d.blocked)return false;opts=plannedOptions(d)}catch{return false}
  if(s.customSplitSourceId){
   const src=skus.find(x=>x.id===s.customSplitSourceId);
   if(!src||src.customSplitSourceId||src.parent!==s.parent||norm(src.style)!==norm(s.style)||s.pack!=="分装"||!currentOption(src,products,skus))return false;
@@ -53,7 +53,7 @@ export function inventorySkuState(s,products,skus){
  if(!parent)return "history";
  if(currentOption(s,products,skus))return "current";
  let opts;
- try{const d=parseMainOptions(parent.style,parent.spec,skus.filter(x=>x.parent===s.parent&&!x.customSplitSourceId));if(d.blocked)return "review";opts=plannedOptions(d);}catch{return "review";}
+ try{const d=reconcileMainOptions(parent,skus);if(d.blocked)return "review";opts=plannedOptions(d);}catch{return "review";}
  const hasPair=x=>opts.some(o=>norm(o.style)===norm(x.style)&&o.pack===x.pack);
  if(s.customSplitSourceId){
   const src=skus.find(x=>x.id===s.customSplitSourceId);
