@@ -506,7 +506,7 @@ async function editMainOptions(x,render){
  const dirty=s=>s.apply||s.discard||s.mode!==s.initialMode||priceFields.some(k=>!eq(s.value[k],s.initial[k]));
  const orphanDirty=s=>s.userEdited&&dirty(s);
  function common(g,k){const values=[...new Set(g.members.map(s=>s.value[k]).filter(v=>!blank(v)))];return {value:values.length===1?values[0]:"",conflict:values.length>1};}
- function canSeed(s,k){return blank(s.value[k])&&!s.touched.has(k)&&!s.conflict&&!s.match.ambiguous&&!(s.old&&s.match.exact&&!s.apply);}
+ function canSeed(s,k){return blank(s.value[k])&&!s.touched.has(k)&&!s.conflict&&!s.match.ambiguous;}
  function seed(s,k,v){if(canSeed(s,k)&&!blank(v)&&v!==null)s.value[k]=v;}
  function groupsFor(opts){
   const byStyle=new Map(),groups=[];
@@ -535,7 +535,7 @@ async function editMainOptions(x,render){
   node.querySelector("[data-price-result]").textContent=txt;
   const summary=root.querySelector('[data-price-summary="'+s.index+'"]');if(summary)summary.textContent=txt;
  }
- function markEdit(s){s.userEdited=true;if(s.old&&s.match.exact&&!s.conflict&&!s.discard)s.apply=true;}
+ function markEdit(s){s.userEdited=true;}
  function setField(s,k,v){
   markEdit(s);s.touched.add(k);
   if(k==="unit"&&lengthFactors[quantityUnit(s.value.unit)]&&lengthFactors[quantityUnit(v)]&&s.value.unit!==v){
@@ -560,9 +560,9 @@ async function editMainOptions(x,render){
   function detailRow(s){
    const o=s.o,sku=s.sku,old=s.old;
    const input=(k,label,disabled=false)=>num('data-price-field="'+k+'"',s.value[k],label,disabled);
-   return '<article class="option-size-box" data-price-row="'+s.index+'"><h3>'+esc(o.pack+" ("+o.spec+")")+'</h3><p class="muted">'+esc(s.match.exact?"独立 SKU "+sku.id:s.match.ambiguous?"存在 SKU 歧义；人工核实":sku?"现有 SKU "+sku.id+" 尚未同步此规格":"新售卖选项；定价待同步")+(sku?.price!==""&&sku?.price!=null?" · 现价 "+esc(money(sku.price)):"")+'</p>'+
+   return '<article class="option-size-box" data-price-row="'+s.index+'"><h3>'+esc(o.pack+" ("+o.spec+")")+'</h3><p class="muted">'+esc(s.match.exact?"独立 SKU "+sku.id:s.match.ambiguous?"存在 SKU 歧义；人工核实":sku?"现有 SKU "+sku.id+" 尚未同步此规格，保存时自动关联":"新售卖选项；保存时自动同步")+(sku?.price!==""&&sku?.price!=null?" · 现价 "+esc(money(sku.price)):"")+'</p>'+
     (old?'<p class="note">'+(s.conflict?"待同步价格与现有手动值冲突，原值保留；请人工复核。":"有已保存的定价，保存时自动应用，无需再次勾选。")+' '+esc(Object.entries(old.changes).map(([k,v])=>k+"="+v).join(" · "))+'</p>':"")+
-    (old&&s.match.exact&&!s.conflict?'<label><input type="checkbox" data-apply-pending '+(s.apply?"checked":"")+'>本次保存应用待同步定价</label>':"")+
+    
     (old&&s.match.exact&&s.conflict?'<label><input type="checkbox" data-discard-pending '+(s.discard?"checked":"")+'>已核实保留当前手动值，删除冲突待同步草稿</label>':"")+
     '<div class="fields pricing-fields">'+input("purchaseRmb","采购价（RMB）")+input("packTotal","整件总量")+input("saleQuantity","本售卖量",o.pack!=="分装")+'<label><span class="pricing-field-label">计量单位</span>'+unitSelect('data-price-field="unit"',s.value.unit)+'</label><label><span class="pricing-field-label">售价模式</span><select data-price-mode><option value="auto" '+(s.mode==="auto"?"selected":"")+'>自动计算</option><option value="manual" '+(s.mode==="manual"?"selected":"")+'>自定义价</option></select></label>'+input("priceOverride","自定义售价（CAD）",s.mode==="auto")+'</div><p class="muted" data-price-result></p></article>';
   }
