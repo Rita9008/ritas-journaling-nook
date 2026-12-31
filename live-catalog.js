@@ -1,5 +1,6 @@
 // Read-only storefront projection. Never return supplier, pricing inputs, notes or review evidence.
 import {currentOption,activationIssues,saleSpecification} from "./inventory-core.js";
+import {parseMainOptions} from "./catalog-options.js";
 import {publicDetails,parseDetails,validDetailStyles} from "./style-details.js";
 import {createProductLocalizer} from "./catalog-localization.js";
 const clean=v=>String(v??"").trim();
@@ -8,6 +9,26 @@ const stock=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:null;
 
 function image(v){
  try{const u=new URL(clean(v));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
+}
+const styleIdentity=v=>clean(v)==="默认款"||!clean(v)?"默认款":clean(v);
+function confirmedStyleNames(p,rows,extra){
+ const seen=new Set();
+ try{
+  const draft=parseMainOptions(p.style,p.spec,rows);
+  if(!draft.blocked)for(const r of draft.rows){const name=styleIdentity(r.style);if(name)seen.add(name)}
+ }catch{}
+ for(const d of extra)seen.add(styleIdentity(d.style));
+ return seen;
+}
+function projectedStyles(p,rows,extra,options,products,skus,local,names){
+ // No Spec_Review candidates: only MAIN styles, saved details or eligible, current SKU data.
+ const namesWithOptions=new Set(names);
+ // An empty style on a shared whole-package SKU is not an extra variant.
+ for(const o of options){if(!o.publicVisible&&Object.hasOwn(o,"publicVisible"))continue;const a=styleIdentity(o.style);if(a==="默认款"&&[...names].some(x=>x!=="默认款"))continue;namesWithOptions.add(a);}
+ return [...namesWithOptions].slice(0,100).map(style=>{
+  const urls=new Set(rows.filter(s=>styleIdentity(s.style)===style&&currentOption(s,products,skus)).map(s=>image(s.image)).filter(Boolean));
+  return {style,styleEn:local.styleEn(style),...(urls.size===1?{styleImage:[...urls][0]}:{})};
+ });
 }
 function option(s,p,products,skus,owner,local){
  const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=issues.length===0&&s.status==="Active";
@@ -23,10 +44,12 @@ export function buildLiveCatalog(catalog,{owner=false}={}){
   let extra=details.get(p.id)||[];
   if(owner&&p.status!=="Active"){try{const allowed=validDetailStyles(p.style);extra=parseDetails(p.styleDetails).filter(x=>allowed.has(x.style))}catch{}}
   const rows=skuBy.get(p.id)||[];
-  const local=createProductLocalizer(p,[...rows.map(s=>s.style),...extra.map(d=>d.style)]);
+  const names=confirmedStyleNames(p,rows,extra);
+  const local=createProductLocalizer(p,[...names,...rows.map(s=>s.style),...extra.map(d=>d.style)]);
   const options=rows.map(s=>option(s,p,products,skus,owner,local)).filter(Boolean);
+  const styles=projectedStyles(p,rows,extra,options,products,skus,local,names);
   extra=extra.map(d=>({...d,...local.detail(d)}));
-  return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(p.image),details:extra,options,...(owner?{legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
+  return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(p.image),details:extra,styles,options,...(owner?{legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
  });
  const summary={series:items.length,verifiedOptions:items.reduce((n,p)=>n+p.options.filter(s=>!owner||s.publicVisible).length,0)};
  if(owner){summary.skuRows=skus.length;summary.unlinkedSkuRows=skus.filter(s=>!products.some(p=>p.id===s.parent)).length;summary.activeSeries=items.filter(p=>p.status==="Active").length;}
