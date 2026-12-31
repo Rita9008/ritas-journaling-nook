@@ -48,7 +48,10 @@ function customerOptions(p,skus,review){
   const recorded=candidates.length===1?candidates.filter(x=>x.status==="Active"&&knownPrice(x)&&(source==="custom"?!!x.customSplitSourceId:!x.customSplitSourceId)):[];
   // A price is trustworthy only for one exact recorded active SKU with exactly matching specification.
   const match=recorded.length===1&&String(spec??"").trim()&&!/待|未能|未知|pending|unknown/i.test(spec)?recorded[0]:null;
-  const x={...match,id:JSON.stringify([p.id,key,pack,spec]),pack,spec,style:key==="__whole__"?"":key,price:match?.price??(pack==="分装"?samplePrice:fullPrice),example:!match,source,weight:match?.weight,image:match?.image};
+  // Weight can be known even while a preview SKU has an example price: use only
+  // one exact recorded independent option, never infer from a research/draft description.
+  const weightMatch=candidates.length===1&&String(spec??"").trim()&&!/待|未能|未知|pending|unknown/i.test(spec)&&(source==="custom"?!!candidates[0].customSplitSourceId:!candidates[0].customSplitSourceId)?candidates[0]:null;
+  const x={...match,id:JSON.stringify([p.id,key,pack,spec]),pack,spec,style:key==="__whole__"?"":key,price:match?.price??(pack==="分装"?samplePrice:fullPrice),example:!match,source,weight:weightMatch?.weight,image:match?.image};
   if(!groups.has(key))groups.set(key,[]);
   if(!groups.get(key).some(o=>o.pack===pack&&exact(o.spec,spec)))groups.get(key).push(x);
  }
@@ -124,6 +127,9 @@ function applyCatalog(d){
   for(const g of relation.groups){const name=g.key.replace(/[（(].*?[）)]/g,"").trim();if(!name||name==="__whole__"||mapped.variantImages[g.key])continue;const match=files.find(f=>f[0].includes(name)&&!/_main-|_detail-/i.test(f[0]));if(match&&typeof mediaURL==="function")mapped.variantImages[g.key]=mediaURL(match[1]);}
   return mapped;
  });
+ // On explicit catalog refresh, keep the current preview bag but refresh its
+ // weight only from the uniquely identifiable current option. Prior orders keep their snapshot.
+ if(customer){const weights=new Map(next.flatMap(p=>p.relation.groups.flatMap(g=>g.options.map(x=>[x.id,x.weight]))));for(const line of cart)line.weight=weights.has(line.id)?weights.get(line.id):undefined;}
  products.splice(0,products.length,...next);data=d;
 }
 async function load(){
@@ -168,7 +174,7 @@ function previewAdd(p,key,x,qty){
  if(!data||!Number.isSafeInteger(qty)||qty<1||qty>99)return;
  if(x.customSplitSourceId&&qty+(cart.find(c=>c.id===x.id)?.qty||0)>x.stock)return toast(msg("Not enough stock","分装库存不足"));
  const line=cart.find(c=>c.id===x.id);
- if(line){if(line.qty+qty>99)return toast(msg("Preview limit: 99 per option.","每个规格预览最多99件。"));line.qty+=qty;}
+ if(line){if(line.qty+qty>99)return toast(msg("Preview limit: 99 per option.","每个规格预览最多99件。"));line.qty+=qty;line.weight=x.weight;}
  else cart.push({id:x.id,parent:p.id,name:p[lang],image:imgFor(p,x),style:styleText(key),pack:packText(x),spec:x.spec||msg("Size pending","规格待确认"),qty,price:x.price,example:x.example,weight:x.weight});
  modal.close();render();toast(msg("Added to preview bag","已加入预览购物车"));
 }
@@ -176,13 +182,18 @@ const testNote=()=>'<p class="notice">'+msg("OWNER PREVIEW ONLY · Example price
 function previewTotals(lines,method){
  const a=discounts(lines.map(c=>({...c,cents:Math.round(c.price*100)})));
  const shipping=method==="pickup"||a.subtotal>=9900?0:method==="letter"?letterFee(lines):1000;
- return {subtotal:a.subtotal/100,discount:a.discount/100,shipping:shipping/100,total:(a.subtotal-a.discount+shipping)/100};
+ return {subtotal:a.subtotal/100,discount:a.discount/100,shipping:shipping/100,total:(a.subtotal-a.discount+shipping)/100,orderWeight:window.RitaOrderWeight?.calculate(lines,method,data?.pricingConfig?.boxWeightG)??null};
+}
+function weightHTML(weight,compact=false){
+ const rows=window.RitaOrderWeight?.rowsFor(weight,msg)??[[msg("Order weight","订单重量"),msg("Weight unavailable","重量暂不可用")]];
+ return '<div class="'+(compact?"preview-weight-list":"checkout-note preview-weight-summary")+'" style="'+(compact?"margin:6px 0":"margin-top:8px")+'" aria-label="'+esc(msg("Estimated order weight","订单预估重量"))+'">'+rows.map(([label,value],i)=>'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:3px 0;'+(i===rows.length-1&&!compact?'font-weight:bold':'')+'"><span>'+esc(label)+'</span><span style="text-align:right;overflow-wrap:anywhere">'+esc(value)+'</span></div>').join("")+'</div>';
 }
 function totalHTML(a){
- return '<div class="checkout-note">'+[[msg("Subtotal","商品小计"),money(a.subtotal)],[msg("Discount","满 $50 九五折"),"-"+money(a.discount)],[msg("Shipping estimate","预估运费"),money(a.shipping)],[msg("Preview total","模拟合计"),"CAD "+money(a.total)]].map(([k,v],i)=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;'+(i===3?'font-weight:bold;border-top:1px solid currentColor':'')+'"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>').join("")+'</div>';
+ return '<div class="checkout-note">'+[[msg("Subtotal","商品小计"),money(a.subtotal)],[msg("Discount","满 $50 九五折"),"-"+money(a.discount)],[msg("Shipping estimate","预估运费"),money(a.shipping)],[msg("Preview total","模拟合计"),"CAD "+money(a.total)]].map(([k,v],i)=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;'+(i===3?'font-weight:bold;border-top:1px solid currentColor':'')+'"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>').join("")+'</div>'+weightHTML(a.orderWeight);
 }
 function lineHTML(c,i,editable){
- return '<div class="bag-item">'+(c.image?'<img src="'+esc(c.image)+'" alt="">':'')+'<div class="bag-info"><b>'+esc(c.name)+'</b><div class="muted">'+esc(c.parent+' · '+c.style+' · '+c.pack+' ('+c.spec+')')+'</div><div class="muted">'+esc(money(c.price)+msg(" each"," / 件")+(c.example?msg(" · example price"," · 示例价"):""))+'</div><div class="bag-bottom">'+(editable?'<select class="bag-qty" data-preview-qty="'+i+'" aria-label="'+msg("Quantity","数量")+'">'+qtyOptions(c.qty)+'</select>':'<span>× '+c.qty+'</span>')+'<strong>'+money(c.price*c.qty)+'</strong></div></div>'+(editable?'<button class="remove-line" data-preview-remove="'+i+'" aria-label="'+msg("Remove","移除")+'">×</button>':'')+'</div>';
+ const weight=window.RitaOrderWeight?.isKnownWeight(c.weight)?msg("Est. weight: ","预估重量：")+window.RitaOrderWeight.grams(c.weight)+msg(" / unit"," / 件"):msg("Item weight pending","单件重量待确认");
+ return '<div class="bag-item">'+(c.image?'<img src="'+esc(c.image)+'" alt="">':'')+'<div class="bag-info"><b>'+esc(c.name)+'</b><div class="muted">'+esc(c.parent+' · '+c.style+' · '+c.pack+' ('+c.spec+')')+'</div><div class="muted">'+esc(money(c.price)+msg(" each"," / 件")+(c.example?msg(" · example price"," · 示例价"):""))+'</div><div class="muted">'+esc(weight)+'</div><div class="bag-bottom">'+(editable?'<select class="bag-qty" data-preview-qty="'+i+'" aria-label="'+msg("Quantity","数量")+'">'+qtyOptions(c.qty)+'</select>':'<span>× '+c.qty+'</span>')+'<strong>'+money(c.price*c.qty)+'</strong></div></div>'+(editable?'<button class="remove-line" data-preview-remove="'+i+'" aria-label="'+msg("Remove","移除")+'">×</button>':'')+'</div>';
 }
 function previewBag(){
  if(!data)return;
@@ -221,7 +232,7 @@ function previewOrder(o){
 }
 function previewOrders(){
  if(!data)return;
- show('<h2>'+msg("Preview orders","模拟订单列表")+'</h2>'+testNote()+(orders.map((o,i)=>'<div class="checkout-note"><p><b>'+esc(o.id)+'</b> · '+esc(methodName(o.method))+' · '+money(o.total.total)+'</p><p>'+o.lines.reduce((n,c)=>n+c.qty,0)+msg(" items"," 件商品")+'</p><button data-preview-order="'+i+'">'+msg("View summary","查看明细")+'</button></div>').join("")||'<p>'+msg("No preview orders yet.","暂无模拟订单。")+'</p>')+'<button id="previewBackBag">'+msg("Back to bag","返回购物车")+'</button>');
+ show('<h2>'+msg("Preview orders","模拟订单列表")+'</h2>'+testNote()+(orders.map((o,i)=>'<div class="checkout-note"><p><b>'+esc(o.id)+'</b> · '+esc(methodName(o.method))+' · '+money(o.total.total)+'</p><p>'+o.lines.reduce((n,c)=>n+c.qty,0)+msg(" items"," 件商品")+'</p>'+weightHTML(o.total.orderWeight,true)+'<button data-preview-order="'+i+'">'+msg("View summary","查看明细")+'</button></div>').join("")||'<p>'+msg("No preview orders yet.","暂无模拟订单。")+'</p>')+'<button id="previewBackBag">'+msg("Back to bag","返回购物车")+'</button>');
  $("content").querySelectorAll("[data-preview-order]").forEach(b=>b.onclick=()=>previewOrder(orders[+b.dataset.previewOrder]));
  $("previewBackBag").onclick=previewBag;
 }
