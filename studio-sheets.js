@@ -161,6 +161,17 @@ async function editCatalog(request,env,url){
  const data=keys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
  for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
  if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；待运行 SKU 同步宏"]]});
+ // Pricing config and planning take time: immediately re-check all owner-provided
+ // expectations and row identities before the batch. Sheets has no CAS, so the
+ // subsequent external-write race cannot be eliminated, only minimized/detected.
+ if(kind==="main"&&(pricingWrites.length||Object.hasOwn(changes,"pendingPricing"))){
+  const latest=await getCatalog(env),freshMain=latest.products.find(p=>p.id===id);
+  if(!latest.pricingReady||!freshMain||freshMain.row!==row.row||Object.keys(expected).some(k=>!equal(freshMain[k],expected[k])))throw fail(409,"商品位置或内容在定价期间已变化，请刷新核实后保存");
+  for(const {sku} of pricingWrites){
+   const latestSku=latest.skus.find(s=>s.id===sku.id);
+   if(!latestSku||latestSku.row!==sku.row||["parent","style","pack","spec","status",...Object.keys(PRICE_FIELDS)].some(k=>!equal(latestSku[k],sku[k])))throw fail(409,"SKU 位置、规格或原价格在保存期间变化，请刷新核实："+sku.id);
+  }
+ }
  // Update only changed, whitelisted cells. RAW preserves text and prevents formula injection.
  await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
  // This is an owner edit, not an atomic inventory transaction. Verify after write; never auto-retry writes.
