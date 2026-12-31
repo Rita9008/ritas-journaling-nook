@@ -127,6 +127,25 @@ export function plannedOptions(data){
  if(d.mode==="shared")pairs.push({style:"",pack:"整包",spec:d.sharedSpec});
  return pairs;
 }
+// Read existing unique independent SKUs as authoritative for their editable
+// specification and a single renamed default style. MAIN still defines the
+// allowed style/package structure; ambiguous or retired rows never get revived.
+export function reconcileMainOptions(parent,skus){
+ const rows=skus.filter(s=>s.parent===parent.id&&!s.customSplitSourceId),parsed=parseMainOptions(parent.style,parent.spec,rows);
+ if(parsed.blocked)return parsed;
+ const draft={...parsed,rows:parsed.rows.map(r=>({...r}))};
+ const named=[...new Set(rows.map(s=>normalStyle(s.style)).filter(Boolean))];
+ const renamed=draft.mode==="standard"&&draft.rows.length===1&&normalStyle(draft.rows[0].style)===""&&named.length===1&&rows.length>0&&rows.every(s=>normalStyle(s.style)===named[0])&&new Set(rows.map(s=>s.pack)).size===rows.length;
+ if(renamed)draft.rows[0].style=named[0];
+ const byPair=(style,pack)=>rows.filter(s=>normalStyle(s.style)===normalStyle(style)&&s.pack===pack);
+ function useSpec(style,pack,old){const candidates=byPair(style,pack);return candidates.length===1&&clean(candidates[0].spec)?clean(candidates[0].spec):old;}
+ for(const r of draft.rows){
+  if(r.sampleEnabled!==false)r.sampleSpec=useSpec(r.style,"分装",r.sampleSpec);
+  if(draft.mode==="standard"&&r.fullEnabled!==false)r.fullSpec=useSpec(r.style,r.fullPackage,r.fullSpec);
+ }
+ if(draft.mode==="shared")draft.sharedSpec=useSpec("","整包",draft.sharedSpec);
+ return draft;
+}
 // Research rows may describe several materials under a generic or repeated style name.
 // Produce stable, distinct secondary choices before building the editor draft.
 export function researchCandidates(reviews){
