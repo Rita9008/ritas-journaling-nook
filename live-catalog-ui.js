@@ -58,7 +58,7 @@ const status=s=>({Active:t("Active","已上架"),Draft:t("Draft","草稿"),Hidde
 const categoryName=s=>({memos:t("Memo sheets","便签"),tapes:t("Tapes","胶带"),stickers:t("Stickers","贴纸"),other:t("Other","其它")})[s]||s||t("Uncategorized","未分类");
 const verified=p=>p.options.filter(s=>!owner||s.publicVisible);
 const reference=p=>t("MAIN series reference (not SKU quantity): ","MAIN 系列参考（并非独立 SKU 库存）：")+money(p.legacySeriesPrice)+" · "+t("Stock ","库存 ")+count(p.legacySeriesStock);
-const image=p=>p.image?'<img class="live-photo" src="'+esc(p.image)+'" alt="'+esc(name(p))+'" loading="lazy">':'<div class="live-image-placeholder" aria-label="'+t("No product image","暂无商品图")+'">✿</div>';
+const image=p=>p.image?'<img class="live-photo" src="'+esc(window.RitaCustomerPresentation?.imageURL(p.image)||p.image)+'" alt="'+esc(name(p))+'" loading="lazy">':'<div class="live-image-placeholder" aria-label="'+t("No product image","暂无商品图")+'">✿</div>';
 const cost=p=>{const a=verified(p).map(s=>s.price).filter(Number.isFinite);if(!a.length)return t("Options not yet available","独立规格尚未上架");return (Math.min(...a)===Math.max(...a)?money(a[0]):money(Math.min(...a))+" – "+money(Math.max(...a)))+" · "+a.length+" "+t("verified options","个已确认选项")};
 const urlFor=(mode,id)=>location.pathname+"?"+(mode==="owner"?"preview=live":"live=1")+(id?"&product="+encodeURIComponent(id):"")+(language==="zh"?"&lang=zh":"");
 function draw(){
