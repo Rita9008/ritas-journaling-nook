@@ -109,6 +109,10 @@ css.textContent=`
 .rjn-customer-gallery{display:flex;gap:6px;overflow-x:auto;padding:5px 0;margin:4px 0 8px;scrollbar-width:thin}
 .rjn-customer-gallery button{flex:0 0 53px;padding:2px!important;min-width:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important}
 .rjn-customer-gallery button.selected{border-color:currentColor!important}.rjn-customer-gallery img{width:49px;height:49px;object-fit:contain;border-radius:4px}
+.rjn-purchase-disclosure{flex:1;min-width:0;align-self:center}
+.rjn-purchase-disclosure[hidden]{display:none!important}
+.rjn-customer-purchase.preview-quantity{flex-wrap:wrap}
+.rjn-customer-purchase.preview-quantity .rjn-purchase-disclosure{flex:0 0 100%;align-self:stretch}
 .rjn-portion-notice{color:#a12e3c!important;font-size:11px!important;line-height:1.4!important;margin:6px 0 2px!important;font-weight:500!important;max-width:100%;overflow-wrap:anywhere}
 .rjn-portion-consent{display:flex!important;align-items:flex-start!important;gap:9px!important;padding:10px 11px!important;border:1px solid #d9a3a8!important;background:#fff8f8!important;border-radius:8px!important;margin:12px 0!important;color:#8b2635!important;font-size:12px!important;line-height:1.45!important;font-weight:500!important;cursor:pointer!important}
 .rjn-portion-consent input[type=checkbox]{margin:2px 0 0!important;flex:0 0 18px!important;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;accent-color:#a12e3c;appearance:auto!important}
