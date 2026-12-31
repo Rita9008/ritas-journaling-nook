@@ -1,5 +1,5 @@
 (function(){
-if(new URLSearchParams(location.search).get("preview")==="sku")return;
+if(["sku","customer"].includes(new URLSearchParams(location.search).get("preview")))return;
 let state=null,busy=false;
 const spark=$("sparkBtn");
 const count=document.createElement("small");count.id="surpriseQuotaCount";count.style.cssText="display:block;margin:5px 0;font-weight:600;";spark.insertAdjacentElement("afterend",count);
