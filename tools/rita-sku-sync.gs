@@ -1,5 +1,5 @@
 /**
- * Rita SKU sync v1.0. Add as a NEW bound script file; keep existing doGet/onOpen.
+ * Rita SKU sync v1.1. Add as a NEW bound script file; keep existing doGet/onOpen.
  * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
  * Does NOT publish the website, alter order records or overwrite manual prices.
  */
@@ -10,8 +10,10 @@ function installRitaSkuMenu(){
  ritaSkuMenuOnOpen();
 }
 function ritaSkuMenuOnOpen(){
- SpreadsheetApp.getUi().createMenu('更新 SKU').addItem('同步当前商品','ritaSyncSelectedSku').addItem('同步全部商品','ritaSyncAllSku').addToUi();
+ SpreadsheetApp.getUi().createMenu('更新 SKU').addItem('预检当前商品（不写入）','ritaPreviewSelectedSku').addItem('预检全部商品（不写入）','ritaPreviewAllSku').addSeparator().addItem('同步当前商品','ritaSyncSelectedSku').addItem('同步全部商品','ritaSyncAllSku').addToUi();
 }
+function ritaPreviewSelectedSku(){ritaSkuRun_(false,true);}
+function ritaPreviewAllSku(){ritaSkuRun_(true,true);}
 function ritaSyncSelectedSku(){ritaSkuRun_(false);}
 function ritaSyncAllSku(){ritaSkuRun_(true);}
 function ritaParseOptions_(p){
@@ -23,8 +25,8 @@ function ritaParseOptions_(p){
  let out=[];
  // Flat assortment: individual styles plus ONE whole assortment, not a full pack per style.
  if(!spec.includes('@') && styles.includes('整包') && /见图|未能成功识别/.test(spec)){
-  out=styles.filter(x=>x!=='整包').map(style=>({style,pack:'分装',spec:spec+'；'+unknown}));
-  out.push({style:'',pack:'整包',spec:unknown});
+  out=styles.filter(x=>x!=='整包').map(style=>({style,pack:'分装',spec:spec+'；'+unknown,flat:true}));
+  out.push({style:'',pack:'整包',spec:unknown,flat:true});
  }else{
   for(const group of spec.split(/[|｜]/)){
    const m=group.trim().match(/^([^：:]+)[：:](.+)$/);
@@ -75,8 +77,19 @@ function ritaSkuPlan_(parents,rows){
     const qty=q&&fq&&q.u===fq.u&&q.n<=fq.n?{total:fq.n,sale:q.n,unit:q.u}:{total:'',sale:'',unit:''};
     const record={name:p.name,style:o.style,pack:o.pack,spec:o.spec,...qty};
     if(match){
+     // For flat assortments MAIN only describes the structure. Keep existing per-style details
+     // and manually entered/previously provisional quantities; they remain subject to review.
+     if(o.flat&&qty.total===''){
+      record.spec=String(match.specs||'').trim()||o.spec;
+      record.total=match.pack_total??'';
+      record.sale=match.sale_quantity??'';
+      record.unit=match.unit??'';
+      record.review='独立款式参数需手动核实';
+     }else if(qty.total===''&&(match.pack_total!==''&&match.pack_total!=null||match.sale_quantity!==''&&match.sale_quantity!=null)){
+      throw Error('原数量存在但新规格无法识别，暂停该商品，需人工核实：'+o.style+'/'+o.pack);
+     }
      used.add(match.row);
-     updates.push({row:match.row,record,changed:String(match.specs)!==o.spec||String(match.product_name)!==p.name});
+     updates.push({row:match.row,record,changed:['product_name','specs','pack_total','sale_quantity','unit'].some((k,i)=>String(match[k]??'')!==String([record.name,record.spec,record.total,record.sale,record.unit][i]??''))});
     }else{
      // New immutable random suffix, not based on style display order.
      let id;do{id=p.id+'-N'+Utilities.getUuid().replace(/-/g,'').slice(0,12).toUpperCase();}while(ids.has(id));ids.add(id);
@@ -89,7 +102,7 @@ function ritaSkuPlan_(parents,rows){
  }
  return {plans,errors};
 }
-function ritaSkuRun_(all){
+function ritaSkuRun_(all,preview=false){
  const ss=SpreadsheetApp.getActiveSpreadsheet(), ui=SpreadsheetApp.getUi();
  const main=ss.getSheetByName('MAIN'), sku=ss.getSheetByName('SKU');
  if(!main||!sku)throw Error('缺少 MAIN 或 SKU');
@@ -112,6 +125,7 @@ function ritaSkuRun_(all){
  const summary=x=>x.plans.reduce((a,p)=>[a[0]+p.adds.length,a[1]+p.updates.filter(u=>u.changed).length,a[2]+p.retire.length],[0,0,0]);
  const counts=summary(initial);
  const msg='新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
+ if(preview){ui.alert('SKU 预检（未写入）',msg,ui.ButtonSet.OK);return;}
  if(ui.alert('确认更新 SKU',msg,ui.ButtonSet.OK_CANCEL)!==ui.Button.OK)return;
  const lock=LockService.getDocumentLock();if(!lock.tryLock(10000)){ui.alert('同步繁忙，请稍后重试');return;}
  let result='';
@@ -126,7 +140,12 @@ function ritaSkuRun_(all){
   const record=(r,v,isNew)=>{
    set(r,'product_name',v.name);set(r,'style',v.style);set(r,'package',v.pack);set(r,'specs',v.spec);
    set(r,'pack_total',v.total);set(r,'sale_quantity',v.sale);set(r,'unit',v.unit);
-   if(isNew||v.total===''||v.sale==='')set(r,'notes',isNew?'新SKU；库存、价格待核实':'参数缺失，需手动核实；原库存/售价保留');
+   if(isNew){set(r,'notes','新SKU；库存、价格待核实');}
+   else if(v.total===''||v.sale===''||v.review){
+    const previous=String(sku.getRange(r,col('notes')).getValue()||'').trim();
+    const marker=v.review||'参数缺失，需手动核实；原库存/售价保留';
+    if(!previous.includes(marker))set(r,'notes',previous?previous+'；'+marker:marker);
+   }
   };
   for(const p of now.plans){
    for(const u of p.updates)record(u.row,u.record,false);
