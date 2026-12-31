@@ -6,7 +6,12 @@
     "directory": ".",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/surprise-quota"
+      "/api/surprise-quota",
+      "/admin",
+      "/admin/*",
+      "/admin.html",
+      "/api/admin",
+      "/api/admin/*"
     ]
   },
   "durable_objects": {

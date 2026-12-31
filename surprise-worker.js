@@ -17,8 +17,48 @@ export class SurpriseQuota extends DurableObject {
  }
  async alarm(){const row=this.sql.exec("SELECT reset_at FROM quota WHERE id=1").toArray()[0];if(row&&row.reset_at<=Date.now())this.sql.exec("DELETE FROM quota");else if(row)await this.ctx.storage.setAlarm(row.reset_at);}
 }
+
+// Admin routes fail closed until Cloudflare Access settings are supplied.
+// The JWT is checked against the Access team JWKS, issuer, audience and expiry.
+const decodePart=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));
+const parsePart=s=>JSON.parse(new TextDecoder().decode(decodePart(s)));
+let keysCache={issuer:"",until:0,keys:[]};
+async function adminIdentity(request,env){
+ const team=String(env.ACCESS_TEAM_DOMAIN||"").trim().replace(/\/$/,"");
+ const aud=String(env.ACCESS_AUD||"").trim();
+ const owner=String(env.ADMIN_EMAIL||"").trim().toLowerCase();
+ if(!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(team)||!aud||!owner)return {error:"Admin login has not been configured.",status:503};
+ try{
+  const token=request.headers.get("Cf-Access-Jwt-Assertion")||"";
+  const parts=token.split(".");if(parts.length!==3)return {error:"Cloudflare Access login required.",status:401};
+  const header=parsePart(parts[0]),claims=parsePart(parts[1]),now=Math.floor(Date.now()/1000);
+  if(header.alg!=="RS256"||typeof header.kid!=="string"||claims.iss!==team||!(Array.isArray(claims.aud)?claims.aud:[claims.aud]).includes(aud)||typeof claims.exp!=="number"||claims.exp<=now||typeof claims.nbf==="number"&&claims.nbf>now||typeof claims.iat!=="number"||claims.iat>now+60||String(claims.email||"").toLowerCase()!==owner)return {error:"Access denied.",status:403};
+  if(keysCache.issuer!==team||keysCache.until<Date.now()||!keysCache.keys.some(k=>k.kid===header.kid)){
+   const res=await fetch(team+"/cdn-cgi/access/certs",{redirect:"error"});if(!res.ok)throw Error("JWKS");
+   const data=await res.json();if(!Array.isArray(data.keys))throw Error("JWKS");keysCache={issuer:team,until:Date.now()+300000,keys:data.keys};
+  }
+  const jwk=keysCache.keys.find(k=>k.kid===header.kid&&k.kty==="RSA");if(!jwk)throw Error("key");
+  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+  const valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,decodePart(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]));
+  return valid?{email:owner,role:"owner"}:{error:"Access denied.",status:403};
+ }catch{return {error:"Unable to verify Access session.",status:403};}
+}
+function adminPath(path){return path==="/admin"||path==="/admin.html"||path.startsWith("/admin/")||path==="/api/admin"||path.startsWith("/api/admin/");}
+async function handleAdmin(request,env,url){
+ const identity=await adminIdentity(request,env);
+ if(identity.error)return json({error:identity.error},identity.status);
+ if(request.method!=="GET"&&request.method!=="HEAD")return json({error:"Method not allowed"},405);
+ if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
+ if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
+  const asset=new URL("/admin.html",url);const response=await env.ASSETS.fetch(new Request(asset,{method:request.method}));
+  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
+ }
+ return json({error:"Not found"},404);
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
+ if(adminPath(url.pathname))return handleAdmin(request,env,url);
  if(url.pathname!=="/api/surprise-quota")return env.ASSETS.fetch(request);
  if(!["GET","POST"].includes(request.method))return json({error:"method"},405);
  if(request.method==="POST"&&(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site"))return json({error:"origin"},403);
