@@ -3,7 +3,7 @@ import {planInventory,skuSignature} from "./inventory-core.js";
 import {autoPrice} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 const LOG=["event_id","created_at","sku_id","event_type","qty_delta","stock_before","stock_after","order_code","source","note"];
-const HEADER=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id"];
+const HEADER=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id","weight_source"];
 const err=(status,m)=>Object.assign(Error(m),{status});
 const cell=v=>v??"";
 const rowData=v=>({userEnteredValue:typeof v==="number"?{numberValue:v}:typeof v==="string"&&v!==""?{stringValue:v}:undefined});
@@ -30,9 +30,38 @@ export function inventoryFormulaTemplate(r){
  f[16]='=IF(OR(N'+r+'="",O'+r+'="",P'+r+'="",O'+r+'<=0,P'+r+'<=0,P'+r+'>O'+r+'),"",N'+r+'/PricingConfig!$B$2*P'+r+'/O'+r+')';
  return f;
 }
+// The ordinary stock/status transaction may only write G/I of exact SKU rows
+// plus its own audit-log rows. Whole-row movement is exclusively the new custom
+// SKU path, never an inventory count/activation.
+export function assertStockOnlyRequests(requests,plan,meta){
+ if(plan.created)throw Error("stock-only scope requires no creation");
+ const expected=new Map();
+ for(const u of plan.updates)for(const [k,v] of Object.entries(u.fields)){
+  if(!["stock","status"].includes(k))throw Error("非法库存修改字段");
+  expected.set((u.sku.row-1)+":"+(k==="stock"?6:8),v);
+ }
+ for(const req of requests){
+  const r=req.updateCells?.range;if(req.appendDimension?.sheetId===meta.log.sheetId&&req.appendDimension.dimension==="ROWS")continue;
+  if(r?.sheetId===meta.log.sheetId&&r.startColumnIndex===0&&r.endColumnIndex===10)continue;
+  if(!r||r.sheetId!==meta.sku.sheetId||r.endRowIndex!==r.startRowIndex+1||r.endColumnIndex!==r.startColumnIndex+1||![6,8].includes(r.startColumnIndex)||req.updateCells.fields!=="userEnteredValue")throw Error("库存事务存在越界请求");
+  const key=r.startRowIndex+":"+r.startColumnIndex,val=req.updateCells.rows?.[0]?.values?.[0]?.userEnteredValue;
+  if(!expected.has(key)||(val?.numberValue??val?.stringValue??"")!==expected.get(key))throw Error("库存事务目标或值不匹配");
+  expected.delete(key);
+ }
+ if(expected.size)throw Error("库存事务缺少预期写入");
+}
+export function verifyStockOnlyRaw(before,after,plan){
+ const normRows=(rows,width)=>rows.map(r=>Array.from({length:width},(_,i)=>cell(r[i])));
+ if(JSON.stringify(normRows(before.main,29))!==JSON.stringify(normRows(after.main,29)))throw err(409,"库存操作已发出，但主商品表在期间发生外部变化；请核对，不要重复提交");
+ const prev=new Map(before.sku.slice(1).filter(r=>r[10]).map(r=>[r[10],Array.from({length:26},(_,i)=>cell(r[i]))]));
+ const now=new Map(after.sku.slice(1).filter(r=>r[10]).map(r=>[r[10],Array.from({length:26},(_,i)=>cell(r[i]))]));
+ if(prev.size!==now.size)throw err(409,"库存操作已发出，但 SKU 数量同时发生变化，请核对");
+ for(const u of plan.updates){const row=prev.get(u.sku.id);if(!row)throw err(409,"原 SKU 未找到");if(Object.hasOwn(u.fields,"stock"))row[6]=u.fields.stock;if(Object.hasOwn(u.fields,"status"))row[8]=u.fields.status;}
+ for(const [id,row] of prev)if(JSON.stringify(now.get(id))!==JSON.stringify(row))throw err(409,"库存操作已发出，但 SKU "+id+" 其它字段或公式同时变化；请核实，不要重复提交");
+}
 export function createInventoryApi({sheets,parseGrid,out}){
  async function read(env){
-  const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:Y");p.append("ranges","Stock_Log!A1:J");p.append("ranges","PricingConfig!A1:B10");p.set("valueRenderOption","UNFORMATTED_VALUE");
+  const p=new URLSearchParams();p.append("ranges","MAIN!A1:AC");p.append("ranges","SKU!A1:Z");p.append("ranges","Stock_Log!A1:J");p.append("ranges","PricingConfig!A1:B10");p.set("valueRenderOption","UNFORMATTED_VALUE");
   const d=await sheets(env,"/values:batchGet?"+p.toString());
   const [main=[],sku=[],log=[],pricing=[]]=(d.valueRanges||[]).map(x=>x.values||[]);
   if(HEADER.some((h,i)=>sku[0]?.[i]!==h)||LOG.some((h,i)=>log[0]?.[i]!==h))throw err(409,"SKU 或 Stock_Log 列结构不一致，请在表格核实（包含 Y1 自定义分装源）");
@@ -43,6 +72,7 @@ export function createInventoryApi({sheets,parseGrid,out}){
   const m=new Map(pricing.slice(1));const rate=m.get("exchange_rate"),sample=m.get("sample_multiplier"),full=m.get("full_multiplier");const pricingConfig=pricing[0]?.[0]==="parameter"&&pricing[0]?.[1]==="value"&&[rate,sample,full].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0)&&m.get("rounding")==="UP 0 / 0.5 / 0.8"?{rate,sample,full}:null;
   return {products,skus,mainRows:main,skuRows:sku,logRows:log,pricingConfig,pricingRows:pricing};
  }
+ async function readRawFormulas(env){const p=new URLSearchParams();p.append("ranges","MAIN!A1:AC");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","FORMULA");const d=await sheets(env,"/values:batchGet?"+p.toString());return {main:d.valueRanges?.[0]?.values||[],sku:d.valueRanges?.[1]?.values||[]};}
  function publicOwner(state){
   return {date:new Date().toISOString(),products:state.products,skus:state.skus,pricingConfig:state.pricingConfig,recentLogs:state.logRows.slice(1).filter(r=>r[0]).slice(-100).reverse().map(r=>({eventId:r[0],time:r[1],skuId:r[2],type:r[3],delta:cell(r[4]),before:cell(r[5]),after:cell(r[6]),note:readNote(r[9])}))};
  }
@@ -52,18 +82,18 @@ export function createInventoryApi({sheets,parseGrid,out}){
   const d=await sheets(env,"?fields="+encodeURIComponent("sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)) )".replace(/ /g,"")));
   const get=t=>d.sheets?.find(x=>x.properties?.title===t)?.properties;
   const sku=get("SKU"),log=get("Stock_Log");
-  if(!Number.isInteger(sku?.sheetId)||!Number.isInteger(log?.sheetId)||sku.gridProperties?.columnCount<25||log.gridProperties?.columnCount<10)throw err(409,"工作表结构不完整");
+  if(!Number.isInteger(sku?.sheetId)||!Number.isInteger(log?.sheetId)||sku.gridProperties?.columnCount<26||log.gridProperties?.columnCount<10)throw err(409,"工作表结构不完整");
   return {sku,log};
  }
  function build(state,plan,meta,id,fp){
   const req=[],skuSheet=meta.sku.sheetId,logSheet=meta.log.sheetId;
-  for(const u of plan.updates){if(Object.hasOwn(u.fields,"stock"))req.push(write(skuSheet,u.sku.row,6,[u.fields.stock]));if(Object.hasOwn(u.fields,"status"))req.push(write(skuSheet,u.sku.row,8,[u.fields.status]));}
+  for(const u of plan.updates){const actual=state.skus.find(s=>s.id===u.sku.id);if(!actual||actual.row!==u.sku.row||Object.keys(u.fields).some(k=>k!=="stock"&&k!=="status"))throw err(409,"库存目标行或字段已变化；未执行写入");if(Object.hasOwn(u.fields,"stock"))req.push(write(skuSheet,actual.row,6,[u.fields.stock]));if(Object.hasOwn(u.fields,"status"))req.push(write(skuSheet,actual.row,8,[u.fields.status]));}
   if(plan.created){
    const c=plan.created,r=state.skuRows.length+1,sourceRow=c.template.row;
    if(r>meta.sku.gridProperties.rowCount)req.push({appendDimension:{sheetId:skuSheet,dimension:"ROWS",length:r-meta.sku.gridProperties.rowCount}});
-   const source=state.skuRows[sourceRow-1],dest=dim(skuSheet,r-1,r,0,25),src=dim(skuSheet,sourceRow-1,sourceRow,0,25);
+   const source=state.skuRows[sourceRow-1],dest=dim(skuSheet,r-1,r,0,26),src=dim(skuSheet,sourceRow-1,sourceRow,0,26);
    for(const pasteType of ["PASTE_FORMAT","PASTE_DATA_VALIDATION"])req.push({copyPaste:{source:src,destination:dest,pasteType,pasteOrientation:"NORMAL"}});
-   const values=[c.name,c.style,c.pack,c.spec,"",c.priceOverride,0,"","Draft","自定义分装；初始库存0，转换/盘点另行审核",c.id,c.parent,"",c.purchaseRmb,c.packTotal,c.saleQuantity,c.unit,cell(source[17]),cell(source[18]),"","","库存与分装自定义","", "",c.customSplitSourceId];
+   const values=[c.name,c.style,c.pack,c.spec,"",c.priceOverride,0,"","Draft","自定义分装；初始库存0，转换/盘点另行审核",c.id,c.parent,"",c.purchaseRmb,c.packTotal,c.saleQuantity,c.unit,cell(source[17]),cell(source[18]),"","","库存与分装自定义","", "",c.customSplitSourceId,""];
    req.push(write(skuSheet,r,0,values));
    for(const col of [4,12,19,20])req.push({copyPaste:{source:dim(skuSheet,sourceRow-1,sourceRow,col,col+1),destination:dim(skuSheet,r-1,r,col,col+1),pasteType:"PASTE_FORMULA",pasteOrientation:"NORMAL"}});
    const next=[...state.skus,{...c,row:r,price:""}],desired=desiredSkuOrder(state.products,next);
@@ -101,12 +131,16 @@ export function createInventoryApi({sheets,parseGrid,out}){
    // One serialized Worker writer; direct Sheet / macro editors are not locked by this queue.
    // Re-read before committing. Sheets provides no atomic compare-and-swap across external editors.
    if(plan.created){const c=plan.created;if(!await checkFormula(env,c.template.row))throw err(409,"源 SKU 的 E/M/T/U 定价公式与已核实模板不一致，先核实原公式；未创建新规格");c.expectedPrice=c.priceOverride===""?autoPrice(c,"分装",first.pricingConfig):c.priceOverride;if(typeof c.expectedPrice!=="number"||!Number.isFinite(c.expectedPrice)||c.expectedPrice<=0)throw err(409,"自动定价配置未核实；请先审核配置或填写手动售价");}
+   const rawBefore=plan.created?null:await readRawFormulas(env);
    const second=await read(env);if(signature(first)!==signature(second))throw err(409,"表格在操作确认期间变化，请重新读取库存并确认");
-   const requests=build(second,plan,meta,id,fp),payload=JSON.stringify({requests});
+   const requests=build(second,plan,meta,id,fp);if(!plan.created){try{assertStockOnlyRequests(requests,plan,meta);}catch(e){throw err(409,"库存写入范围核对失败，未执行："+e.message);}}
+   const payload=JSON.stringify({requests});
    if(new TextEncoder().encode(payload).byteLength>1850000)throw err(413,"本次库存变更过多，请减少选择后分批审核；尚未写入库存");
    try{await sheets(env,":batchUpdate",{method:"POST",body:payload});}catch{throw err(502,"写入结果未知，流水编号 "+id+"。请先查流水并刷新核对，不要重试。");}
    let fresh;try{fresh=await read(env)}catch{throw err(502,"操作已发送但回读失败，流水编号 "+id+"。请先查询流水，不要重试。");}
    const receipt=verify(fresh,plan,id,fp);
+   if(!plan.created){let rawAfter;try{rawAfter=await readRawFormulas(env);}catch{throw err(409,"库存流水已记，但完整公式复核未确认。请核对操作 "+id+"，不要重复提交。");}verifyStockOnlyRaw(rawBefore,rawAfter,plan);}
+   else{const expected=new Map(plan.updates.map(u=>[u.sku.id,{...u.sku,...u.fields}]));for(const old of first.skus){const now=fresh.skus.find(x=>x.id===old.id);if(!now||skuSignature(now)!==skuSignature(expected.get(old.id)||old))throw err(409,"新分装已记，但其它 SKU 内容同时发生变化："+old.id+"，请核实。");}}
    if(plan.created){const s=fresh.skus.find(x=>x.id===plan.created.id);let formulasOk=false;try{formulasOk=await checkFormula(env,s.row)}catch{}if(!formulasOk)throw err(409,"已记录新分装，但公式回读不一致或未确认，请核实操作 "+id+"，不要重复创建");}
    return out({ok:true,receipt,catalog:publicOwner(fresh)});
   }catch(e){return out({error:e.status?e.message:"库存接口异常，请检查连接后先查询流水",status:e.status||502},e.status||502);}
