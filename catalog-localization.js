@@ -63,7 +63,7 @@ export function createProductLocalizer(p,styles=[]){
  function detail(row){
   const result={styleEn:styleEn(row.style)};
   for(const key of ["material","dimensions","texture","finish","detailSummary"]){
-   const raw=typeof row[key]==="string"?row[key]:"",translated=lookup(own(d.fields,key),raw,key==="detailSummary"?500:150);
+   const raw=typeof row[key]==="string"?row[key]:"",translated=lookup(own(d.fields,key),raw,key==="detailSummary"?800:500);
    result[key+"En"]=translated||englishText(raw,key==="detailSummary"?500:150)||(key==="dimensions"?englishSpecification(raw):"");
   }
   return result;
