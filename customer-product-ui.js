@@ -86,7 +86,10 @@ function requiresPortionConsent(lines){return Array.isArray(lines)&&lines.some(i
 function portionNoticeMarkup(option){return isPortion(option)?'<p class="rjn-portion-notice" role="status">'+PORTION_NOTICE+'</p>':""}
 function portionConsentMarkup(lines){return requiresPortionConsent(lines)?'<label class="rjn-portion-consent" for="rjnPortionConsent"><input type="checkbox" id="rjnPortionConsent" name="portionAcknowledged" required><span>'+PORTION_CONSENT+'</span></label>':""}
 function portionConsentValid(lines,checkbox){return !requiresPortionConsent(lines)||checkbox?.checked===true}
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid};
+const validSale=o=>Number.isFinite(o?.price)&&Number.isFinite(o?.originalPrice)&&o.originalPrice>o.price&&o.price>0&&Number.isFinite(o.discountPercent)&&o.discountPercent>0;
+function salePriceMarkup(o,{prefix="",qty=1}={}){const price=o?.price;if(!Number.isFinite(price)||price<=0)return "—";const n=Number.isFinite(qty)&&qty>0?qty:1,fmt=v=>"$"+(v*n).toFixed(2),safe=String(prefix).replace(/[&<>"']/g,"");return validSale(o)?'<span class="rjn-sale-prices"><s class="rjn-original-price">'+fmt(o.originalPrice)+'</s><span class="rjn-sale-price">'+safe+fmt(price)+'</span></span>':safe+fmt(price)}
+function saleBadgeMarkup(o){return validSale(o)?'<span class="rjn-sale-badge" aria-label="'+o.discountPercent+' percent off"><span aria-hidden="true">✿</span> '+o.discountPercent+'% OFF</span>':""}
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup};
 const css=document.createElement("style");
 css.textContent=`
 .rjn-customer-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:8px 0 14px}
@@ -109,6 +112,14 @@ css.textContent=`
 .rjn-customer-gallery{display:flex;gap:6px;overflow-x:auto;padding:5px 0;margin:4px 0 8px;scrollbar-width:thin}
 .rjn-customer-gallery button{flex:0 0 53px;padding:2px!important;min-width:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important}
 .rjn-customer-gallery button.selected{border-color:currentColor!important}.rjn-customer-gallery img{width:49px;height:49px;object-fit:contain;border-radius:4px}
+.product:has(.rjn-sale-badge){position:relative}
+.rjn-sale-badge{position:absolute!important;z-index:2;top:7px;left:7px;display:inline-flex!important;align-items:center;gap:3px;background:#f8dce5;color:#903b5a;border:1px solid #fff7;border-radius:16px;padding:4px 8px;box-shadow:0 2px 7px #532b4d20;font:700 11px/1.1 system-ui,sans-serif;letter-spacing:.15px;white-space:nowrap;pointer-events:none}
+.rjn-sale-prices{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;white-space:nowrap;line-height:1.15}
+.rjn-original-price{font:500 11px/1.1 system-ui,sans-serif!important;color:var(--muted,#756678);opacity:.9;text-decoration:line-through}
+.rjn-sale-price{color:#a13c57!important;font-weight:700}
+.rjn-total-price .rjn-sale-prices{align-items:flex-end}
+.rjn-total-price .rjn-original-price{font-size:12px!important}
+@media(max-width:600px){.rjn-sale-badge{top:5px;left:5px;padding:3px 5px;font-size:9px}.rjn-original-price{font-size:10px!important}}
 .rjn-purchase-disclosure{flex:1;min-width:0;align-self:center}
 .rjn-purchase-disclosure[hidden]{display:none!important}
 .rjn-customer-purchase.preview-quantity{flex-wrap:wrap}
