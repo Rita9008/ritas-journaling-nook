@@ -1,3 +1,4 @@
+import { validateCanonicalOptions } from "./catalog-options.js";
 // Server-side Sheets adapter. Credentials must be a Worker secret, never a static asset.
 const SHEETS_ID="1MxGWSOdbnT6L5rLwvb7tdm060kD3SUn9KkPxtTGiEPs";
 const API="https://sheets.googleapis.com/v4/spreadsheets/"+SHEETS_ID;
@@ -45,10 +46,23 @@ function parseGrid(values,kind){
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
  return data;
 }
-async function getCatalog(env){
+// Research candidates are private, opt-in admin data, never part of public sort metadata.
+async function getReviewSuggestions(env){
+ try{
+  const result=await sheets(env,"/values/"+encodeURIComponent("Spec_Review!A1:H")+"?valueRenderOption=UNFORMATTED_VALUE");
+  const [header=[],...rows]=result.values||[];
+  const expected=["parent_id","style","sample_spec","full_package","full_spec","evidence","review_note","review_status"];
+  if(expected.some((k,i)=>header[i]!==k))throw Error("headers");
+  return {reviewAvailable:true,reviewSuggestions:rows.slice(0,5000).filter(r=>str(r[0]).trim()).map(r=>({
+   parentId:str(r[0]).trim(),style:str(r[1]),sampleSpec:str(r[2]),fullPackage:str(r[3]),fullSpec:str(r[4]),
+   evidence:str(r[5]),reviewNote:str(r[6]),reviewStatus:str(r[7])
+  }))};
+ }catch{return {reviewAvailable:false,reviewSuggestions:[],reviewMessage:"Spec_Review 暂未建立或无法读取；仍可手动维护 MAIN。"};}
+}
+async function getCatalog(env,includeReview=false){
  const p=new URLSearchParams();p.append("ranges","MAIN!A1:T");p.append("ranges","SKU!A1:S");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
- return {date:new Date().toISOString(),products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku")};
+ return {date:new Date().toISOString(),products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?await getReviewSuggestions(env):{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],stock:["G",v=>v===""||Number.isSafeInteger(v)&&v>=0&&v<=1000000],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000],status:["I",v=>["Draft","Active","Hidden"].includes(v)]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)]};
@@ -65,6 +79,10 @@ async function editCatalog(request,env,url){
  const catalog=await getCatalog(env),row=(kind==="sku"?catalog.skus:catalog.products).find(r=>r.id===id);
  if(!row)throw fail(404,"编号不存在，请刷新");
  if(keys.some(k=>!equal(row[k],expected[k])))throw fail(409,"记录已变化，请刷新后再编辑");
+ if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
+  if(!Object.hasOwn(changes,"style")||!Object.hasOwn(changes,"spec"))throw fail(400,"款式及规格须由后台表单一起提交");
+  try{validateCanonicalOptions(changes.style,changes.spec)}catch(e){throw fail(400,e.message);}
+ }
  if(kind==="sku"){
   const next={...row,...changes};
   if(next.status==="Active"&&(!(typeof next.stock==="number"&&Number.isSafeInteger(next.stock)&&next.stock>=0)||!(typeof (next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?null:next.price):next.priceOverride)==="number")||(next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?0:next.price):next.priceOverride)<=0))throw fail(400,"Active 需要已确认库存及有效售价；清除手动价后请先保存为 Draft，再核实自动价");
@@ -75,14 +93,14 @@ async function editCatalog(request,env,url){
  // Update only changed, whitelisted cells. RAW preserves text and prevents formula injection.
  await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
  // This is an owner edit, not an atomic inventory transaction. Verify after write; never auto-retry writes.
- const fresh=await getCatalog(env);
+ const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
  if(!saved||keys.some(k=>!equal(saved[k],changes[k])))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
  return out({ok:true,catalog:fresh});
 }
 export async function studioCatalog(request,env,url){
  try{
-  if(request.method==="GET")return out(await getCatalog(env));
+  if(request.method==="GET")return out(await getCatalog(env,url.searchParams.get("review")==="1"));
   if(request.method==="PATCH")return await editCatalog(request,env,url);
   return out({error:"Method not allowed"},405);
  }catch(e){return out({error:e.status?e.message:"Google Sheets 连接异常，请检查配置或稍后刷新；写入失败时请先核实表格"},e.status||502)}
