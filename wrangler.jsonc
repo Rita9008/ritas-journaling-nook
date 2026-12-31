@@ -11,7 +11,8 @@
       "/admin/*",
       "/admin.html",
       "/api/admin",
-      "/api/admin/*"
+      "/api/admin/*",
+      "/api/homepage"
     ]
   },
   "durable_objects": {
