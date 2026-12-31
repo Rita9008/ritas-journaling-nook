@@ -77,10 +77,10 @@ function gallery(id,primary,others=[],options=[]){
  const list=[primary,...others,...fromMedia,...options.map(o=>o.image)].map(url).filter(Boolean);
  const keys=new Set();return list.filter(v=>{const k=driveId(v)||v;if(keys.has(k))return false;keys.add(k);return true});
 }
-function packEnglish(o){const pack=o?.pack||"";if(pack==="分装"){const spec=String(o.specEn||"")+" "+String(o.spec||"");const isLength=/\d(?:\.\d+)?\s*(?:mm|cm|m|毫米|厘米|米)(?![a-z])/i.test(spec)&&!/[×x]\s*\d/i.test(spec);return isLength?"Loop":"Small Pack"}return {"整卷":"Full Roll","整本":"Full Book","整盒":"Full Box","整包":"Full Pack"}[pack]||"Package"}
+function packEnglish(o){const pack=o?.pack||"";if(pack==="分装"){const spec=String(o.specEn||"")+" "+String(o.spec||"");const isLength=/\d(?:\.\d+)?\s*(?:mm|cm|m|毫米|厘米|米)(?![a-z])/i.test(spec)&&!/[×x]\s*\d/i.test(spec);return isLength?"Loop":"Small Pack"}if(pack==="整包"&&(/^1\s*张$/.test(String(o.spec||"").trim())||/^1\s*sheet$/i.test(String(o.specEn||o.spec||"").trim())))return "Full Sheet";return {"整卷":"Full Roll","整本":"Full Book","整盒":"Full Box","整包":"Full Pack"}[pack]||"Package"}
 // Portion disclosure is based on the inventory package type, never on price or title.
 const PORTION_NOTICE="Please note: you are selecting a repackaged portion, not a new, unopened full retail package. Official product images are for reference only.";
-const PORTION_CONSENT="I understand that any Loop or Small Pack items in my order are repackaged portions, not new, unopened full retail packages. Packaging varies by item. For the original full packaging, please choose the corresponding Full Roll, Full Book, Full Box or Full Pack option.";
+const PORTION_CONSENT="I understand that any Loop or Small Pack items in my order are repackaged portions, not new, unopened full retail packages. Packaging varies by item. For the original full packaging, please choose the corresponding Full Roll, Full Book, Full Box, Full Pack or Full Sheet option.";
 function isPortion(o){const type=String(o?.packType||o?.pack||"").trim().toLowerCase();return ["分装","loop","small pack","sample"].includes(type)}
 function requiresPortionConsent(lines){return Array.isArray(lines)&&lines.some(isPortion)}
 function portionNoticeMarkup(option){return isPortion(option)?'<p class="rjn-portion-notice" role="status">'+PORTION_NOTICE+'</p>':""}
