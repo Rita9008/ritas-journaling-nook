@@ -1,5 +1,5 @@
 /**
- * Rita SKU sync v1.2 (structured shared assortments). Add as a NEW bound script file; keep existing doGet/onOpen.
+ * Rita SKU sync v1.3 (structured shared assortments + whole-row order). Replace the earlier Rita SKU sync file; keep existing doGet/onOpen.
  * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
  * Does NOT publish the website, alter order records or overwrite manual prices.
  */
@@ -125,6 +125,82 @@ function ritaSkuPlan_(parents,rows){
  }
  return {plans,errors};
 }
+
+// Keep this pure ordering logic consistent with sku-order.js. It has no write side effects.
+function ritaOrderedSkuRows_(parents,rows){
+// Pure ordering plan, shared in spirit with the Apps Script implementation.
+// Moves whole rows only; never copies/replaces SKU attributes or prices.
+const clean=v=>String(v??"").trim();
+const norm=v=>clean(v)==="默认款"?"":clean(v);
+const packs=new Set(["分装","整卷","整本","整盒","整包","完整包装（待确认）"]);
+const wholeLabels=new Set(["整包","整套","全套"]);
+const pair=(s,p)=>JSON.stringify([norm(s),clean(p)]);
+function skuOrderKeys(parent){
+ const raw=clean(parent.style).split(/[|｜]/).map(clean).filter(Boolean);
+ const shared=raw.some(x=>wholeLabels.has(x))&&raw.some(x=>!packs.has(x)&&!wholeLabels.has(x)&&x!=="默认款");
+ const styles=shared?raw.filter(x=>!wholeLabels.has(x)):!raw.length||raw.every(x=>packs.has(x))?[""]:raw.map(norm);
+ if(new Set(styles).size!==styles.length)throw Error("重复款式 "+parent.id);
+ const order=new Map(),expected=new Map();
+ styles.forEach((s,i)=>order.set(s,i));
+ for(const group of clean(parent.spec).split(/[|｜]/)){
+  const m=group.trim().match(/^([^：:]+)[：:](.+)$/);if(!m)continue;
+  let style=norm(m[1]);if(shared&&wholeLabels.has(style))style="";
+  for(const token of m[2].split("、")){const v=token.trim().match(/^([^@]+)@(.+)$/);if(!v||!packs.has(clean(v[1])))continue;const k=pair(style,v[1]);if(expected.has(k))throw Error("重复售卖单位 "+parent.id);expected.set(k,clean(v[2]));}
+ }
+ const canonical=expected.size>0;
+ // When old MAIN is not canonical, preserve recognized style/package identity, not guessed specs.
+ return {order,expected,canonical,shared};
+}
+function desiredSkuOrder(parents,skus){
+ const parentOrder=new Map(),keys=new Map();
+ for(const p of parents){if(parentOrder.has(p.id))throw Error("重复主商品编号");parentOrder.set(p.id,parentOrder.size);keys.set(p.id,skuOrderKeys(p))}
+ const ids=new Set(),pairGroups=new Map();
+ skus.forEach(s=>{if(!s.id||ids.has(s.id))throw Error("空白或重复 SKU 编号");ids.add(s.id);const key=JSON.stringify([s.parent,pair(s.style,s.pack)]);const g=pairGroups.get(key)||[];g.push(s);pairGroups.set(key,g)});
+ function rank(s,index){
+  const parent=parentOrder.get(s.parent)??parentOrder.size,k=keys.get(s.parent);if(!k)return [parent,1,Infinity,Infinity,index];
+  const style=norm(s.style),p=clean(s.pack),identity=pair(style,p);
+  let styleRank=k.shared&&style===""&&p==="整包"?k.order.size:k.order.get(style);
+  let current=styleRank!==undefined&&packs.has(p)&&(!k.shared||p==="分装"&&style!==""||p==="整包"&&style==="")&&(!k.canonical||k.expected.has(identity));
+  const group=pairGroups.get(JSON.stringify([s.parent,identity]));
+  if(current&&group.length>1){
+   const exact=group.filter(x=>k.expected.has(identity)&&clean(x.spec)===k.expected.get(identity));
+   // Only unique exact matches rank in the current list; ambiguity stays historical.
+   current=exact.length===1&&exact[0].id===s.id;
+  }
+  return [parent,current?0:1,current?styleRank:Infinity,current?(p==="分装"?0:1):Infinity,index];
+ }
+ return skus.map((s,i)=>({id:s.id,rank:rank(s,i)})).sort((a,b)=>{for(let i=0;i<a.rank.length;i++){if(a.rank[i]<b.rank[i])return -1;if(a.rank[i]>b.rank[i])return 1}return 0}).map(x=>x.id);
+}
+function planRowMoves(rows,desired,sheetId){
+ // A contiguous block is required: never position unidentified/blank auxiliary cells.
+ const ordered=rows.slice().sort((a,b)=>a.row-b.row);
+ if(ordered.some((r,i)=>r.row!==i+2))throw Error("SKU 行内有无编号记录或空白行；自动排序已暂停");
+ if(desired.length!==ordered.length||new Set(desired).size!==desired.length||desired.some(id=>!ordered.some(r=>r.id===id)))throw Error("排序编号不匹配");
+ const ids=ordered.map(r=>r.id),moves=[];
+ for(let i=0;i<desired.length;i++){if(ids[i]===desired[i])continue;const j=ids.indexOf(desired[i],i+1);if(j<0)throw Error("排序编号不匹配");
+  // Header is row index 0; source and destination are zero-based Sheets indices.
+  moves.push({moveDimension:{source:{sheetId,dimension:"ROWS",startIndex:j+1,endIndex:j+2},destinationIndex:i+1}});
+  ids.splice(i,0,...ids.splice(j,1));
+ }
+ return moves;
+}
+
+ const p=parents.filter(r=>r.id).map(r=>({id:String(r.id),style:r.variant,spec:r.specs}));
+ const s=rows.filter(r=>r.sku_id).map(r=>({id:String(r.sku_id),parent:String(r.parent_id),style:r.style,pack:r.package,spec:r.specs,row:r.row}));
+ const wanted=desiredSkuOrder(p,s);
+ return {wanted,moves:planRowMoves(s,wanted,0)};
+}
+function ritaApplySkuOrder_(main,sku,read){
+ const first=read(main),before=read(sku),plan=ritaOrderedSkuRows_(first.rows,before.rows);
+ const signature=(m,s)=>JSON.stringify([m.rows.map(r=>[r.row,r.id,r.variant,r.specs]),s.rows.map(r=>[r.row,r.sku_id,r.parent_id,r.style,r.package,r.specs])]);
+ if(signature(first,before)!==signature(read(main),read(sku)))throw Error('排序前发现并发款式或 SKU 行变化，已暂停');
+ for(const step of plan.moves){const m=step.moveDimension;sku.moveRows(sku.getRange(m.source.startIndex+1,1,1,sku.getMaxColumns()),m.destinationIndex+1);}
+ SpreadsheetApp.flush();
+ const actual=read(sku).rows.filter(r=>r.sku_id).map(r=>String(r.sku_id));
+ if(JSON.stringify(actual)!==JSON.stringify(plan.wanted))throw Error('已移动但顺序回读核对失败，请核实 SKU');
+ return plan.moves.length;
+}
+
 function ritaSkuRun_(all,preview=false){
  const ss=SpreadsheetApp.getActiveSpreadsheet(), ui=SpreadsheetApp.getUi();
  const main=ss.getSheetByName('MAIN'), sku=ss.getSheetByName('SKU');
@@ -147,7 +223,7 @@ function ritaSkuRun_(all,preview=false){
  let initial;try{initial=plan();}catch(e){ui.alert(e.message);return;}
  const summary=x=>x.plans.reduce((a,p)=>[a[0]+p.adds.length,a[1]+p.updates.filter(u=>u.changed).length,a[2]+p.retire.length],[0,0,0]);
  const counts=summary(initial);
- const msg='新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
+ const msg='同步完成后会按 MAIN 系列、款式及分装→整件移动整行，不会覆盖SKU编号、库存、价格、公式或格式。\n新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
  if(preview){ui.alert('SKU 预检（未写入）',msg,ui.ButtonSet.OK);return;}
  if(ui.alert('确认更新 SKU',msg,ui.ButtonSet.OK_CANCEL)!==ui.Button.OK)return;
  const lock=LockService.getDocumentLock();if(!lock.tryLock(10000)){ui.alert('同步繁忙，请稍后重试');return;}
@@ -186,7 +262,9 @@ function ritaSkuRun_(all,preview=false){
    main.getRange(p.p.row,mc).setValue('已同步 '+Utilities.formatDate(new Date(),ss.getSpreadsheetTimeZone(),'yyyy-MM-dd HH:mm')+'；'+(p.updates.length+p.adds.length)+' 个当前选项');
   }
   for(const err of now.errors){const id=err.split('：')[0],p=now.m.rows.find(x=>x.id===id);if(p)main.getRange(p.row,mc).setValue('未同步：'+err);}
-  SpreadsheetApp.flush();result='同步完成。'+msg;
+  SpreadsheetApp.flush();
+  try{const moved=ritaApplySkuOrder_(main,sku,read);result='同步完成，SKU 已排序并回读核对（移动 '+moved+' 行）。'+msg;}
+  catch(e){result='同步完成，但自动排序未确认：'+e.message+'。请刷新 SKU 核实，不要重复同步。\n'+msg;}
  }catch(e){result='同步未完整完成：'+e.message+'。请检查SKU后再执行。';}
  finally{lock.releaseLock();if(result)ui.alert(result);}
 }
