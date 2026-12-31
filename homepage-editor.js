@@ -11,7 +11,7 @@ window.mountHomepageEditor=async function(root){
  view.href="/";view.target="_blank";view.rel="noopener";refresh.type=save.type="button";save.disabled=true;controls.append(refresh,save,view);root.replaceChildren(note,controls,area);
  let config=null,dirty=false,busy=false,pending=0;
  const changed=()=>{dirty=true;note.textContent="未保存修改 · 保存后所有主题共享；启用且日期有效的活动才会展示。"};
- const toggle=()=>{save.disabled=busy||pending>0||!config;refresh.disabled=busy||pending>0;};
+ const toggle=()=>{save.disabled=busy||pending>0||!config;refresh.disabled=busy||pending>0;area.inert=busy;};
  const control=(parent,label,node)=>{const wrap=el("label","",label);wrap.append(node);parent.append(wrap);return node};
  function render(){
   area.replaceChildren();
