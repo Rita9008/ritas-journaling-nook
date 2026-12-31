@@ -17,7 +17,8 @@ export function protectedDefaultResearch({existing=[],confirmed=[],detailKeys=[]
  // Keep the original SKU/history and quantity; never distribute it to the named research drafts.
  return existing.some(s=>s.customSplitSourceId||(s.status==="Active"&&knownResearchValue(s.spec))||supplied(s.priceOverride)||supplied(s.purchaseRmb)||supplied(s.weight));
 }
-const blankRow=()=>({style:DEFAULT_STYLE,sampleSpec:"",fullPackage:"完整包装（待确认）",fullSpec:""});
+export const disabledSaleSpec=v=>["不售卖","不分装","不销售","不单卖","not sold","n/a"].includes(clean(v).toLowerCase());
+const blankRow=()=>({style:DEFAULT_STYLE,sampleEnabled:true,fullEnabled:true,sampleSpec:"",fullPackage:"完整包装（待确认）",fullSpec:""});
 function fail(message){throw Error(message);}
 function isPackAlias(v){return v==="分装"||FULL.has(v);}
 function parseGroups(value){
@@ -70,8 +71,8 @@ export function parseMainOptions(style,spec,skus=[]){
     if(samples.length||fulls.length!==1||fulls[0].pack!=="整包")fail("整套包装格式不正确");
     sharedSpec=fulls[0].spec;sharedCount++;continue;
    }
-   if(samples.length!==1||(flat?fulls.length!==0:fulls.length!==1))fail("每款需指定一份分装和一份整件；整套商品则只能共用一个整包");
-   rows.push({style:g.style,sampleSpec:samples[0].spec,fullPackage:flat?"整包":fulls[0].pack,fullSpec:flat?"":fulls[0].spec});
+   if(samples.length>1||fulls.length>1||(flat?(samples.length!==1||fulls.length!==0):samples.length+fulls.length<1))fail("每款至少启用一个售卖规格；整套商品各款仅分装并共用整包");
+   rows.push({style:g.style,sampleEnabled:samples.length===1,fullEnabled:flat?false:fulls.length===1,sampleSpec:samples[0]?.spec||"",fullPackage:flat?"整包":fulls[0]?.pack||"完整包装（待确认）",fullSpec:flat?"":fulls[0]?.spec||""});
   }
   if(flat&&sharedCount!==1)fail("整套商品缺少唯一整包规格");
   const actual=rows.map(x=>x.style).concat(flat?["整包"]:[]);
@@ -98,14 +99,13 @@ function checkedSpec(value){
 export function serializeOptions(draft){
  const mode=draft?.mode;
  if(!["standard","shared"].includes(mode)||!Array.isArray(draft.rows)||!draft.rows.length||draft.rows.length>100)fail("请设置至少一款，最多100款");
- const rows=draft.rows.map(r=>({style:checkedStyle(r.style),sampleSpec:checkedSpec(r.sampleSpec),
-  fullPackage:clean(r.fullPackage),fullSpec:mode==="shared"?"":checkedSpec(r.fullSpec)}));
+ const rows=draft.rows.map(r=>{const sampleEnabled=mode==="shared"||r.sampleEnabled!==false,fullEnabled=mode==="standard"&&r.fullEnabled!==false;if(!sampleEnabled&&!fullEnabled)fail("每款至少启用一个售卖规格");return {style:checkedStyle(r.style),sampleEnabled,fullEnabled,sampleSpec:sampleEnabled?checkedSpec(r.sampleSpec):"",fullPackage:clean(r.fullPackage),fullSpec:fullEnabled?checkedSpec(r.fullSpec):""}});
  const names=rows.map(r=>r.style);
  if(new Set(names.map(x=>x.toLowerCase())).size!==names.length)fail("款式名称重复；颜色与材质请合并为唯一名称");
  if(names.includes(DEFAULT_STYLE)&&(names.length!==1||mode==="shared"))fail("只有单一款式时才能使用默认款；多款请为每款命名");
  const parts=rows.map(r=>{
-  if(mode==="standard"&&!FULL.has(r.fullPackage))fail("请选择整件包装类型");
-  return r.style+"：分装@"+r.sampleSpec+(mode==="standard"?"、"+r.fullPackage+"@"+r.fullSpec:"");
+  if(r.fullEnabled&&!FULL.has(r.fullPackage))fail("请选择整件包装类型");
+  return r.style+"："+[...(r.sampleEnabled?["分装@"+r.sampleSpec]:[]),...(r.fullEnabled?[r.fullPackage+"@"+r.fullSpec]:[])].join("、");
  });
  const sharedSpec=mode==="shared"?checkedSpec(draft.sharedSpec):"";
  if(mode==="shared"){names.push("整包");parts.push("整包：整包@"+sharedSpec);}
@@ -122,8 +122,8 @@ export function validateCanonicalOptions(style,spec){
 }
 export function plannedOptions(data){
  const d=serializeOptions(data);
- const pairs=d.rows.flatMap(r=>[{style:normalStyle(r.style),pack:"分装",spec:r.sampleSpec},
- ...(d.mode==="standard"?[{style:normalStyle(r.style),pack:r.fullPackage,spec:r.fullSpec}]:[])]);
+ const pairs=d.rows.flatMap(r=>[...(r.sampleEnabled?[{style:normalStyle(r.style),pack:"分装",spec:r.sampleSpec}]:[]),
+ ...(r.fullEnabled?[{style:normalStyle(r.style),pack:r.fullPackage,spec:r.fullSpec}]:[])]);
  if(d.mode==="shared")pairs.push({style:"",pack:"整包",spec:d.sharedSpec});
  return pairs;
 }
@@ -149,7 +149,7 @@ export function importReviewRows(current,reviews,{append=false,expandDefault=fal
  const mode=current.mode,rows=current.rows.map(r=>({...r}));let sharedSpec=current.sharedSpec||"";
  const isBlank=v=>["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(clean(v));
  const named=rows.map(r=>styleLabel(r.style));
- const fromResearch=item=>({style:styleLabel(item.style),sampleSpec:isBlank(item.sampleSpec)?"":clean(item.sampleSpec),fullPackage:FULL.has(clean(item.fullPackage))?clean(item.fullPackage):"完整包装（待确认）",fullSpec:isBlank(item.fullSpec)?"":clean(item.fullSpec)});
+ const fromResearch=item=>({style:styleLabel(item.style),sampleEnabled:mode==="shared"||!disabledSaleSpec(item.sampleSpec),fullEnabled:mode==="standard"&&!disabledSaleSpec(item.fullSpec),sampleSpec:isBlank(item.sampleSpec)||disabledSaleSpec(item.sampleSpec)?"":clean(item.sampleSpec),fullPackage:FULL.has(clean(item.fullPackage))?clean(item.fullPackage):"完整包装（待确认）",fullSpec:isBlank(item.fullSpec)||disabledSaleSpec(item.fullSpec)?"":clean(item.fullSpec)});
  // An unassigned generic default is not a real named material. When the editor
  // explicitly allows it, replace only that draft placeholder with each supplied
  // named candidate; never copy its old price, inventory or guessed specs.
@@ -170,9 +170,11 @@ export function importReviewRows(current,reviews,{append=false,expandDefault=fal
    rows.push(fromResearch(item));continue;
   }
   const r=rows[index];
-  if(isBlank(r.sampleSpec)&&!isBlank(item.sampleSpec))r.sampleSpec=clean(item.sampleSpec);
+  if(mode==="standard"&&r.sampleEnabled!==false&&isBlank(r.sampleSpec)&&disabledSaleSpec(item.sampleSpec))r.sampleEnabled=false;
+  if(mode==="standard"&&r.fullEnabled!==false&&isBlank(r.fullSpec)&&disabledSaleSpec(item.fullSpec))r.fullEnabled=false;
+  if(r.sampleEnabled!==false&&isBlank(r.sampleSpec)&&!isBlank(item.sampleSpec)&&!disabledSaleSpec(item.sampleSpec))r.sampleSpec=clean(item.sampleSpec);
   if((!FULL.has(r.fullPackage)||r.fullPackage==="完整包装（待确认）")&&FULL.has(clean(item.fullPackage)))r.fullPackage=clean(item.fullPackage);
-  if(mode==="standard"&&isBlank(r.fullSpec)&&!isBlank(item.fullSpec))r.fullSpec=clean(item.fullSpec);
+  if(mode==="standard"&&r.fullEnabled!==false&&isBlank(r.fullSpec)&&!isBlank(item.fullSpec)&&!disabledSaleSpec(item.fullSpec))r.fullSpec=clean(item.fullSpec);
  }
  return {mode,rows,sharedSpec};
 }
