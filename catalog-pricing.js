@@ -4,7 +4,10 @@ export const PRICE_UNITS=Object.freeze(["cm","mm","m","枚","张","片","个","�
 const has=(v)=>v!==""&&v!==null&&v!==undefined;
 const clean=v=>String(v??"").trim();
 const norm=v=>clean(v)==="默认款"?"":clean(v);
-export const priceKey=o=>JSON.stringify([norm(o.style),clean(o.pack),clean(o.spec)]);
+// Formatting-only identity: NFKC (full-/half-width punctuation) and whitespace. Never translate units or quantities.
+export const normalizeSpecIdentity=v=>clean(v).normalize("NFKC").replace(/\s+/g,"");
+export const sameSpecIdentity=(a,b)=>normalizeSpecIdentity(a)===normalizeSpecIdentity(b);
+export const priceKey=o=>JSON.stringify([norm(o.style),clean(o.pack),normalizeSpecIdentity(o.spec)]);
 export function priceValue(k,v){
  if(v==="")return "";
  if(k==="unit"){if(typeof v!=="string"||!PRICE_UNITS.includes(v))throw Error("数量单位无效");return v;}
@@ -32,7 +35,8 @@ export function autoPrice(v,pack,cfg){
 }
 export function pricingMatch(option,options,skus){
  skus=skus.filter(s=>!s.customSplitSourceId);
- const pack=clean(option.pack),style=norm(option.style),exact=skus.filter(s=>norm(s.style)===style&&clean(s.pack)===pack&&clean(s.spec)===clean(option.spec));
+ if(options.filter(o=>priceKey(o)===priceKey(option)).length!==1)return {sku:null,ambiguous:true,exact:false};
+ const pack=clean(option.pack),style=norm(option.style),exact=skus.filter(s=>norm(s.style)===style&&clean(s.pack)===pack&&sameSpecIdentity(s.spec,option.spec));
  if(exact.length===1)return {sku:exact[0],exact:true};
  if(exact.length>1)return {sku:null,ambiguous:true,exact:false};
  const pair=skus.filter(s=>norm(s.style)===style&&clean(s.pack)===pack);
