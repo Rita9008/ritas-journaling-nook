@@ -114,7 +114,10 @@ export function planCatalogSync(snapshot,parentId,{resolveSpecChanges=[],applySa
   const exact=candidates.filter(s=>normalized(s.spec)===normalized(o.spec));
   let match=exact.length===1?exact[0]:candidates.length===1?candidates[0]:null;
   if(exact.length>1||(!match&&candidates.length)){conflicts.push({type:"ambiguous",style:o.style,pack:o.pack,skuIds:candidates.map(s=>s.id),message:"同款式与包装有多个旧 SKU，不猜测关联"});continue;}
-  if(!match&&norm(o.style)&&standard.some(s=>!norm(s.style)&&s.pack===o.pack)){conflicts.push({type:"renameAmbiguous",style:o.style,pack:o.pack,message:"旧默认款与多款或其他历史记录关联不明，不创建替代 SKU"});continue;}
+  if(!match&&norm(o.style)&&standard.some(s=>!norm(s.style)&&s.pack===o.pack)){
+   if(applySavedSpecs&&styles.length>1){warnings.push({type:"defaultHistory",style:o.style,pack:o.pack,message:"保存的多个明确款式将新增独立草稿；未命名旧默认 SKU 保留历史，不猜材质、不转移库存或售价"});}
+   else{conflicts.push({type:"renameAmbiguous",style:o.style,pack:o.pack,message:"旧默认款与其他记录关联不明，不猜测替代 SKU"});continue;}
+  }
   let price=pendingFor(o,pending);
   if(match){
    used.add(match.id);
