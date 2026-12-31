@@ -1,3 +1,4 @@
+import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
 import { validateCanonicalOptions,parseMainOptions,plannedOptions } from "./catalog-options.js";
@@ -96,19 +97,31 @@ async function orderSkuRows(env,initial,includeReview){
  const next=await getCatalog(env);
  if(skuOrderSignature(initial)!==skuOrderSignature(next))throw Error("排序前发现并发款式或 SKU 行变化；已暂停");
  const desired=desiredSkuOrder(next.products,next.skus),requests=planRowMoves(next.skus,desired,sheetId);
- if(!requests.length)return {catalog:initial,skuOrdering:{ok:true,moved:0,needsSync:true,message:"现有 SKU 已按 MAIN 排列；新规格仍需同步宏生成。"}};
+ if(!requests.length)return {catalog:initial,skuOrdering:{ok:true,moved:0,needsSync:true,message:"现有 SKU 已按 MAIN 排列；新规格可在商品管理预检并同步。"}};
  if(requests.length>1000)throw Error("排序移动次数过多，请先检查 SKU 表");
  await sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
  const verified=await getCatalog(env,includeReview);
  if(JSON.stringify(verified.skus.map(s=>s.id))!==JSON.stringify(desired))throw Error("已发出行移动，但顺序核对不一致；请刷新并检查 SKU，不要重复提交");
- return {catalog:verified,skuOrdering:{ok:true,moved:requests.length,needsSync:true,message:"现有 SKU 整行排序并回读验证；新规格仍需同步宏生成。"}};
+ return {catalog:verified,skuOrdering:{ok:true,moved:requests.length,needsSync:true,message:"现有 SKU 整行排序并回读验证；新规格可在商品管理预检并同步。"}};
 }
 
+async function readSkuSyncRaw(env){
+ const q=new URLSearchParams();
+ q.append("ranges","MAIN!A:AA");q.append("ranges","SKU");q.set("includeGridData","true");
+ q.set("fields","sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,userEnteredFormat,dataValidation,note))))");
+ return sheets(env,"?"+q.toString());
+}
+const syncCatalogAction=createCatalogSyncApi({
+ readRaw:readSkuSyncRaw,
+ applyBatch:(env,requests)=>sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})}),
+ readCatalog:getCatalog,sortCatalog:orderSkuRows,respond:out
+});
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
  const raw=await request.text();if(raw.length>180000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
+ if(b?.action==="sync_preview"||b?.action==="sync_apply")return syncCatalogAction(b,env,url);
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
  const rules=kind==="sku"?skuFields:mainFields,keys=Object.keys(changes);
@@ -164,7 +177,7 @@ async function editCatalog(request,env,url){
  const sheet=kind==="sku"?"SKU":"MAIN";
  const data=keys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
  for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
- if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；待运行 SKU 同步宏"]]});
+ if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；待后台 SKU 预检同步"]]});
  // Pricing config and planning take time: immediately re-check all owner-provided
  // expectations and row identities before the batch. Sheets has no CAS, so the
  // subsequent external-write race cannot be eliminated, only minimized/detected.
@@ -184,7 +197,7 @@ async function editCatalog(request,env,url){
  if(!saved||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
  if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
   try{return out({ok:true,...await orderSkuRows(env,fresh,url.searchParams.get("review")==="1")});}
-  catch(e){return out({ok:true,catalog:fresh,skuOrdering:{ok:false,needsSync:true,message:"MAIN 已保存；SKU 自动排序未确认："+(e.message||"未知错误")+"。请刷新核实，再运行新版同步宏。"}});}
+  catch(e){return out({ok:true,catalog:fresh,skuOrdering:{ok:false,needsSync:true,message:"MAIN 已保存；SKU 自动排序未确认："+(e.message||"未知错误")+"。请刷新核实，再使用后台 SKU 预检同步。"}});}
  }
  return out({ok:true,catalog:fresh});
 }
