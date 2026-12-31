@@ -1,3 +1,4 @@
+import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
 import { studioCatalog } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
@@ -5,6 +6,7 @@ const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control
 export class SurpriseQuota extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS quota (id INTEGER PRIMARY KEY CHECK(id=1), used INTEGER NOT NULL, reset_at INTEGER NOT NULL)");}
  async fetch(request){
+  if(new URL(request.url).pathname.startsWith("/campaign/"))return campaignStorage(this.ctx,request);
   const now=Date.now(), consume=request.method==="POST";
   const result=this.ctx.storage.transactionSync(()=>{
    const row=this.sql.exec("SELECT used, reset_at FROM quota WHERE id=1").toArray()[0];
@@ -48,18 +50,20 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/homepage")return campaignRoute(request,env,url,true);
  if(url.pathname==="/api/admin/catalog")return studioCatalog(request,env,url);
  if(request.method!=="GET"&&request.method!=="HEAD")return json({error:"Method not allowed"},405);
  if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
  if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
   const asset=new URL("/admin.html",url);const response=await env.ASSETS.fetch(new Request(asset,{method:request.method}));
-  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
+  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
  }
  return json({error:"Not found"},404);
 }
 
 export default {async fetch(request,env){
  const url=new URL(request.url);
+ if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
  if(adminPath(url.pathname))return handleAdmin(request,env,url);
  if(url.pathname!=="/api/surprise-quota")return env.ASSETS.fetch(request);
  if(!["GET","POST"].includes(request.method))return json({error:"method"},405);
