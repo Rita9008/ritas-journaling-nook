@@ -1,6 +1,6 @@
 // Read-only storefront projection. Never return supplier, pricing inputs, notes or review evidence.
 import {priceForDiscount} from "./catalog-discount.js";
-import {currentOption,activationIssues,saleSpecification} from "./inventory-core.js";
+import {currentOption,activationIssues,saleSpecification,isPublicSku} from "./inventory-core.js";
 import {parseMainOptions} from "./catalog-options.js";
 import {publicDetails,parseDetails,validDetailStyles} from "./style-details.js";
 import {createProductLocalizer} from "./catalog-localization.js";
@@ -32,7 +32,7 @@ function projectedStyles(p,rows,extra,options,products,skus,local,names){
  });
 }
 function option(s,p,products,skus,owner,local){
- const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=issues.length===0&&s.status==="Active";
+ const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=isPublicSku(s,products,skus);
  if(!owner&&!valid)return null;
  const spec=sale?.text||clean(s.spec);
  return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
