@@ -146,6 +146,7 @@ async function editCatalog(request,env,url){
   const parentSkus=catalog.skus.filter(s=>s.parent===id&&!s.customSplitSourceId),nextMain={...row,...changes};
   let options;try{options=plannedOptions(parseMainOptions(nextMain.style,nextMain.spec,parentSkus));}catch(e){throw fail(400,"暂不能关联价格："+e.message);}
   const opts=new Map(options.map(o=>[priceKey(o),o]));
+  if(opts.size!==options.length)throw fail(409,"当前规格存在格式等价的重复选项，请先核实");
   if(discardPendingKeys.some(k=>typeof k!=="string"||!opts.has(k)||!pricingMatch(opts.get(k),options,parentSkus).exact))throw fail(400,"只能明确放弃已匹配 SKU 的待同步定价");
   const cfg=(await getPricingConfig(env)).pricingConfig;
   let oldPending;try{oldPending=parsePending(row.pendingPricing);}catch(e){throw fail(400,e.message);}
