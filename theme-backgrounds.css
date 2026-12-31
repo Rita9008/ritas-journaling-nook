@@ -1,0 +1,18 @@
+/* Decorative additions only. Existing hero, layout, palette and commerce untouched. */
+body:not([class*="-edition"]){background-image:linear-gradient(#faf8f2aa,#faf8f2aa),url('background-atelier.svg');background-repeat:repeat;background-size:auto,420px 440px}
+body.sakura-edition{background-image:linear-gradient(#faf5f42b,#faf5f42b),url('background-sakura-river.svg');background-repeat:repeat;background-size:auto,540px 760px;background-attachment:scroll}
+body.teddy-edition{background-image:linear-gradient(#f8f1ee66,#f8f1ee66),url('background-teddy.svg');background-repeat:repeat;background-size:auto,440px 460px;background-attachment:scroll}
+body.wisteria-edition{background-image:linear-gradient(120deg,#f2fdf970,#fcfaff80 48%,#effbf770),url('wisteria-pattern.svg');background-repeat:repeat}
+@media(pointer:fine){
+body:not([class*="-edition"]){--theme-cursor:url('cursor-atelier.svg') 3 29}
+body.snow-edition{--theme-cursor:url('cursor-snow-cottage.svg') 16 2}
+body.sakura-edition{--theme-cursor:url('cursor-sakura.svg') 16 16}
+body.teddy-edition{--theme-cursor:url('cursor-teddy.svg') 16 3}
+body.wisteria-edition{--theme-cursor:url('wisteria-cursor.svg') 3 2}
+body{cursor:var(--theme-cursor),auto}
+body button,body a,body select,body summary,body [role="button"]{cursor:var(--theme-cursor),pointer}
+body input,body textarea{cursor:text}
+body .photo{cursor:zoom-in}
+body button:disabled{cursor:not-allowed}
+}
+@media print{body{background-image:none!important}}
