@@ -5,8 +5,11 @@
 "use strict";
 const text=v=>String(v??"").trim();
 const norm=v=>text(v).normalize("NFKC").toLowerCase().replace(/\s+/g,"");
-const url=v=>{try{let u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
-const drive=id=>"https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w1200";
+const validDriveId=id=>/^[A-Za-z0-9_-]{15,100}$/.test(id||"");
+function driveId(v){try{const u=new URL(v,location.origin);let id="";if(u.origin===location.origin)id=u.pathname.match(/^\/media\/([A-Za-z0-9_-]+)$/)?.[1]||"";else if(u.hostname==="drive.google.com")id=u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||"";return validDriveId(id)?id:""}catch{return ""}}
+const drive=id=>validDriveId(id)?new URL("/media/"+encodeURIComponent(id),location.origin).href:"";
+const url=v=>{if(!v)return "";try{const id=driveId(v);if(id)return drive(id);const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
+document.addEventListener("error",e=>{const img=e.target;if(!img||img.tagName!=="IMG"||img.dataset.rjnMediaFallback==="1")return;try{const u=new URL(img.src,location.origin),id=driveId(u.href);if(u.origin!==location.origin||!id||!u.pathname.startsWith("/media/"))return;img.dataset.rjnMediaFallback="1";img.src="https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w1200";}catch{}},true);
 const photo=id=>({url:drive(id)});
 const crop=(id,W,H,x,y,w,h)=>({url:drive(id),crop:[x/W,y/H,w/W,h/H],ratio:w/h});
 const known={
@@ -49,7 +52,7 @@ for(const [name,id,H,left,right,y] of [
  ["日常生活","1v2WQlmmhPWasNQQI-DUHbVzFNcj5lNZa",756,95,461,179],
  ["烘焙甜品","1kTq6cq8eD_9L7VoAHzruEjCKj4SyxM4E",754,95,466,283]
 ]){known.Molinta_018[name+"（和纸）"]=crop(id,800,H,left,y,245,245);known.Molinta_018[name+"（书写纸）"]=crop(id,800,H,right,y,245,245);}
-const sameSource=(a,b)=>{try{const x=new URL(a),y=new URL(b);return a===b||(x.hostname==="drive.google.com"&&y.hostname==="drive.google.com"&&!!x.searchParams.get("id")&&x.searchParams.get("id")===y.searchParams.get("id"))}catch{return false}};
+const sameSource=(a,b)=>a===b||!!driveId(a)&&driveId(a)===driveId(b);
 function styleVisual(id,style,rows=[],explicit=""){
  const key=norm(style||"默认款"),specified=url(explicit);
  const match=Object.entries(known[id]||{}).find(([k])=>norm(k)===key)?.[1];
@@ -72,9 +75,9 @@ function visualMarkup(v,alt=""){
 function gallery(id,primary,others=[],options=[]){
  const fromMedia=(window.RITA_MEDIA?.[id]||[]).map(f=>Array.isArray(f)?drive(f[1]):"");
  const list=[primary,...others,...fromMedia,...options.map(o=>o.image)].map(url).filter(Boolean);
- const keys=new Set();return list.filter(v=>{let k=v;try{const u=new URL(v);if(u.hostname==="drive.google.com")k=u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||v}catch{}if(keys.has(k))return false;keys.add(k);return true});
+ const keys=new Set();return list.filter(v=>{const k=driveId(v)||v;if(keys.has(k))return false;keys.add(k);return true});
 }
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,known};
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known};
 const css=document.createElement("style");
 css.textContent=`
 .rjn-customer-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:8px 0 14px}
