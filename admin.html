@@ -248,7 +248,7 @@ if(active==="settings"){html=title("系统设置","安全登录与现有管理�
 root.innerHTML=html+'<div class="footer">Rita&#39;s Journaling Nook · v0.3 · 管理员专用</div>';wire();}
 function wire(){if(active==="themes"){window.mountThemeSettings($("themeSettingsMount"));}if(active==="homepage"){window.mountHomepageEditor($("homepageEditor"));}
 if(active==="products"){
- const legacyWebsiteSnapshot=Object.freeze({"Molinta_001":[6,8],"Molinta_002":[3,3],"Molinta_003":[3,5],"Molinta_004":[3,5],"Molinta_005":[3,5],"Molinta_006":[3,5],"Molinta_007":[3,5],"Molinta_008":[3,5],"Molinta_009":[3,5],"Molinta_010":[3,5],"Molinta_011":[3,5],"Molinta_012":[3,5],"Molinta_013":[3,5],"Molinta_014":[3,5],"Molinta_015":[3,5],"Molinta_016":[3,5],"Molinta_017":[3,5],"Molinta_018":[3,5],"Molinta_019":[3,5],"Molinta_020":[3,5],"Molinta_021":[3,5],"Molinta_022":[3,5],"Molinta_023":[2,5],"Molinta_024":[2,5],"Molinta_025":[2,5],"Molinta_026":[2,5],"Molinta_027":[2,5],"Molinta_028":[2,5],"Molinta_029":[2,5],"Molinta_030":[2,5],"Molinta_031":[2,5],"Molinta_032":[2,5],"Molinta_033":[2,5],"Molinta_034":[2,5]}); // Old storefront static reference only, never stock allocation.
+ const productResults=$("results");let stockPartition=null, stockPartitionFailed=false;
  const statusNames={Active:"上架",Draft:"草稿",Hidden:"隐藏",Pending:"待审核"};
  const has=v=>v!==""&&v!==null&&v!==undefined;
  const amount=v=>typeof v==="number"&&Number.isFinite(v)?String(v):has(v)?String(v):"—";
@@ -257,27 +257,40 @@ if(active==="products"){
  let pageIndex=1,pageSize=50;
  function specCell(v){if(!has(v))return '<span class="muted">待核实</span>';return '<details class="catalog-spec"><summary title="'+esc(v)+'" aria-label="展开或收起完整规格"><span class="catalog-spec-preview">'+esc(v)+'</span><span class="catalog-spec-open-label">收起规格</span></summary><p class="catalog-spec-full">'+esc(v)+'</p></details>';}
  function pager(count,shownFrom,shownTo,sku,last){const pages=Math.max(1,Math.ceil(count/pageSize));return '<div class="catalog-pager"><span>显示 '+(count?shownFrom:0)+'–'+shownTo+' / '+count+(sku?' 个 SKU':' 个商品')+'</span><div class="catalog-page-controls"><button data-page-step="-1" '+(pageIndex<=1?'disabled':'')+'>上一页</button><span>'+pageIndex+' / '+pages+'</span><button data-page-step="1" '+(pageIndex>=pages?'disabled':'')+'>下一页</button>'+(!last?'<label class="muted">每页 <select data-page-size aria-label="每页显示数量">'+[25,50,100,200].map(n=>'<option value="'+n+'" '+(pageSize===n?'selected':'')+'>'+n+'</option>').join("")+'</select></label>':'')+'</div></div>';}
+ function currentSummary(ss,review,parentStatus){
+ const packs=new Map();let unknown=0,active=0,draft=0,hidden=0,other=0;
+ for(const s of ss){
+  if(s.status==="Active")active++;else if(s.status==="Draft")draft++;else if(s.status==="Hidden")hidden++;else other++;
+  if(Number.isSafeInteger(s.stock)&&s.stock>=0)packs.set(s.pack,(packs.get(s.pack)||0)+s.stock);else unknown++;
+ }
+ const amounts=[...packs].map(([p,n])=>(p||"其他")+" "+n);
+ const stock=amounts.length?"库存："+amounts.join(" · "):ss.length?"库存待盘点":"尚无有效 SKU";
+ const counts=[ss.length?(parentStatus==="Active"?"上架 "+active+"/"+ss.length:"主商品未上架"):"",draft?"草稿 "+draft:"",hidden?"隐藏 "+hidden:"",other?"其他 "+other:"",unknown?"待盘点 "+unknown:"",review?"规格待核实 "+review:""].filter(Boolean);
+ return {stock,states:counts.join(" · ")};
+}
  const render=()=>{
   const q=$("query").value.trim().toLowerCase(),sku=$("view").value==="sku";
-  const byParent=new Map();for(const s of SNAP.skus||[]){if(!byParent.has(s.parent))byParent.set(s.parent,[]);byParent.get(s.parent).push(s);}
-  const rows=(sku?SNAP.skus:SNAP.products).filter(x=>[x.id,x.parent,x.name,x.style,x.spec,x.brand,x.pack,x.status].join(" ").toLowerCase().includes(q));
+  const classified=stockPartition?stockPartition(SNAP.products||[],SNAP.skus||[]):null;
+  const byParent=new Map(),reviewByParent=new Map();
+  for(const s of classified?.current||[]){if(!byParent.has(s.parent))byParent.set(s.parent,[]);byParent.get(s.parent).push(s);}
+  for(const s of classified?.review||[])reviewByParent.set(s.parent,(reviewByParent.get(s.parent)||0)+1);
+  const visibleIds=classified?new Set([...classified.current,...classified.review].map(s=>s.id)):new Set();
+  const rows=(sku?SNAP.skus.filter(s=>visibleIds.has(s.id)):SNAP.products).filter(x=>[x.id,x.parent,x.name,x.style,x.spec,x.brand,x.pack,x.status].join(" ").toLowerCase().includes(q));
   pageIndex=Math.min(Math.max(1,pageIndex),Math.max(1,Math.ceil(rows.length/pageSize)));
   const start=(pageIndex-1)*pageSize,end=Math.min(start+pageSize,rows.length);
   function overview(x){
    if(sku)return '<div class="catalog-overview"><span>售价 <b>'+esc(cad(x.price))+'</b></span><span class="catalog-stock">库存 '+esc(has(x.stock)?amount(x.stock):"待盘点")+'</span>'+(x.customSplitSourceId?'<small>自定义分装</small>':'')+'</div>';
-   const ref=legacyWebsiteSnapshot[x.id]||[],legacyPrice=has(x.legacySeriesPrice)?x.legacySeriesPrice:ref[0],legacyStock=has(x.legacySeriesStock)?x.legacySeriesStock:ref[1];
-   const ss=byParent.get(x.id)||[],statuses={Active:0,Draft:0,Hidden:0,Other:0},known=ss.filter(s=>typeof s.stock==="number"&&Number.isFinite(s.stock)&&s.stock>=0);
-   for(const s of ss)statuses[Object.hasOwn(statuses,s.status)?s.status:"Other"]++;
-   const sum=known.reduce((n,s)=>n+s.stock,0),un=ss.length-known.length;
-   const stockText=known.length?'已盘点合计 '+sum+' 件售卖单位'+(un?' · '+un+' 未盘点':''):ss.length?'SKU 库存全部待盘点':'尚无独立 SKU（待生成）';
-   return '<div class="catalog-overview"><span class="catalog-ref">旧系列价 '+esc(cad(legacyPrice))+(has(x.legacySeriesPrice)?"":" · 缓存")+'</span><span class="catalog-ref">旧总库存 '+esc(amount(legacyStock))+(has(x.legacySeriesStock)?"":" · 缓存")+'（参考）</span><span class="catalog-stock">'+esc(stockText)+'</span>'+(ss.length?'<span>SKU '+ss.length+' · 上架 '+statuses.Active+' · 草稿 '+statuses.Draft+' · 隐藏 '+statuses.Hidden+(statuses.Other?' · 其他 '+statuses.Other:'')+'</span><small>各规格独立库存，不分配旧总库存</small>':'')+'</div>';
+   if(!classified)return '<div class="catalog-overview"><span class="catalog-stock">'+(stockPartitionFailed?'库存状态无法读取，请刷新':'正在读取当前规格…')+'</span></div>';
+   const ss=byParent.get(x.id)||[],summary=currentSummary(ss,reviewByParent.get(x.id)||0,x.status);
+   return '<div class="catalog-overview"><span class="catalog-stock">'+esc(summary.stock)+'</span>'+(summary.states?'<span>'+esc(summary.states)+'</span>':'')+'</div>';
   }
   $("editPanel").hidden=true;
-  $("results").innerHTML=pager(rows.length,start+1,end,sku,false)+'<table class="catalog-list-table"><colgroup><col class="catalog-col-id"><col class="catalog-col-name"><col class="catalog-col-spec"><col class="catalog-col-overview"><col class="catalog-col-actions"></colgroup><thead><tr><th scope="col">编号</th><th scope="col">'+(sku?'款式 / 单位':'商品名称')+'</th><th scope="col">规格</th><th scope="col">'+(sku?'售价 / 实际库存':'旧系列参考 / SKU 实况')+'</th><th scope="col">操作</th></tr></thead><tbody>'+rows.slice(start,end).map(x=>'<tr><td class="catalog-cell-id"><span class="catalog-id-label" title="'+esc(x.id)+'">'+esc(x.id)+'</span><span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+base+'#gid='+(sku?'929633936':'0')+'&range=A'+Number(x.row)+'">表格 ↗</a></span></td><td class="catalog-cell-name"><span class="catalog-name-text">'+esc(sku?((x.style||"默认款")+" / "+x.pack):x.name)+'</span><span class="catalog-status" data-status="'+esc(x.status||"")+'">'+esc(statusNames[x.status]||x.status||"待审核")+'</span>'+(!sku?'<span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("live",x.id))+'">网站核对 ↗</a><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("audit",x.id))+'">店主审计 ↗</a></span>':'')+'</td><td class="catalog-cell-spec">'+specCell(x.spec)+'</td><td class="catalog-cell-overview">'+overview(x)+'</td><td class="catalog-cell-actions"><div class="catalog-row-actions">'+(catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button>'+(!sku?'<button data-sync="'+esc(x.id)+'">补同步</button>':''):'')+'</div></td></tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">暂无符合条件的记录。</div>':'')+(rows.length>pageSize?pager(rows.length,start+1,end,sku,true):"");
+  $("results").innerHTML=pager(rows.length,start+1,end,sku,false)+'<table class="catalog-list-table"><colgroup><col class="catalog-col-id"><col class="catalog-col-name"><col class="catalog-col-spec"><col class="catalog-col-overview"><col class="catalog-col-actions"></colgroup><thead><tr><th scope="col">编号</th><th scope="col">'+(sku?'款式 / 单位':'商品名称')+'</th><th scope="col">规格</th><th scope="col">'+(sku?'售价 / 实际库存':'实际库存 / 上架')+'</th><th scope="col">操作</th></tr></thead><tbody>'+rows.slice(start,end).map(x=>'<tr><td class="catalog-cell-id"><span class="catalog-id-label" title="'+esc(x.id)+'">'+esc(x.id)+'</span><span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+base+'#gid='+(sku?'929633936':'0')+'&range=A'+Number(x.row)+'">表格 ↗</a></span></td><td class="catalog-cell-name"><span class="catalog-name-text">'+esc(sku?((x.style||"默认款")+" / "+x.pack):x.name)+'</span><span class="catalog-status" data-status="'+esc(x.status||"")+'">'+esc(statusNames[x.status]||x.status||"待审核")+'</span>'+(!sku?'<span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("live",x.id))+'">网站核对 ↗</a><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("audit",x.id))+'">店主审计 ↗</a></span>':'')+'</td><td class="catalog-cell-spec">'+specCell(x.spec)+'</td><td class="catalog-cell-overview">'+overview(x)+'</td><td class="catalog-cell-actions"><div class="catalog-row-actions">'+(catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button>'+(!sku?'<button data-sync="'+esc(x.id)+'">补同步</button>':''):'')+'</div></td></tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">暂无符合条件的记录。</div>':'')+(rows.length>pageSize?pager(rows.length,start+1,end,sku,true):"");
  };
  $("query").oninput=()=>{pageIndex=1;render()};$("view").onchange=()=>{pageIndex=1;render()};$("refreshCatalog").onclick=reloadCatalog;
  $("results").onchange=e=>{const size=e.target.closest("[data-page-size]");if(size){pageSize=Number(size.value)||50;pageIndex=1;render();}};
  $("results").onclick=e=>{const step=e.target.closest("[data-page-step]");if(step&&!step.disabled){pageIndex+=Number(step.dataset.pageStep);render();$("results").scrollIntoView({block:"start",behavior:"auto"});return;}const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",x=(sku?SNAP.skus:SNAP.products).find(r=>r.id===(b.dataset.edit||b.dataset.sync));if(!x)return;if(b.dataset.sync){const root=$("editPanel");if(!root.hidden){$("catalogState").textContent="请先保存或关闭当前编辑，避免丢失未保存内容。";return;}repairSavedSku(x,render);}else editProduct(x,sku,render);};render();
+ import("/inventory-core.js?v=20270101-history1").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
  }
 if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-history1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){
