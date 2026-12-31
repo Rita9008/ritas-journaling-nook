@@ -138,6 +138,19 @@ export function activationIssues(s,products,skus,proposedStock=s.stock){
  if(!finiteQty(s.price))items.push("售价待确认");
  return items;
 }
+// Single listing predicate shared by public projection and both admin views.
+export function isPublicSku(s,products,skus){
+ return s.status==="Active"&&activationIssues(s,products,skus).length===0;
+}
+export function seriesListingState(parent,skus){
+ const siblings=skus.filter(s=>s.parent===parent?.id),products=parent?[parent]:[];
+ const working=siblings.filter(s=>inventorySkuState(s,products,siblings)!=="history");
+ const published=working.filter(s=>isPublicSku(s,products,siblings)).length;
+ const ready=working.filter(s=>activationIssues(s,products,siblings).length===0).length;
+ const total=working.length;
+ const label=parent?.status!=="Active"?(parent?.status==="Hidden"?"已下架":parent?.status==="Draft"?"草稿":"未启用"):published===0?"待上架":published<total?"部分上架":"已上架";
+ return {published,ready,total,label};
+}
 export function planInventory({products,skus},body){
  const kind=body?.kind, expected=body?.expected, updates=[], events=[];let created=null,summary;
  const skuById=new Map(skus.map(s=>[s.id,s])),productById=new Map(products.map(p=>[p.id,p])),byParent=new Map();for(const s of skus){if(!byParent.has(s.parent))byParent.set(s.parent,[]);byParent.get(s.parent).push(s);}
