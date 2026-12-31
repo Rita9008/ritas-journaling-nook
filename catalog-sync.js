@@ -1,7 +1,8 @@
 // Safe, owner-confirmed single-product SKU synchronization. No I/O in this module.
-import {parseMainOptions,plannedOptions,UNKNOWN_SPEC} from "./catalog-options.js";
+import {parseMainOptions,plannedOptions,UNKNOWN_SPEC,reconcileMainOptions} from "./catalog-options.js";
 import {parsePending,serializePending,priceKey,checkedPriceChanges,validatePriceTuple,PRICE_FIELDS,normalizeSpecIdentity,pendingCanApply} from "./catalog-pricing.js";
 
+import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 const MAIN_COLUMNS=["tab_key","sub_tab_key","kind_key","id","brand",null,"name","variant","specs",null,null,null,"status",null,null,null,null,null,null,"sku_sync_check",null,null,null,null,null,"style_details_json","pending_price_json"];
 const SKU_COLUMNS=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id","weight_source"];
 const FORMULA_COLUMNS=[4,12,19,20];
@@ -95,12 +96,12 @@ function applyPending(existing,pending,pack,base={}){
  try{validatePriceTuple({...existing,...combined},pack);}catch(e){return {values:base,applied:false,conflict:true,message:e.message};}
  return {values:combined,applied:true};
 }
-export function planCatalogSync(snapshot,parentId,{resolveSpecChanges=[],applySavedSpecs=false,explicitPricingById={}}={}){
+export function planCatalogSync(snapshot,parentId,{resolveSpecChanges=[],applySavedSpecs=false,explicitPricingById={},approvedSpecKeys=null}={}){
  const p=snapshot.products.find(x=>x.id===parentId);
  if(!p)throw Error("商品不存在");
  if(!p.name)throw Error("MAIN 商品名称为空");
  const all=snapshot.skus.filter(x=>x.parent===p.id),custom=all.filter(s=>s.customSplitSourceId),standard=all.filter(s=>!s.customSplitSourceId);
- const parsed=parseMainOptions(p.style,p.spec,standard);
+ const parsed=applySavedSpecs||resolveSpecChanges.length?parseMainOptions(p.style,p.spec,standard):reconcileMainOptions(p,standard);
  if(parsed.blocked)throw Error("MAIN 款式/规格无法安全解析："+parsed.warning);
  const opts=plannedOptions(parsed),pending=parsePending(p.pendingPricing),used=new Set(),appliedKeys=new Set(),pendingReplacements=new Map(),updates=[],adds=[],warnings=[],conflicts=[];
  const optionPairs=new Set();
@@ -115,7 +116,7 @@ export function planCatalogSync(snapshot,parentId,{resolveSpecChanges=[],applySa
   let match=exact.length===1?exact[0]:candidates.length===1?candidates[0]:null;
   if(exact.length>1||(!match&&candidates.length)){conflicts.push({type:"ambiguous",style:o.style,pack:o.pack,skuIds:candidates.map(s=>s.id),message:"同款式与包装有多个旧 SKU，不猜测关联"});continue;}
   if(!match&&norm(o.style)&&standard.some(s=>!norm(s.style)&&s.pack===o.pack)){
-   if(applySavedSpecs&&styles.length>1){warnings.push({type:"defaultHistory",style:o.style,pack:o.pack,message:"保存的多个明确款式将新增独立草稿；未命名旧默认 SKU 保留历史，不猜材质、不转移库存或售价"});}
+   if(styles.length>1){warnings.push({type:"defaultHistory",style:o.style,pack:o.pack,message:"保存的多个明确款式将新增独立草稿；未命名旧默认 SKU 保留历史，不猜材质、不转移库存或售价"});}
    else{conflicts.push({type:"renameAmbiguous",style:o.style,pack:o.pack,message:"旧默认款与其他记录关联不明，不猜测替代 SKU"});continue;}
   }
   let price=pendingFor(o,pending);
@@ -123,10 +124,10 @@ export function planCatalogSync(snapshot,parentId,{resolveSpecChanges=[],applySa
    used.add(match.id);
    const fields={},rename=soleRename&&norm(match.style)!==norm(o.style),same=normalized(match.spec)===normalized(o.spec);
    if(rename)fields.style=norm(o.style);
-   if(applySavedSpecs&&same&&match.spec!==o.spec&&!unknown(o.spec))fields.spec=o.spec;
+   if(applySavedSpecs&&(approvedSpecKeys===null||approvedSpecKeys.includes(pair(o.style,o.pack)))&&same&&match.spec!==o.spec&&!unknown(o.spec))fields.spec=o.spec;
    if(!same&&!unknown(o.spec)){
-    const r=resolutions.get(match.id),approved=applySavedSpecs||r&&r.fromSpec===match.spec&&r.toSpec===o.spec;
-    if(approved||unknown(match.spec)){fields.spec=o.spec;if(r&&r.fromSpec===match.spec&&r.toSpec===o.spec)selectedResolutions.add(match.id);warnings.push({type:"specChanged",id:match.id,message:"已按保存的 MAIN 更新独立规格；原库存、价格及数量保留，涉及不同计量单位时请核实转换量"});}
+    const r=resolutions.get(match.id),approved=applySavedSpecs&&(approvedSpecKeys===null||approvedSpecKeys.includes(pair(o.style,o.pack)))||r&&r.fromSpec===match.spec&&r.toSpec===o.spec;
+    if(approved||unknown(match.spec)&&applySavedSpecs){fields.spec=o.spec;if(r&&r.fromSpec===match.spec&&r.toSpec===o.spec)selectedResolutions.add(match.id);warnings.push({type:"specChanged",id:match.id,message:"已按保存的 MAIN 更新独立规格；原库存、价格及数量保留，涉及不同计量单位时请核实转换量"});}
     else conflicts.push({type:"specDifference",id:match.id,style:o.style,pack:o.pack,oldSpec:match.spec,newSpec:o.spec,message:"保留原手动规格；需明确确认才修改（不会改原数量或售价）"});
    }else if(!same)warnings.push({type:"unknownNewSpec",id:match.id,message:"MAIN 规格待核实，原 SKU 规格保留"});
    // A pending price belongs to the confirmed option. Apply only when the
@@ -186,18 +187,29 @@ export function buildSyncBatch(snapshot,plan,idFactory){
  }
  if(plan.pendingChanged)req.push(cellWrite(mainId,plan.parentRow,26,plan.pendingAfter));
  if(req.length||plan.statusChanged)req.push(cellWrite(mainId,plan.parentRow,19,"后台安全同步；新增 "+plan.summary.added+"；更新 "+plan.summary.updated+"；冲突 "+plan.summary.conflicts+"；历史保留 "+plan.summary.historyRetained));
- return {requests:req,created,expectedChanges};
+ // Creation and placement are a single Sheets transaction. A later verification
+ // failure can no longer leave newly created rows appended below other series.
+ let expectedRows=null,sortMoves=0;
+ if(created.length){
+  const updatesById=new Map(expectedChanges.map(u=>[u.id,u.fields]));
+  const virtual=[...snapshot.skus.map(s=>({...s,...updatesById.get(s.id)})),...created.map(n=>({id:n.id,row:n.row,parent:plan.parentId,style:n.fields[1],pack:n.fields[2],spec:n.fields[3],customSplitSourceId:""}))];
+  const desired=desiredSkuOrder(snapshot.products,virtual),moves=planRowMoves(virtual,desired,sheet);
+  expectedRows=Object.fromEntries(desired.map((id,i)=>[id,i+2]));sortMoves=moves.length;req.push(...moves);
+  for(const n of created)n.row=expectedRows[n.id];
+ }
+ return {requests:req,created,expectedChanges,expectedRows,sortMoves};
 }
 export function verifyCatalogSync(before,after,plan,batch){
  const errors=[],byId=new Map(after.skus.map(s=>[s.id,s])),changed=new Map(batch.expectedChanges.map(s=>[s.id,s]));
  if(after.skus.length!==before.skus.length+batch.created.length)errors.push("SKU 数量在同步期间变化");
  const styleMeta=c=>JSON.stringify(stable([c?.userEnteredFormat??null,c?.dataValidation??null,c?.note??null]));
  for(const old of before.skus){
-  const now=byId.get(old.id);if(!now||now.row!==old.row){errors.push("旧 SKU 缺失或位置变化："+old.id);continue;}
+  const now=byId.get(old.id);if(!now||now.row!==(batch.expectedRows?.[old.id]??old.row)){errors.push("旧 SKU 缺失或位置变化："+old.id);continue;}
   const updates=changed.get(old.id)?.fields||{};
   const columns=new Map(Object.entries(updates).map(([k,v])=>[k==="style"?1:k==="spec"?3:PRICE_COLUMNS[k],v]));
   for(let j=0;j<Math.max(old.cells.length,now.cells.length);j++){
    if(columns.has(j)){if(cellValue(now.cells[j])!==columns.get(j))errors.push("SKU 修改回读不符："+old.id+"/"+SKU_COLUMNS[j]);}
+   else if(FORMULA_COLUMNS.includes(j)&&entered(old.cells[j]).formulaValue===expectedFormula(j,old.row)&&old.row!==now.row){if(entered(now.cells[j]).formulaValue!==expectedFormula(j,now.row))errors.push("旧 SKU 移位后公式引用异常："+old.id+"/"+SKU_COLUMNS[j]);}
    else if(JSON.stringify(stable(entered(now.cells[j])))!==JSON.stringify(stable(entered(old.cells[j]))))errors.push("旧 SKU 未修改字段变化："+old.id+"/"+SKU_COLUMNS[j]);
    if(styleMeta(now.cells[j])!==styleMeta(old.cells[j]))errors.push("旧 SKU 格式、校验或备注变化："+old.id+"/"+SKU_COLUMNS[j]);
   }
