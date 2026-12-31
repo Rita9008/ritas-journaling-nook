@@ -27,7 +27,7 @@ async function adminIdentity(request,env){
  const team=String(env.ACCESS_TEAM_DOMAIN||"").trim().replace(/\/$/,"");
  const aud=String(env.ACCESS_AUD||"").trim();
  const owner=String(env.ADMIN_EMAIL||"").trim().toLowerCase();
- if(!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(team)||!aud||!owner)return {error:"Admin login has not been configured.",status:503};
+ const missing=[];if(!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(team))missing.push("ACCESS_TEAM_DOMAIN");if(!aud)missing.push("ACCESS_AUD");if(!owner)missing.push("ADMIN_EMAIL");if(missing.length){console.warn("Admin configuration missing or invalid:",missing.join(", "));return {error:"Admin login has not been configured. Check Worker runtime variables.",status:503};}
  try{
   const token=request.headers.get("Cf-Access-Jwt-Assertion")||"";
   const parts=token.split(".");if(parts.length!==3)return {error:"Cloudflare Access login required.",status:401};

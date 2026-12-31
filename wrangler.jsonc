@@ -29,5 +29,6 @@
         "SurpriseQuota"
       ]
     }
-  ]
+  ],
+  "keep_vars": true
 }
