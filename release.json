@@ -1,5 +1,5 @@
 {
-  "release": "20261231-publish-once",
+  "release": "20261231-publish-once2",
   "adminLayout": "compact-status-before-id",
-  "inventory": "publish-once-actual-status"
+  "inventory": "publish-once-actual-status-samecount"
 }
