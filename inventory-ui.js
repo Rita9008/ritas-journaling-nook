@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption} from "./inventory-core.js";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues} from "./inventory-core.js";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -8,34 +8,37 @@ const label=s=>s.id+" · "+(s.style||"默认款")+" / "+s.pack+" / "+s.spec;
 const states={Active:"已上架",Draft:"待审核（草稿）",Hidden:"已下架／隐藏"};
 const types={stock_receive:"入库",stock_reduce:"减库存",stock_count:"实物盘点",split_source:"拆分整件",split_target:"新增分装",custom_split_create:"自定义规格创建",sku_status:"上下架"};
 export async function mountInventory(root,focusId=""){
- let state=null,busy=false,uncertain="",selected=focusId,queue=new Map(),choiceMode="add",splitSource="",splitTarget="",customSource="",filter="";
+ let state=null,busy=false,uncertain="",selected=focusId,queue=new Map(),choiceMode="add",splitSource="",splitTarget="",customSource="",filter="",auditStatus="",reviewSelection=new Set(),reviewEdits=new Map(),reviewNotes=new Map(),parentGroups=new Map(),productMap=new Map(),lastAttempt=null;
  const q=id=>root.querySelector("#"+id);
- root.innerHTML='<div class="note">库存按独立 SKU 记账。商品管理先审核规格和价格，点击「预检并同步当前商品 SKU」生成草稿，无需表格宏。库存与分装处理盘点、调整、拆分、自定义规格和 SKU 上下架。正式商城下单及扣库存尚未启用；这里的写入是实际表格库存，不是测试。</div><div class="row toolbar"><button id="invRefresh">刷新实际库存</button><span id="invState" role="status">读取中…</span></div><div id="invRecovery"></div><div id="invMain"></div>';
+ root.innerHTML='<style>.inv-batch-controls{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:8px 0}.inv-batch-controls button{font-size:13px;padding:7px 10px}#invAudit{max-height:min(64vh,680px);overflow:auto}.inv-batch-table{min-width:730px}.inv-batch-table thead th{position:sticky;top:0;background:#fcfafe;z-index:2}.inv-batch-table td{padding:6px 8px;vertical-align:middle}.inv-batch-table th{font-size:12px;padding:7px 8px}.inv-batch-table input[type=checkbox]{width:auto;margin:0}.inv-batch-table input[type=number]{width:84px;padding:6px}.inv-batch-table select{width:114px;padding:6px}.inv-batch-table .inv-main-row{background:#f2edf8;color:#4a355d}.inv-main-row td{padding:8px;font-weight:600}.inv-main-row small{display:block;font-weight:400;opacity:.85;margin-top:3px}.inv-main-title{display:inline-block;max-width:min(44vw,540px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}.inv-dirty{background:#fff7df}.inv-blocked{color:#a05b1a}.inv-review-note{display:block;font-size:11px;max-width:190px;overflow-wrap:anywhere}.inv-tools{padding:0!important;overflow:hidden}.inv-tools summary{padding:14px;cursor:pointer;font-weight:650}.inv-tools-body{padding:0 14px 14px}.inv-review-bottom{position:sticky;bottom:0;padding:9px;background:#fcfafe;border-top:1px solid #ddd2e7;display:flex;align-items:center;gap:10px;flex-wrap:wrap;z-index:3}@media(max-width:700px){.inv-batch-table{min-width:640px}.inv-batch-table td{padding:5px}.inv-batch-table select{width:96px}.inv-batch-table input[type=number]{width:70px}.inv-batch-controls button{font-size:12px;padding:7px}.inv-main-title{max-width:35vw}}</style><div class="note">直接填写独立 SKU 的实际库存、选择上架状态，统一确认保存。新网站按已上架且规格、价格、库存已核实的独立 SKU 实时显示；主链接旧库存／售价仅作核对参考，不复制到各款式。</div><div class="row toolbar"><button id="invRefresh">刷新实际库存</button><span id="invState" role="status">读取中…</span></div><div id="invRecovery"></div><div id="invMain"></div>';
  const api=async(method="GET",body,path="")=>{
   const r=await fetch("/api/admin/inventory"+path,{method,credentials:"same-origin",cache:"no-store",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
-  const d=await r.json().catch(()=>({error:"无法读取库存接口；需要重新登录或检查部署"}));if(!r.ok)throw Error(d.error||"库存接口异常");return d;
+  const d=await r.json().catch(()=>({error:"无法读取库存接口；需要重新登录或检查部署"}));if(!r.ok)throw Object.assign(Error(d.error||"库存接口异常"),{status:r.status});return d;
  };
  const message=s=>{if(q("invState"))q("invState").textContent=s;};
  const lookup=id=>state?.skus.find(s=>s.id===id);
- const parent=s=>state?.products.find(p=>p.id===s.parent);
- const valid=s=>currentOption(s,state.products,state.skus);
+ const parent=s=>productMap.get(s.parent);
+ const valid=s=>currentOption(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[]);
+ function indexState(){productMap=new Map(state.products.map(p=>[p.id,p]));parentGroups=new Map();for(const s of state.skus){if(!parentGroups.has(s.parent))parentGroups.set(s.parent,[]);parentGroups.get(s.parent).push(s);}}
  const stockList=(items,value,placeholder="选择独立 SKU")=>'<option value="">'+esc(placeholder)+'</option>'+items.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===value?"selected":"")+'>'+esc(label(s)+" · 库存 "+amount(s.stock))+'</option>').join("");
  const selectedHtml=s=>s?'<div class="inv-facts"><span><b>'+esc(s.name)+'</b><br>'+esc(label(s))+'</span><span>库存 <b>'+esc(amount(s.stock))+'</b></span><span>售价 <b>'+esc(money(s.price))+'</b></span><span>'+esc(states[s.status]||"状态未知")+' · '+esc(parent(s)?.status==="Active"?"主商品已启用":"主商品未启用")+'</span><span>'+esc(valid(s)?"当前规格":"未匹配当前 MAIN，请先审核同步")+'</span>'+(s.customSplitSourceId?'<span>自定义分装 · 源 '+esc(s.customSplitSourceId)+'</span>':'')+'</div>':'<p class="muted">请通过搜索、列表或扫码选择 SKU。</p>';
  function disabled(){return busy||!!uncertain||!state}
  function panel(title,body){return '<section class="panel"><h2>'+title+'</h2>'+body+'</section>'}
+ function tool(title,body){return '<details class="panel inv-tools"><summary>'+title+'</summary><div class="inv-tools-body">'+body+'</div></details>'}
  function render(){
   if(!root.isConnected||!q("invMain"))return;
   if(!state){q("invMain").innerHTML='<p class="note">无法取得实时库存。禁止调整，刷新后再试。</p>';return;}
   const skus=state.skus, sel=lookup(selected),pending=state.products.filter(p=>/待|未同步|未确认/.test(p.syncCheck||"")).length;
   const whole=skus.filter(s=>!s.customSplitSourceId&&["整卷","整本","整盒","整包"].includes(s.pack)&&valid(s));
   const source=lookup(splitSource),targets=source?skus.filter(s=>s.parent===source.parent&&String(s.style||"").trim().replace(/^默认款$/,"")===String(source.style||"").trim().replace(/^默认款$/,"")&&s.pack==="分装"&&valid(s)&&(!s.customSplitSourceId||s.customSplitSourceId===source.id)):[];
-  q("invMain").innerHTML=(pending?'<p class="note">'+pending+' 个主商品仍可能待规格同步。请先完成 <a href="#products" id="invProductLink">商品管理</a> 审核后使用「预检并同步当前商品 SKU」；未匹配的 SKU 不可上架或用作拆分。</p>':"")+
-   panel("1 · 扫码 / 手工盘点与增减",'<p class="muted">连接蓝牙或 USB 扫码枪（键盘输入模式），光标放在扫码框，扫一次计 1 件。旧主商品二维码可能包含多个 SKU，请先选择具体款式和规格，绝不猜测。</p><form id="invScanForm" class="row"><input class="grow" id="invScan" autocomplete="off" placeholder="扫描二维码、SKU 编号或旧商品编号"><button type="submit">扫码识别／加入</button></form><div id="invScanChoices"></div><div class="fields inv-adjust-fields" style="margin-top:10px"><label>选择操作<select id="invMode"><option value="add" '+(choiceMode==="add"?"selected":"")+'>增加库存</option><option value="remove" '+(choiceMode==="remove"?"selected":"")+'>减少库存</option><option value="count" '+(choiceMode==="count"?"selected":"")+'>实际库存盘点（设为实物总数）</option></select></label><label>手工选择 SKU<select id="invSelect">'+stockList(skus,selected)+'</select></label><label>数量（每次扫码为 1）<input id="invManualQty" type="number" min="0" max="1000000" step="1" value="1"></label></div><div id="invSelected">'+selectedHtml(sel)+'</div><div class="actions"><button id="invQueueAdd">加入待确认记录</button><button id="invClear">清空未提交</button></div><div id="invQueue"></div><div class="actions"><button class="primary" id="invApply">审核并写入库存</button></div>')+
-   panel("2 · 整件转换为分装",'<p class="muted">按已审核的整卷／本／盒／包数量计算。同系列同款式才可拆分；每个完整包装单独计算，不拼接不同卷余料。扣减整件可售库存，增加目标分装库存，有余料则单独写入库存流水。</p><div class="fields inv-split-fields"><label>源 · 完整包装 SKU<select id="invSplitSource">'+stockList(whole,splitSource)+'</select></label><label>目标 · 分装 SKU<select id="invSplitTarget">'+stockList(targets,splitTarget,source?"选择同款分装":"先选整件")+'</select></label><label>拆开整件数量<input id="invSplitCount" type="number" min="1" step="1" value="1"></label><label>实际产出份数（默认最大）<input id="invSplitOutput" type="number" min="1" step="1" placeholder="自动计算"></label></div><div id="invSplitPreview" class="inv-facts"></div><div class="actions"><button class="primary" id="invSplitApply">审核并执行转换</button></div>')+
-   panel("3 · 新增自定义分装 SKU",'<p class="muted">同款式新增三级售卖规格（例如 50cm）。独立 ID、售价、库存及上架状态，保留原标准分装。仅创建草稿且库存为 0；之后在工具 2 拆分，或在工具 1 盘点才能有库存。</p><div class="fields inv-custom-fields"><label>基于完整包装 SKU<select id="invCustomSource">'+stockList(whole,customSource)+'</select></label><label>每份自定义数量<input id="invCustomQty" type="number" min="0.000001" step="any" value="50"></label><label>单位<select id="invCustomUnit">'+["cm","mm","m","枚","页","张","个","片","套","本","盒","包","pcs"].map(u=>'<option>'+u+'</option>').join("")+'</select></label><label>手动售价 CAD（留空按已核实采购价自动计算）<input id="invCustomPrice" type="number" min=".01" step=".01" placeholder="例如 1.8"></label></div><div id="invCustomPreview" class="inv-facts"></div><div class="actions"><button class="primary" id="invCustomApply">审核并创建草稿 SKU</button></div>')+
-   panel("4 · 库存审核 / SKU 上下架",'<p class="muted">已上架要求当前规格、有效售价和实际库存已盘点；库存 0 可保留售罄状态。草稿与隐藏不表示已删除，不更改售价。主商品状态还需在商品管理核实。正式顾客下单尚未启用。</p><div class="row"><input id="invFilter" class="grow" value="'+esc(filter)+'" placeholder="搜索商品编号、款式、规格"><select id="invStatus" style="max-width:180px"><option value="">所有状态</option><option value="Draft">待审核</option><option value="Active">已上架</option><option value="Hidden">已下架</option><option value="unreviewed">库存未盘点</option></select></div><div class="scroll" id="invAudit"></div>')+
-   panel("5 · 最近库存流水（最多 100 条）",'<p class="muted">拆分产生的剩余量只作为待处理余料记录，不计入整件或分装可售库存。库存记录编号可用于查证重复提交。</p><div class="scroll" id="invLogs"></div>');
-  bind();drawQueue();drawAudit();drawLogs();refreshSplit(true);refreshCustom();
+  const mainCount=state.products.filter(p=>p.status==="Active").length,unknown=skus.filter(s=>!Number.isSafeInteger(s.stock)||s.stock<0).length,unpriced=skus.filter(s=>!Number.isFinite(s.price)||s.price<=0).length,activeCount=skus.filter(s=>s.status==="Active").length;
+  const overview='<div class="inv-batch-controls"><b>'+mainCount+' / '+state.products.length+' 个主链接已上架</b><span>· 独立 SKU '+skus.length+' 条 / 已上架 '+activeCount+' 条</span><span>· 未盘点 '+unknown+' 条 / 售价待确认 '+unpriced+' 条</span></div>';
+  q("invMain").innerHTML=panel("库存审核 · 批量编辑",overview+'<div class="inv-batch-controls"><input id="invFilter" class="grow" value="'+esc(filter)+'" placeholder="搜索商品、编号、款式、规格"><select id="invStatus" style="width:auto;max-width:180px"><option value="">全部状态</option><option value="Draft">草稿</option><option value="Active">已上架</option><option value="Hidden">已下架</option><option value="unreviewed">库存未盘点</option><option value="selected">仅选中</option><option value="changed">仅已改动</option></select></div><div class="inv-batch-controls"><button id="invSelectAll">全选筛选结果</button><button id="invSelect20">选前 20 个</button><button id="invSelectClear">清除选择</button><span id="invSelectedSummary" role="status"></span></div><div class="inv-batch-controls"><button id="invBulkActive">选中全部上架</button><button id="invBulkHidden">选中全部下架</button><button id="invBulkDraft">选中设为草稿</button><button id="invReviewSaveTop" class="primary">确认保存</button><span id="invBulkNotice" class="muted" role="status"></span></div><div class="scroll" id="invAudit"></div><div class="inv-review-bottom"><span id="invReviewDiff"></span><button id="invReviewSave" class="primary">确认保存选中改动</button><button id="invReviewReset">撤销未提交改动</button></div>')+(pending?'<p class="muted">'+pending+' 个主商品可能待同步。<a href="#products" id="invProductLink">商品管理</a>审核完成后先同步 SKU。</p>':"")+
+   tool("扫码 / 手工增减库存",'<p class="muted">连接蓝牙或 USB 扫码枪（键盘输入模式），光标放在扫码框，扫一次计 1 件。旧主商品二维码可能包含多个 SKU，请先选择具体款式和规格，绝不猜测。</p><form id="invScanForm" class="row"><input class="grow" id="invScan" autocomplete="off" placeholder="扫描二维码、SKU 编号或旧商品编号"><button type="submit">扫码识别／加入</button></form><div id="invScanChoices"></div><div class="fields inv-adjust-fields" style="margin-top:10px"><label>选择操作<select id="invMode"><option value="add" '+(choiceMode==="add"?"selected":"")+'>增加库存</option><option value="remove" '+(choiceMode==="remove"?"selected":"")+'>减少库存</option><option value="count" '+(choiceMode==="count"?"selected":"")+'>实际库存盘点（设为实物总数）</option></select></label><label>手工选择 SKU<select id="invSelect">'+stockList(skus,selected)+'</select></label><label>数量（每次扫码为 1）<input id="invManualQty" type="number" min="0" max="1000000" step="1" value="1"></label></div><div id="invSelected">'+selectedHtml(sel)+'</div><div class="actions"><button id="invQueueAdd">加入待确认记录</button><button id="invClear">清空未提交</button></div><div id="invQueue"></div><div class="actions"><button class="primary" id="invApply">审核并写入库存</button></div>')+
+   tool("整件转换为分装",'<p class="muted">按已审核的整卷／本／盒／包数量计算。同系列同款式才可拆分；每个完整包装单独计算，不拼接不同卷余料。扣减整件可售库存，增加目标分装库存，有余料则单独写入库存流水。</p><div class="fields inv-split-fields"><label>源 · 完整包装 SKU<select id="invSplitSource">'+stockList(whole,splitSource)+'</select></label><label>目标 · 分装 SKU<select id="invSplitTarget">'+stockList(targets,splitTarget,source?"选择同款分装":"先选整件")+'</select></label><label>拆开整件数量<input id="invSplitCount" type="number" min="1" step="1" value="1"></label><label>实际产出份数（默认最大）<input id="invSplitOutput" type="number" min="1" step="1" placeholder="自动计算"></label></div><div id="invSplitPreview" class="inv-facts"></div><div class="actions"><button class="primary" id="invSplitApply">审核并执行转换</button></div>')+
+   tool("新增自定义分装 SKU",'<p class="muted">同款式新增三级售卖规格（例如 50cm）。独立 ID、售价、库存及上架状态，保留原标准分装。仅创建草稿且库存为 0；之后可转换或直接填写实物库存。</p><div class="fields inv-custom-fields"><label>基于完整包装 SKU<select id="invCustomSource">'+stockList(whole,customSource)+'</select></label><label>每份自定义数量<input id="invCustomQty" type="number" min="0.000001" step="any" value="50"></label><label>单位<select id="invCustomUnit">'+["cm","mm","m","枚","页","张","个","片","套","本","盒","包","pcs"].map(u=>'<option>'+u+'</option>').join("")+'</select></label><label>手动售价 CAD（留空按已核实采购价自动计算）<input id="invCustomPrice" type="number" min=".01" step=".01" placeholder="例如 1.8"></label></div><div id="invCustomPreview" class="inv-facts"></div><div class="actions"><button class="primary" id="invCustomApply">审核并创建草稿 SKU</button></div>')+
+   tool("最近库存流水（最多 100 条）",'<p class="muted">拆分产生的剩余量只作为待处理余料记录，不计入整件或分装可售库存。库存记录编号可用于查证重复提交。</p><div class="scroll" id="invLogs"></div>');
+  q("invStatus").value=auditStatus;bind();drawQueue();drawAudit();drawLogs();refreshSplit(true);refreshCustom();
  }
  function drawQueue(){
   let html=queue.size?'<div class="scroll"><table><thead><tr><th>SKU</th><th>操作</th><th>当前 → 预计</th><th>数量</th><th></th></tr></thead><tbody>'+[...queue].map(([id,item])=>{
@@ -46,9 +49,78 @@ export async function mountInventory(root,focusId=""){
   q("invQueue").onchange=e=>{const id=e.target.dataset.queueQty;if(!id)return;const v=e.target.valueAsNumber,item=queue.get(id);if(Number.isSafeInteger(v)&&v>=(item.mode==="count"?0:1)&&v<=1000000)item.quantity=v;else message("数量无效，请输入整数");drawQueue()};
   q("invQueue").onclick=e=>{const b=e.target.closest("[data-queue-remove]");if(b){queue.delete(b.dataset.queueRemove);drawQueue()}};
  }
+ function groupsShown(){
+  const f=filter.trim().toLowerCase();
+  const match=(s,p)=> (!auditStatus||(auditStatus==="unreviewed"?(!Number.isSafeInteger(s.stock)||s.stock<0):auditStatus==="selected"?reviewSelection.has(s.id):auditStatus==="changed"?reviewEdits.has(s.id):s.status===auditStatus))&&[p?.id,p?.name,s.id,s.name,s.style,s.spec,s.pack].join(" ").toLowerCase().includes(f);
+  const out=[];
+  for(const p of state.products){
+   const all=parentGroups.get(p.id)||[],items=all.filter(s=>match(s,p));
+   if(items.length||(!all.length&&(!auditStatus||auditStatus==="unreviewed")&&[p.id,p.name].join(" ").toLowerCase().includes(f)))out.push({id:p.id,p,items});
+  }
+  for(const [id,all] of parentGroups)if(!productMap.has(id)){const items=all.filter(s=>match(s,null));if(items.length)out.push({id,p:null,items});}
+  return out;
+ }
+ function proposed(s){const e=reviewEdits.get(s.id)||{};if(!Object.hasOwn(e,"stockRaw"))return s.stock;return /^\d+$/.test(e.stockRaw)&&Number.isSafeInteger(Number(e.stockRaw))&&Number(e.stockRaw)<=1000000?Number(e.stockRaw):null}
+ function desiredStatus(s){return reviewEdits.get(s.id)?.status??s.status}
+ function readiness(s){return activationIssues(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[],proposed(s))}
+ function cleanEdit(s,key,value){
+  const e=reviewEdits.get(s.id)||{base:skuSignature(s)};if(key==="stockRaw"){if((s.stock===""||s.stock==null)&&value===""||String(s.stock)===value)delete e.stockRaw;else e.stockRaw=value;}
+  if(key==="status"){if(s.status===value)delete e.status;else e.status=value;}
+  if(!Object.hasOwn(e,"stockRaw")&&!Object.hasOwn(e,"status"))reviewEdits.delete(s.id);else reviewEdits.set(s.id,e);
+ }
+ function rowMeta(s){const e=reviewEdits.get(s.id),x=proposed(s),ready=readiness(s),status=desiredStatus(s),out=[];
+  if(e?.base&&e.base!==skuSignature(s))out.push("原记录已变化，撤销该草稿并重新填");
+  if(e&&Object.hasOwn(e,"stockRaw")&&x===null)out.push("库存请输入 0 或正整数");
+  if(ready.length)out.push(...ready);else if(x===0)out.push("库存0 · 售罄");
+  if(reviewNotes.has(s.id))out.push(reviewNotes.get(s.id));
+  return {text:[...new Set(out)].join(" · "),dirty:!!e,invalid:!!(e?.base&&e.base!==skuSignature(s)||e&&Object.hasOwn(e,"stockRaw")&&x===null||e?.status==="Active"&&ready.length),status};
+ }
+ function changedItems(){
+  const items=[],invalid=[],desc=[],ss=[],parentExpected={},counts={stock:0,active:0,hidden:0,draft:0};
+  for(const id of reviewSelection){const s=lookup(id),e=reviewEdits.get(id);if(!s||!e)continue;const meta=rowMeta(s),p=proposed(s),item={id};
+   if(meta.invalid){invalid.push(id+"："+meta.text);continue;}
+   if(Object.hasOwn(e,"stockRaw")&&p!==s.stock){item.stock=p;counts.stock++;}
+   if(e.status&&e.status!==s.status){item.status=e.status;counts[e.status.toLowerCase()]++;parentExpected[s.parent]=parentSignature(parent(s));}
+   if(Object.keys(item).length>1){items.push(item);ss.push(s);desc.push(id+"："+(Object.hasOwn(item,"stock")?"库存 "+amount(s.stock)+" → "+item.stock:"")+(item.status?" · "+(states[s.status]||s.status)+" → "+states[item.status]:""))}
+  }
+  return {items,invalid,desc,ss,parentExpected,counts};
+ }
+ function reviewSummary(){
+  const d=changedItems(),groups=groupsShown(),shown=groups.flatMap(g=>g.items);
+  q("invSelectedSummary").textContent="已选 "+reviewSelection.size+" · 当前筛选 "+shown.length;
+  const hiddenEdits=[...reviewEdits.keys()].filter(id=>!reviewSelection.has(id)).length;
+  q("invReviewDiff").textContent="待保存 "+d.items.length+" 个 SKU"+(d.invalid.length?" · "+d.invalid.length+" 条需核实":"")+(hiddenEdits?" · "+hiddenEdits+" 条未选草稿":"");
+  q("invReviewSave").disabled=q("invReviewSaveTop").disabled=disabled()||!d.items.length||!!d.invalid.length||d.items.length>1000;
+  q("invBulkActive").disabled=q("invBulkHidden").disabled=q("invBulkDraft").disabled=disabled()||!reviewSelection.size;
+  for(const el of q("invAudit").querySelectorAll("[data-review-group]")){const items=groups.find(g=>g.id===el.dataset.reviewGroup)?.items||[];const n=items.filter(s=>reviewSelection.has(s.id)).length;el.checked=!!items.length&&n===items.length;el.indeterminate=n>0&&n<items.length;}
+ }
+ function repaint(s,row){
+  if(!row)return;const m=rowMeta(s),e=reviewEdits.get(s.id);
+  row.classList.toggle("inv-dirty",m.dirty);row.querySelector("[data-review-check]").checked=reviewSelection.has(s.id);
+  const note=row.querySelector(".inv-review-note");note.textContent=m.text;note.classList.toggle("inv-blocked",m.invalid||readiness(s).length>0);
+  row.querySelector("[data-review-status]").value=desiredStatus(s);
+  const delta=row.querySelector(".inv-stock-delta");delta.textContent=e&&Object.hasOwn(e,"stockRaw")?"原："+amount(s.stock):s.stock===""||s.stock==null?"未盘点":"";
+ }
  function drawAudit(){
-  const status=q("invStatus")?.value||"",f=filter.toLowerCase(),items=state.skus.filter(s=>(!status||(status==="unreviewed"?!Number.isSafeInteger(s.stock):s.status===status))&&[s.id,s.name,s.style,s.spec,s.pack].join(" ").toLowerCase().includes(f));
-  q("invAudit").innerHTML='<p class="muted">'+items.length+' 条 SKU</p><table><thead><tr><th>SKU / 款式 / 规格</th><th>实际库存</th><th>售价</th><th>状态</th><th>审核操作</th></tr></thead><tbody>'+items.map(s=>'<tr><td><b>'+esc(s.id)+'</b><br>'+esc((s.style||"默认款")+" · "+s.pack+" · "+s.spec)+(s.customSplitSourceId?'<br>自定义分装':'')+'</td><td>'+esc(amount(s.stock))+'</td><td>'+esc(money(s.price))+'</td><td>'+esc(states[s.status]||"未知")+'<br><small>'+esc(!valid(s)?"资料待同步":parent(s)?.status!=="Active"?"主商品未启用":s.stock===0?"售罄":"")+'</small></td><td><select data-status="'+esc(s.id)+'" '+(disabled()?"disabled":"")+'>'+["Draft","Active","Hidden"].map(v=>'<option value="'+v+'" '+(s.status===v?"selected":"")+'>'+esc(states[v])+'</option>').join("")+'</select><button data-pick="'+esc(s.id)+'">盘点</button></td></tr>').join("")+'</tbody></table>';
+  const groups=groupsShown(),items=groups.flatMap(g=>g.items);
+  const renderRow=s=>{const e=reviewEdits.get(s.id)||{},m=rowMeta(s),raw=Object.hasOwn(e,"stockRaw")?e.stockRaw:s.stock??"",status=desiredStatus(s);
+   return '<tr data-review-row="'+esc(s.id)+'" class="'+(m.dirty?"inv-dirty":"")+'"><td><input aria-label="选择 '+esc(s.id)+'" type="checkbox" data-review-check="'+esc(s.id)+'" '+(reviewSelection.has(s.id)?"checked":"")+'></td><td><b>'+esc(s.id)+'</b><br><small>'+esc((s.style||"默认款")+" · "+s.pack+" · "+s.spec)+(s.customSplitSourceId?" · 自定义":"")+'</small></td><td><input aria-label="实物库存 '+esc(s.id)+'" type="number" min="0" max="1000000" step="1" data-review-stock="'+esc(s.id)+'" value="'+esc(raw)+'" placeholder="未盘点"><small class="inv-stock-delta" style="display:block">'+esc(Object.hasOwn(e,"stockRaw")?"原："+amount(s.stock):s.stock===""||s.stock==null?"未盘点":"")+'</small></td><td>'+esc(money(s.price))+'</td><td><select aria-label="状态 '+esc(s.id)+'" data-review-status="'+esc(s.id)+'">'+["Draft","Active","Hidden"].map(v=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+esc(v==="Active"?"已上架":v==="Hidden"?"已下架":"草稿")+'</option>').join("")+'</select></td><td><small class="inv-review-note '+(m.invalid||readiness(s).length?"inv-blocked":"")+'">'+esc(m.text)+'</small></td></tr>';
+  };
+  const groupRows=groups.map(g=>{const p=g.p,legacyStock=p?.legacySeriesStock,siteStock=legacyStock===""||legacyStock==null?"暂无旧值":String(legacyStock),sitePrice=p?.legacySeriesPrice===""||p?.legacySeriesPrice==null?"暂无旧值":money(p.legacySeriesPrice);
+   return '<tr class="inv-main-row"><td><input aria-label="选择本组 '+esc(g.id)+'" type="checkbox" data-review-group="'+esc(g.id)+'" '+(!g.items.length?"disabled":"")+'></td><td colspan="5"><span class="inv-main-title" title="'+esc(p?.name||"历史 SKU")+'">'+esc((p?.id||g.id)+" · "+(p?.name||"历史 SKU（无主链接）"))+'</span> · '+esc(p?.status==="Active"?"主链接已上架":p?.status||"主链接未启用")+'<small>旧网站参考库存 '+esc(siteStock)+' · 旧网站参考售价 '+esc(sitePrice)+' · 独立 SKU '+g.items.length+' 条（主链接参考）</small></td></tr>'+(g.items.length?g.items.map(renderRow).join(""):'<tr><td></td><td colspan="5" class="muted">暂无独立 SKU，请先在商品管理审核并同步。</td></tr>');
+  }).join("");
+  q("invAudit").innerHTML='<p class="muted" style="margin:4px 0">'+groups.length+' 个主链接／组 · '+items.length+' 条独立 SKU</p><table class="inv-batch-table"><thead><tr><th>选</th><th>独立 SKU / 款式 · 规格</th><th>实物库存</th><th>售价</th><th>状态</th><th>审核提示</th></tr></thead><tbody>'+groupRows+'</tbody></table>';
+  reviewSummary();
+ }
+ function selectShown(limit=null){const rows=groupsShown().flatMap(g=>g.items);for(const s of limit?rows.slice(0,limit):rows)reviewSelection.add(s.id);drawAudit();}
+ function bulkStatus(status){
+  if(disabled())return;let ok=0,skipped=0;const all=[];
+  for(const id of reviewSelection){const s=lookup(id);if(!s)continue;const issues=status==="Active"?readiness(s):[];
+   if(issues.length){skipped++;reviewNotes.set(id,"未自动上架："+issues.join("、"));all.push(id+"："+issues.join("、"));continue}
+   reviewNotes.delete(id);if(desiredStatus(s)!==status){cleanEdit(s,"status",status);ok++;}
+  }
+  q("invBulkNotice").textContent="已设 "+ok+" 条"+(skipped?"；"+skipped+" 条未满足上架要求，保留原状态（见审核提示）":"")+"，尚未保存";
+  q("invBulkNotice").title=all.join("\n");drawAudit();
  }
  function drawLogs(){q("invLogs").innerHTML=state.recentLogs.length?'<table><thead><tr><th>时间 / 操作号</th><th>SKU</th><th>操作与库存</th><th>备注</th></tr></thead><tbody>'+state.recentLogs.map(r=>{const d=r.note?.details;return '<tr><td>'+esc(new Date(r.time).toLocaleString())+'<br><small>'+esc(r.eventId)+'</small></td><td>'+esc(r.skuId)+'</td><td>'+esc(types[r.type]||r.type)+' · '+esc(amount(r.before))+' → '+esc(amount(r.after))+'</td><td>'+esc(d?.leftover!=null&&r.type==="split_source"?"余料 "+d.leftover+" "+d.leftoverUnit+"（未计入库存）":r.type==="sku_status"?((states[d?.from]||d?.from)+" → "+(states[d?.to]||d?.to)):d?.spec||"")+'</td></tr>'}).join("")+'</tbody></table>':'<p class="muted">暂无库存工具流水。</p>';}
  function enqueue(id,n,scan=false){
@@ -90,21 +162,23 @@ export async function mountInventory(root,focusId=""){
  }
  function expected(...ss){return Object.fromEntries(ss.map(s=>[s.id,skuSignature(s)]))}
  async function submit(body,review){
-  if(disabled())return;if(body.kind!=="adjust"&&queue.size&&!confirm("还有未提交扫码／手工调整记录。执行另一项操作会清空这些记录，继续吗？"))return;
-  if(!confirm(review+"\n\n确认执行实际表格库存操作？"))return;
-  const opId=crypto.randomUUID();body={...body,operationId:opId};busy=true;message("提交中，请勿刷新…");for(const x of root.querySelectorAll("button,select,input"))x.disabled=true;
-  try{const d=await api("POST",body);if(!d.ok||!d.receipt)throw Error("操作结果未确认");queue.clear();if(d.catalog){state=d.catalog}else state=await api();
-   if(d.receipt.summary.kind==="custom"){selected=d.receipt.summary.id;splitSource=body.sourceId;splitTarget=selected}
+  if(disabled())return;
+  const warning=(body.kind!=="adjust"&&queue.size?"\n还有未提交扫码记录，本次操作后将清空。":"")+(body.kind!=="batch_review"&&reviewEdits.size?"\n还有未提交批量库存草稿，本次操作后将清空。":"");
+  if(!confirm(review+warning+"\n\n确认执行实际表格库存操作？"))return;
+  const opId=crypto.randomUUID();body={...body,operationId:opId};lastAttempt=body;busy=true;message("提交中，请勿刷新…");for(const x of root.querySelectorAll("button,select,input"))x.disabled=true;
+  try{const d=await api("POST",body);if(!d.ok||!d.receipt)throw Error("操作结果未确认");queue.clear();if(d.catalog){state=d.catalog}else state=await api();indexState();
+   if(body.kind==="batch_review"){for(const item of body.items){reviewEdits.delete(item.id);reviewNotes.delete(item.id);reviewSelection.delete(item.id)}}else{reviewEdits.clear();reviewNotes.clear();reviewSelection.clear();}
+   if(d.receipt.summary.kind==="custom"){selected=d.receipt.summary.id;splitSource=body.sourceId;splitTarget=selected}lastAttempt=null;
    message(d.duplicate?"已找到原操作流水 · "+opId+"（未再次写入，已刷新最新库存）":"已写入并回读 · 操作 "+opId);busy=false;if(q("invRefresh"))q("invRefresh").disabled=false;render();
-  }catch(e){busy=false;uncertain=opId;message("结果需核实："+e.message);if(!root.isConnected||!q("invRecovery"))return;q("invRecovery").innerHTML='<div class="note">操作编号 '+esc(opId)+' · 未确认时禁止重复写入。<button id="invCheck">查询流水并重新读取</button></div>';q("invCheck").onclick=check; q("invRefresh").disabled=true;}
+  }catch(e){busy=false;if([400,403,413,415].includes(e.status)){lastAttempt=null;message("本次未提交："+e.message);if(q("invRefresh"))q("invRefresh").disabled=false;render();return;}uncertain=opId;message("结果需核实："+e.message);if(!root.isConnected||!q("invRecovery"))return;q("invRecovery").innerHTML='<div class="note">操作编号 '+esc(opId)+' · 未确认时禁止重复写入。<button id="invCheck">查询流水并重新读取</button></div>';q("invCheck").onclick=check; q("invRefresh").disabled=true;}
  }
  async function check(){
   if(!uncertain||busy)return;busy=true;q("invCheck").disabled=true;
-  try{const d=await api("GET",null,"?operation="+encodeURIComponent(uncertain));const fresh=await api();state=fresh;queue.clear();message(d.receipt?"已找到原流水，已刷新，勿重复操作。":"未查到该流水；请核对最新库存与表格后再操作。系统不会自动重试。");uncertain="";q("invRecovery").innerHTML="";q("invRefresh").disabled=false;busy=false;render();}
+  try{const d=await api("GET",null,"?operation="+encodeURIComponent(uncertain));const fresh=await api();state=fresh;indexState();if(d.receipt){queue.clear();if(lastAttempt?.kind==="batch_review"){for(const item of lastAttempt.items){reviewEdits.delete(item.id);reviewNotes.delete(item.id);reviewSelection.delete(item.id)}}else{reviewEdits.clear();reviewNotes.clear();reviewSelection.clear();}}lastAttempt=null;message(d.receipt?"已找到原流水，已刷新，勿重复操作。":"未查到该流水；请核对最新库存与表格后再操作。系统不会自动重试。");uncertain="";q("invRecovery").innerHTML="";q("invRefresh").disabled=false;busy=false;render();}
   catch(e){busy=false;message("仍无法核实："+e.message);q("invCheck").disabled=false;}
  }
  function bind(){
-  const go=q("invProductLink");if(go)go.onclick=e=>{if(queue.size&&!confirm("有未提交库存记录，仍返回商品管理？"))e.preventDefault()};
+  const go=q("invProductLink");if(go)go.onclick=e=>{if((queue.size||reviewEdits.size)&&!confirm("有未提交库存记录，仍返回商品管理？"))e.preventDefault()};
   q("invScanForm").onsubmit=e=>{e.preventDefault();parseScan()};
   q("invMode").onchange=e=>choiceMode=e.target.value;
   q("invSelect").onchange=e=>{selected=e.target.value;q("invSelected").innerHTML=selectedHtml(lookup(selected))};
@@ -118,15 +192,29 @@ export async function mountInventory(root,focusId=""){
   q("invCustomSource").onchange=()=>{customSource=q("invCustomSource").value;const s=lookup(customSource);if(s&&[...q("invCustomUnit").options].some(o=>o.value===s.unit))q("invCustomUnit").value=s.unit;refreshCustom()};
   ["invCustomQty","invCustomUnit","invCustomPrice"].forEach(id=>q(id).oninput=refreshCustom);
   q("invCustomApply").onclick=()=>{const x=refreshCustom();if(!x)return;submit({kind:"custom",sourceId:x.src.id,quantity:x.quantity,unit:x.unit,priceOverride:x.price,expected:expected(x.src),parentExpected:parentSignature(parent(x.src))},x.src.id+" 新增 "+x.quantity+x.unit+" 分装；售价 "+(x.price===""?money(x.estimate)+"（自动）":money(x.price))+"；创建草稿库存 0，不扣整件。")};
-  q("invFilter").oninput=e=>{filter=e.target.value;drawAudit()};q("invStatus").onchange=drawAudit;
-  q("invAudit").onchange=e=>{const id=e.target.dataset.status;if(!id||disabled())return;const s=lookup(id),status=e.target.value;if(!s)return;const before=s.status;e.target.value=before;if(status===before)return;submit({kind:"status",id,status,expected:expected(s),parentExpected:parentSignature(parent(s))},id+"："+states[before]+" → "+states[status])};
-  q("invAudit").onclick=e=>{const b=e.target.closest("[data-pick]");if(!b)return;selected=b.dataset.pick;choiceMode="count";q("invSelect").value=selected;q("invMode").value="count";q("invSelected").innerHTML=selectedHtml(lookup(selected));q("invScanForm").scrollIntoView({block:"center"});q("invManualQty").focus()};
+  q("invFilter").oninput=e=>{filter=e.target.value;drawAudit()};q("invStatus").onchange=e=>{auditStatus=e.target.value;drawAudit()};
+  q("invSelectAll").onclick=()=>selectShown();q("invSelect20").onclick=()=>selectShown(20);q("invSelectClear").onclick=()=>{reviewSelection.clear();drawAudit()};
+  q("invBulkActive").onclick=()=>bulkStatus("Active");q("invBulkHidden").onclick=()=>bulkStatus("Hidden");q("invBulkDraft").onclick=()=>bulkStatus("Draft");
+  q("invReviewReset").onclick=()=>{if(reviewEdits.size&&!confirm("撤销所有未提交的批量库存及状态改动？"))return;reviewEdits.clear();reviewNotes.clear();q("invBulkNotice").textContent="";drawAudit()};
+  q("invAudit").oninput=e=>{const id=e.target.dataset.reviewStock;if(!id||disabled())return;const s=lookup(id);if(!s)return;cleanEdit(s,"stockRaw",e.target.value);reviewSelection.add(id);reviewNotes.delete(id);repaint(s,e.target.closest("[data-review-row]"));reviewSummary()};
+  q("invAudit").onchange=e=>{if(disabled())return;const el=e.target;
+   if(el.dataset.reviewCheck){if(el.checked)reviewSelection.add(el.dataset.reviewCheck);else reviewSelection.delete(el.dataset.reviewCheck);if(auditStatus==="selected")drawAudit();else reviewSummary();return}
+   if(el.dataset.reviewGroup){const group=groupsShown().find(g=>g.id===el.dataset.reviewGroup);if(group)for(const s of group.items){if(el.checked)reviewSelection.add(s.id);else reviewSelection.delete(s.id)}drawAudit();return}
+   const id=el.dataset.reviewStatus;if(!id)return;const s=lookup(id),status=el.value;if(!s)return;reviewSelection.add(id);
+   if(status==="Active"){const issue=readiness(s);if(issue.length){reviewNotes.set(id,"未自动上架："+issue.join("、"));el.value=desiredStatus(s);repaint(s,el.closest("[data-review-row]"));reviewSummary();return}}
+   reviewNotes.delete(id);cleanEdit(s,"status",status);repaint(s,el.closest("[data-review-row]"));reviewSummary();
+  };
+  q("invReviewSaveTop").onclick=()=>q("invReviewSave").click();
+  q("invReviewSave").onclick=()=>{const d=changedItems();if(d.invalid.length){message("请先核实 "+d.invalid.length+" 条无法保存的改动："+d.invalid.slice(0,3).join("；"));return}if(!d.items.length)return message("所选 SKU 无实际变化");if(d.items.length>1000)return message("一次最多提交1000个SKU，请分组");
+   const count=d.counts,summary="确认 "+d.items.length+" 个 SKU 的改动：库存 "+count.stock+"；上架 "+count.active+"；下架 "+count.hidden+"；草稿 "+count.draft+"。\n"+d.desc.slice(0,12).join("\n")+(d.desc.length>12?"\n另 "+(d.desc.length-12)+" 条已在表格标黄；未选择的改动不保存。":"");
+   submit({kind:"batch_review",items:d.items,expected:expected(...d.ss),parentExpected:d.parentExpected},summary);
+  };
   if(disabled())for(const b of root.querySelectorAll("#invMain button,#invMain input,#invMain select"))b.disabled=true;
  }
  async function refresh(){
-  if(busy||uncertain)return;if(queue.size&&!confirm("刷新会清空未提交扫码数量，是否继续？"))return;
+  if(busy||uncertain)return;if((queue.size||reviewEdits.size)&&!confirm("刷新会清空未提交库存草稿，是否继续？"))return;
   busy=true;q("invRefresh").disabled=true;message("读取实时数据…");
-  try{const d=await api();if(!Array.isArray(d.skus)||!Array.isArray(d.products)||!Array.isArray(d.recentLogs))throw Error("数据格式无效");state=d;queue.clear();message("实时库存 · "+new Date(d.date).toLocaleString())}
+  try{const d=await api();if(!Array.isArray(d.skus)||!Array.isArray(d.products)||!Array.isArray(d.recentLogs))throw Error("数据格式无效");state=d;indexState();queue.clear();reviewEdits.clear();reviewNotes.clear();reviewSelection.clear();if(focusId&&lookup(focusId)){reviewSelection.add(focusId);filter=focusId;focusId="";}message("实时库存 · "+new Date(d.date).toLocaleString())}
   catch(e){state=null;message("无法连接库存："+e.message)}
   finally{busy=false;if(root.isConnected&&q("invRefresh")){q("invRefresh").disabled=false;render()}}
  }
