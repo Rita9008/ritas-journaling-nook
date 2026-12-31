@@ -12,10 +12,12 @@ const knownStock=x=>Number.isSafeInteger(x.stock)&&x.stock>=0;
 const safeImage=v=>{try{const u=new URL(v);return u.protocol==="https:"?u.href:""}catch{return ""}};
 function groupOptions(p,rows){
  const styles=styleList(p),flat=styles.some(s=>wholeLabels.has(s))&&styles.some(s=>!wholeLabels.has(s)&&!["分装","整卷","整本","整盒"].includes(s));
- const order=flat?styles.filter(s=>!wholeLabels.has(s)).concat("__whole__"):styles.length?styles:[""];
+ const onlyPackageAliases=styles.length&&styles.every(s=>["分装","整卷","整本","整盒","整包","完整包装（待确认）"].includes(s));
+ const order=flat?styles.filter(s=>!wholeLabels.has(s)).concat("__whole__"):styles.length&&!onlyPackageAliases?styles:[""];
  const map=new Map(order.map(s=>[s,[]])),excluded=[];
  for(const x of rows){
   if(x.parent!==p.id)continue;
+  if(x.customSplitSourceId&&!x.customSplitValid){excluded.push(x);continue;}
   const style=norm(x.style);
   const key=flat&&!style&&x.pack==="整包"?"__whole__":style;
   if(!map.has(key)){excluded.push(x);continue;}
@@ -60,9 +62,11 @@ function customerOptions(p,skus,review){
    if(!baseline.flat)add(r.style,r.fullPackage||"完整包装（待确认）",r.fullSpec,r.fromMain?"recorded":"review");
   }
   // Preserve existing named variants missing from a partial draft; do not resurrect an old default when named variants exist.
-  for(const g of baseline.groups)if(!groups.has(g.key)&&(g.key||!groups.size||groups.has("")))for(const x of g.options)add(g.key,x.pack,x.spec,"recorded");
- }else for(const g of baseline.groups)for(const x of g.options)add(g.key,x.pack,x.spec,"recorded");
- return {groups:[...groups].map(([key,options])=>({key,options})),excluded:[],flat:baseline.flat};
+  for(const g of baseline.groups)if(!groups.has(g.key)&&(g.key||!groups.size||groups.has("")))for(const x of g.options)if(!x.customSplitSourceId)add(g.key,x.pack,x.spec,"recorded");
+ }else for(const g of baseline.groups)for(const x of g.options)if(!x.customSplitSourceId)add(g.key,x.pack,x.spec,"recorded");
+ // Custom samples are actual independent SKUs; never fabricate example prices or show Draft/Hidden.
+ for(const g of baseline.groups)for(const x of g.options)if(x.customSplitSourceId&&x.customSplitValid&&x.status==="Active"&&knownPrice(x)&&knownStock(x))add(g.key,x.pack,x.spec,"custom");
+ return {groups:[...groups].map(([key,options])=>({key,options:options.sort((a,b)=>(a.pack==="分装"?0:1)-(b.pack==="分装"?0:1))})),excluded:[],flat:baseline.flat};
 }
 
 const css=document.createElement("style");
@@ -144,10 +148,10 @@ detail=function(id){
   for(const g of groups){const b=document.createElement("button");b.type="button";const image=safeImage(g.options[0]?.image)||safeImage(p.variantImages?.[g.key]);if(image&&g.key&&g.key!=="__whole__"){const im=document.createElement("img");im.src=image;im.alt="";im.loading="lazy";b.append(im)}const span=document.createElement("span");span.textContent=styleText(g.key);b.append(span);b.disabled=!g.options.length;b.classList.toggle("selected",g.key===chosen);b.setAttribute("aria-pressed",String(g.key===chosen));b.onclick=()=>{chosen=g.key;selected=null;photo(imgFor(p,g.options[0]));draw()};styles.append(b)}
   const opts=groups.find(g=>g.key===chosen)?.options||[];
   if(!opts.length)sizes.textContent=msg("No matching SKU. Run sync and refresh.","没有匹配的 SKU，请同步后刷新。");
-  for(const x of opts){const b=document.createElement("button");b.type="button";b.classList.toggle("selected",selected===x.id);b.setAttribute("aria-pressed",String(selected===x.id));b.innerHTML='<span class="option-copy"><strong>'+esc(packText(x))+'</strong><small>'+esc(x.spec||msg("Size pending","规格待确认"))+'</small></span><span class="option-value"><strong>'+esc(priceText(x))+'</strong><small>'+esc(customer?(x.source==="review"?msg("Draft specification","待核实规格"):msg("Recorded specification","现有规格")):statusText(x)+" · "+stockText(x))+'</small></span>';b.onclick=()=>{selected=x.id;photo(imgFor(p,x));draw()};sizes.append(b)}
+  for(const x of opts){const b=document.createElement("button");b.type="button";b.classList.toggle("selected",selected===x.id);b.setAttribute("aria-pressed",String(selected===x.id));b.innerHTML='<span class="option-copy"><strong>'+esc(packText(x))+'</strong><small>'+esc(x.spec||msg("Size pending","规格待确认"))+'</small></span><span class="option-value"><strong>'+esc(priceText(x))+'</strong><small>'+esc(customer?(x.customSplitSourceId?msg("Custom sample · ","自定义分装 · ")+stockText(x):x.source==="review"?msg("Draft specification","待核实规格"):msg("Recorded specification","现有规格")):statusText(x)+" · "+stockText(x))+'</small></span>';b.onclick=()=>{selected=x.id;photo(imgFor(p,x));draw()};sizes.append(b)}
   const choice=opts.find(x=>x.id===selected);
   if(window.RitaStyleDetails){const k=chosen==="__whole__"?"整包":chosen||"默认款";window.RitaStyleDetails.paint($("skuStyleDetails"),window.RitaStyleDetails.match(p.confirmedDetails,k),customer?window.RitaStyleDetails.matchResearch(p.reviewDetails,k,groups.map(g=>g.key==="__whole__"?"整包":g.key||"默认款")):null);}
-  if(customer){$("skuPreviewInfo").hidden=!!choice;$("skuPreviewInfo").textContent=choice?"":msg("Select a package first.","请选择售卖规格。");$("previewAdd").disabled=!choice;$("previewAdd").onclick=()=>{if(choice)previewAdd(p,chosen,choice,Number($("previewQty").value))};return;}
+  if(customer){const sold=choice?.customSplitSourceId&&choice.stock===0,qty=$("previewQty"),max=choice?.customSplitSourceId?Math.min(99,choice.stock):99;$("skuPreviewInfo").hidden=!!choice&&!sold;$("skuPreviewInfo").textContent=sold?msg("Out of stock","已售罄"):choice?"":msg("Select a package first.","请选择售卖规格。");qty.innerHTML=qtyOptions(Math.min(Math.max(1,Number(qty.value)||1),Math.max(1,max)),Math.max(1,max));qty.disabled=!!sold;$("previewAdd").disabled=!choice||!!sold;$("previewAdd").onclick=()=>{if(choice&&!sold)previewAdd(p,chosen,choice,Number(qty.value))};return;}
   $("skuPreviewInfo").innerHTML=choice?'<dl>'+[[msg("SKU","独立 SKU"),choice.id],[msg("Style","款式"),styleText(chosen)],[msg("Package","单位"),packText(choice)],[msg("Specification","规格"),choice.spec||msg("Pending","待确认")],[msg("Price","售价"),priceText(choice)],[msg("Stock","库存"),stockText(choice)],[msg("Status","状态"),statusText(choice)]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>':esc(msg("Select a package to see its exact SKU, price and stock. Hidden options are selectable for inspection only.","点击售卖规格，查看对应的独立 SKU、价格和库存。隐藏选项仅供核对。"));
  }
  photo(imgFor(p,groups.find(g=>g.key===chosen)?.options[0]));draw();
@@ -159,6 +163,7 @@ let delivery="pickup",pickupDate="",pickupHour="",previewName="Example customer"
 const qtyOptions=(n,max=99)=>Array.from({length:max},(_,i)=>'<option value="'+(i+1)+'" '+(i+1===n?"selected":"")+'>'+(i+1)+'</option>').join("");
 function previewAdd(p,key,x,qty){
  if(!data||!Number.isSafeInteger(qty)||qty<1||qty>99)return;
+ if(x.customSplitSourceId&&qty+(cart.find(c=>c.id===x.id)?.qty||0)>x.stock)return toast(msg("Not enough stock","分装库存不足"));
  const line=cart.find(c=>c.id===x.id);
  if(line){if(line.qty+qty>99)return toast(msg("Preview limit: 99 per option.","每个规格预览最多99件。"));line.qty+=qty;}
  else cart.push({id:x.id,parent:p.id,name:p[lang],image:imgFor(p,x),style:styleText(key),pack:packText(x),spec:x.spec||msg("Size pending","规格待确认"),qty,price:x.price,example:x.example,weight:x.weight});
