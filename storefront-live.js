@@ -40,7 +40,7 @@ function styleText(s,index,d,rows){if(!s||s==="默认款")return t("Standard","�
 function specText(s){return lang==="zh"?txt(s.spec):enText(s.specEn)||specEnglish(s.spec)||t("Specification pending","规格待确认");}
 
 function driveId(v){try{const u=new URL(v);return u.hostname==="drive.google.com"?(u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||""):""}catch{return ""}}
-function displayImage(v){let id=driveId(v);return id?mediaURL(id):v}
+function displayImage(v){return window.RitaCustomerPresentation?.imageURL(v)||v;}
 function mapItem(p){
  let opts=p.options||[],old=legacy.get(p.id),img=displayImage(p.image||"");
  const photos=window.RitaCustomerPresentation?.gallery(p.id,img,old?.images||[],opts)||[img,...(old?.images||[])].filter(Boolean);
