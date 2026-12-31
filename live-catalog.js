@@ -1,7 +1,7 @@
 // Read-only storefront projection. Never return supplier, pricing inputs, notes or review evidence.
 import {priceForDiscount} from "./catalog-discount.js";
 import {currentOption,activationIssues,saleSpecification,isPublicSku} from "./inventory-core.js";
-import {parseMainOptions} from "./catalog-options.js";
+import {reconcileMainOptions} from "./catalog-options.js";
 import {publicDetails,parseDetails,validDetailStyles} from "./style-details.js";
 import {createProductLocalizer} from "./catalog-localization.js";
 const clean=v=>String(v??"").trim();
@@ -15,7 +15,7 @@ const styleIdentity=v=>clean(v)==="默认款"||!clean(v)?"默认款":clean(v);
 function confirmedStyleNames(p,rows,extra){
  const seen=new Set();
  try{
-  const draft=parseMainOptions(p.style,p.spec,rows);
+  const draft=reconcileMainOptions(p,rows);
   if(!draft.blocked)for(const r of draft.rows){const name=styleIdentity(r.style);if(name)seen.add(name)}
  }catch{}
  for(const d of extra)seen.add(styleIdentity(d.style));
