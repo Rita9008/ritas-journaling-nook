@@ -121,7 +121,7 @@ export function plannedOptions(data){
 export function importReviewRows(current,reviews,{append=false}={}){
  if(!Array.isArray(reviews)||!reviews.length)fail("该商品暂时没有研究建议");
  const mode=current.mode,rows=current.rows.map(r=>({...r}));let sharedSpec=current.sharedSpec||"";
- const isBlank=v=>!clean(v)||/待核实|待确认|未能成功识别/.test(clean(v));
+ const isBlank=v=>["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(clean(v));
  const named=rows.map(r=>styleLabel(r.style));
  for(const item of reviews){
   const style=styleLabel(item.style);
