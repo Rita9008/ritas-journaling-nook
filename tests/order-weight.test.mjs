@@ -1,0 +1,51 @@
+// node tests/order-weight.test.mjs
+import "../order-weight.js";
+import {readFileSync} from "node:fs";
+const helper=globalThis.RitaOrderWeight;
+const assert=(v,m)=>{if(!v)throw Error(m)};
+const known=[{weight:12.5,qty:4},{weight:30,qty:2}];
+let s=helper.calculate(known,"courier");
+assert(s.productWeightG===110&&s.boxWeightG===250&&s.estimatedTotalWeightG===360,"four 12.5g plus two 30g plus default box");
+s=helper.calculate(known,"letter",275);
+assert(s.productWeightG===110&&s.boxWeightG===275&&s.estimatedTotalWeightG===385&&!s.boxWeightDefaulted,"configured box and letter shipping");
+s=helper.calculate(known,"pickup",999);
+assert(s.productWeightG===110&&s.boxWeightG===0&&s.estimatedTotalWeightG===110,"pickup excludes box");
+assert(!helper.rowsFor(s).some(r=>r[0].includes("packaging box")),"pickup no shipping box row");
+const mixed=[...known,{weight:"",qty:3},{weight:0,qty:1},{weight:-4,qty:2},{weight:Infinity,qty:1},{weight:"10",qty:1}];
+s=helper.calculate(mixed,"parcel",0);
+assert(s.unknownLineCount===5&&s.unknownUnitCount===8&&s.productWeightG===null&&s.estimatedTotalWeightG===null&&s.knownEstimatedWeightG===360&&s.boxWeightG===250,"unknown/zero/negative/infinite/text not assumed zero; default box on invalid");
+const rows=helper.rowsFor(s,(en,zh)=>zh);
+assert(rows.some(r=>r[0]==="重量待确认"&&r[1].includes("5 个规格 / 8 件"))&&rows.some(r=>r[0]==="邮寄预估总重"&&r[1].includes("待确认")&&r[1].includes("360 g")),"unknown count and lower bound not definite total");
+s=helper.calculate([{weight:null,qty:3}],"pickup");
+assert(s.estimatedTotalWeightG===null&&s.unknownUnitCount===3&&helper.rowsFor(s,(en,zh)=>zh)[0][1]==="暂无已确认重量","all unknown shows pending, not zero");
+s=helper.calculate([{weight:5,qty:0},{weight:5,qty:1.2},{weight:5,qty:NaN}],"courier");
+assert(s.unknownQuantityLineCount===3&&s.estimatedTotalWeightG===null,"invalid quantities cannot be multiplied or hidden");
+assert(helper.calculate([],"courier").boxWeightG===0,"no box for empty cart");
+assert(helper.calculate(known,"invalid").estimatedTotalWeightG===null,"unknown delivery not guessed");
+const src=readFileSync(new URL("../sku-preview.js",import.meta.url),"utf8");
+const optionsCode=src.slice(src.indexOf("const norm="),src.indexOf("const css="));
+const options=new Function("t",optionsCode+";return {customerOptions}")((en,zh)=>zh);
+const P={id:"P",style:"蓝色",spec:"蓝色：分装@100cm、整卷@5m"};
+const sample={id:"P-S",parent:"P",style:"蓝色",pack:"分装",spec:"100cm",status:"Active",price:3,stock:5,weight:12.5,row:1};
+const whole={...sample,id:"P-F",pack:"整卷",spec:"5m",weight:55,price:10,row:2};
+const list=(p,skus,review=[])=>options.customerOptions(p,skus,review).groups.flatMap(g=>g.options);
+assert(list(P,[sample,whole]).find(x=>x.pack==="分装").weight===12.5,"exact independent SKU H");
+assert(list(P,[{...sample,status:"Draft",price:"",weight:7},whole]).find(x=>x.pack==="分装").weight===7,"exact private draft may have actual entered weight even while price is an example");
+assert(list(P,[sample,{...sample,id:"DUP",weight:99,row:3},whole]).find(x=>x.pack==="分装").weight===undefined,"ambiguous duplicate no guessed weight");
+const pending={...P,spec:"蓝色：分装@待核实、整卷@5m"};
+assert(list(pending,[sample,whole],[{parentId:"P",style:"蓝色",sampleSpec:"50cm",fullPackage:"整卷",fullSpec:"5m"}]).find(x=>x.spec==="50cm").weight===undefined,"research-only option has unknown weight when exact match absent");
+const displayCode=src.slice(src.indexOf("function previewTotals"),src.indexOf("function previewBag"));
+const calls=[];
+const display=new Function("window","data","discounts","letterFee","msg","money","esc","qtyOptions",displayCode+";return {previewTotals,totalHTML,lineHTML,weightHTML}")(
+ {RitaOrderWeight:helper},{pricingConfig:{boxWeightG:300}},
+ rows=>({subtotal:rows.reduce((n,x)=>n+x.cents*x.qty,0),discount:0}),
+ rows=>{calls.push(rows);return 399},(en,zh)=>zh,n=>"$"+n,String,n=>String(n));
+const input=[{name:"A",parent:"P",style:"蓝",pack:"分装",spec:"100cm",price:3,weight:10,qty:3}];
+const totals=display.previewTotals(input,"letter");
+assert(totals.shipping===3.99&&totals.total===12.99&&calls.length===1&&totals.orderWeight.estimatedTotalWeightG===330,"financial shipping formula unchanged while weight included");
+assert(display.totalHTML(totals).includes("邮寄预估总重")&&display.totalHTML(totals).includes("330 g")&&display.totalHTML(totals).includes("300 g"),"checkout and order detail display weight summary");
+assert(src.includes("weightHTML(o.total.orderWeight,true)")&&src.includes("totalHTML(o.total)"),"order list and order details include snapshot");
+assert(display.lineHTML(input[0],0,false).includes("10 g"),"known line weight");
+assert(display.lineHTML({...input[0],weight:0},0,false).includes("单件重量待确认"),"unknown line weight label");
+const pickup=display.previewTotals(input,"pickup");assert(pickup.shipping===0&&pickup.orderWeight.boxWeightG===0&&display.totalHTML(pickup).includes("自提（不含邮寄箱）"),"pickup weight and unchanged shipping");
+console.log("PASS weight arithmetic: exact qty, box defaults/configuration, pickup no box, unknown item counts/partial estimates, exact SKU identity, price/shipping unchanged, checkout/list/detail snapshots");
