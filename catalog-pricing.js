@@ -1,5 +1,5 @@
 // Private pricing edits use existing SKU input cells; computed formulas are never overwritten.
-export const PRICE_FIELDS=Object.freeze({priceOverride:"F",purchaseRmb:"N",packTotal:"O",saleQuantity:"P",unit:"Q"});
+export const PRICE_FIELDS=Object.freeze({priceOverride:"F",purchaseRmb:"N",packTotal:"O",saleQuantity:"P",unit:"Q",weight:"H",weightSource:"Z"});
 export const PRICE_UNITS=Object.freeze(["cm","mm","m","枚","张","片","个","页","本","套","盒","包","pcs"]);
 const has=(v)=>v!==""&&v!==null&&v!==undefined;
 const clean=v=>String(v??"").trim();
@@ -10,8 +10,10 @@ export const sameSpecIdentity=(a,b)=>normalizeSpecIdentity(a)===normalizeSpecIde
 export const priceKey=o=>JSON.stringify([norm(o.style),clean(o.pack),normalizeSpecIdentity(o.spec)]);
 export function priceValue(k,v){
  if(v==="")return "";
+ if(k==="weightSource"){if(typeof v!=="string"||!["manual","estimated"].includes(v))throw Error("重量来源无效");return v;}
  if(k==="unit"){if(typeof v!=="string"||!PRICE_UNITS.includes(v))throw Error("数量单位无效");return v;}
  if(typeof v!=="number"||!Number.isFinite(v)||v<=0||v>1000000)throw Error("价格或数量须为正数");
+ if(k==="weight"&&Math.abs(v*10-Math.round(v*10))>1e-6)throw Error("重量最多一位小数（克）");
  if((k==="priceOverride"||k==="purchaseRmb")&&Math.abs(v*100-Math.round(v*100))>1e-6)throw Error("金额最多两位小数");
  return v;
 }
@@ -23,6 +25,7 @@ export function validatePriceTuple(values,pack){
  const {purchaseRmb,packTotal,saleQuantity,unit,priceOverride}=values;
  if(has(packTotal)&&has(saleQuantity)&&Number(saleQuantity)>Number(packTotal))throw Error("售卖量不能大于包装总量");
  if(pack!=="分装"&&has(packTotal)&&has(saleQuantity)&&Number(packTotal)!==Number(saleQuantity))throw Error("完整包装售卖量必须等于包装总量");
+ if(Object.hasOwn(values,"weight")&&Object.hasOwn(values,"weightSource")&&!has(values.weight)&&has(values.weightSource))throw Error("重量为空时不能设置来源");
  return values;
 }
 export function autoPrice(v,pack,cfg){
@@ -61,7 +64,7 @@ export function parsePending(raw){
   const changes=checkedPriceChanges(r.changes);if(!Object.keys(changes).length)throw Error("待同步定价为空");
   const expected=r.expected?checkedPriceChanges(r.expected):{};
   const previousId=typeof r.previousId==="string"&&r.previousId.length<=200?r.previousId:"";
-  return {style:norm(r.style),pack:clean(r.pack),spec:clean(r.spec),changes,expected,previousId};
+  return {style:norm(r.style),pack:clean(r.pack),spec:clean(r.spec),changes,expected,previousId,...(r.allowWeightEstimate===true?{allowWeightEstimate:true}:{})};
  });
 }
 export function serializePending(rows){
@@ -70,6 +73,7 @@ export function serializePending(rows){
  return raw;
 }
 export function pendingCanApply(pending,sku){
+ if(pending.changes.weightSource==="estimated"&&isManualWeight(sku)&&pending.allowWeightEstimate!==true)return false;
  for(const [k,v] of Object.entries(pending.changes)){
   if(sku[k]===v)continue;
   // A saved edit tied to an existing SKU may replace only the exact expected value.
@@ -77,4 +81,24 @@ export function pendingCanApply(pending,sku){
   if(!has(sku[k]))continue;return false;
  }
  return true;
+}
+
+// Weight is an independent measured anchor/estimated partner, never a shared
+// series total. Count units only match the same count unit; lengths convert.
+export const isManualWeight=v=>typeof v?.weight==="number"&&v.weight>0&&Number.isFinite(v.weight)&&v.weightSource!=="estimated";
+const gramsValid=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000;
+function physicalQuantity(n,u){
+ if(typeof n!=="number"||!Number.isFinite(n)||n<=0||!PRICE_UNITS.includes(u))return null;
+ const factors={cm:10,mm:1,m:1000};
+ return Object.hasOwn(factors,u)?{family:"length",n:n*factors[u]}:{family:u,n};
+}
+const physicalEqual=(a,b)=>!!a&&!!b&&a.family===b.family&&Math.abs(a.n-b.n)<1e-6;
+export function derivePairedWeight(sample,full,anchor){
+ if(!sample||!full||!["sample","full"].includes(anchor))return null;
+ const a=physicalQuantity(sample.saleQuantity,sample.unit),st=physicalQuantity(sample.packTotal,sample.unit),b=physicalQuantity(full.saleQuantity,full.unit),ft=physicalQuantity(full.packTotal,full.unit);
+ if(!a||!b||!physicalEqual(st,ft)||!physicalEqual(b,ft)||a.family!==b.family||a.n>b.n)return null;
+ const measured=anchor==="sample"?sample.weight:full.weight;if(!gramsValid(measured))return null;
+ const result=anchor==="sample"?measured*b.n/a.n:measured*a.n/b.n;
+ if(!gramsValid(result))return null;
+ return Math.max(.1,Math.round(result*10)/10);
 }
