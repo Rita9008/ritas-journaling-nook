@@ -31,6 +31,7 @@ export function autoPrice(v,pack,cfg){
  return [0,50,80,100].map(t=>base+t).find(t=>t>=cents)/100;
 }
 export function pricingMatch(option,options,skus){
+ skus=skus.filter(s=>!s.customSplitSourceId);
  const pack=clean(option.pack),style=norm(option.style),exact=skus.filter(s=>norm(s.style)===style&&clean(s.pack)===pack&&clean(s.spec)===clean(option.spec));
  if(exact.length===1)return {sku:exact[0],exact:true};
  if(exact.length>1)return {sku:null,ambiguous:true,exact:false};
