@@ -136,7 +136,7 @@ async function editProduct(x,sku,render){
 async function editMainOptions(x,render){
  const root=$("editPanel");root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20261231-options2"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20261231-price1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20261231-options3"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20261231-price1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.parseMainOptions(x.style,x.spec,existing);
  let draft=copyDraft(initial);
@@ -144,7 +144,7 @@ async function editMainOptions(x,render){
  const detailKeys=Object.keys(detailModel.DETAIL_FIELDS);
  const styleKey=detailModel.detailStyle;
  const detailsOf=(r)=>Object.fromEntries(detailKeys.map(k=>[k,r?.[k]||""]));
- function attachDetails(rows,prior=confirmed,research=[]){return rows.map(r=>{const old=prior.find(d=>styleKey(d.style)===styleKey(r.style)),candidate=detailModel.matchResearchDetail(research,r.style,rows.map(q=>q.style));return {...r,...Object.fromEntries(detailKeys.map(k=>[k,old?.[k]||candidate?.[k]||""])),manualCost:old?.manualCost||"",manualSample:old?.manualSample||"",manualTotal:old?.manualTotal||""};});}
+ function attachDetails(rows,prior=confirmed,research=[]){return rows.map(r=>{const old=prior.find(d=>styleKey(d.style)===styleKey(r.style)),candidate=detailModel.matchResearchDetail(research,r.style,rows.map(q=>q.style));return {...r,...Object.fromEntries(detailKeys.map(k=>[k,(["","待核实","待确认","未能成功识别，需手动核实","未能成功识别"].includes(String(old?.[k]??"").trim())?candidate?.[k]||old?.[k]||"":old[k])])),manualCost:old?.manualCost||"",manualSample:old?.manualSample||"",manualTotal:old?.manualTotal||""};});}
  draft.rows=attachDetails(draft.rows);
  const detailFingerprint=()=>JSON.stringify(draft.rows.map(r=>({style:styleKey(r.style),...detailsOf(r)})).filter(r=>detailKeys.some(k=>r[k])));
  const initialDetailFingerprint=detailFingerprint();
