@@ -103,7 +103,7 @@ main .row>input.grow{width:auto;min-width:120px}
 #inventoryWorkspace .inv-adjust-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,.8fr)}
 #inventoryWorkspace .inv-split-fields,#inventoryWorkspace .inv-custom-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 #inventoryWorkspace .inv-custom-fields>label:first-child,#inventoryWorkspace .inv-custom-fields>label:last-child{grid-column:1/-1}
-#inventoryWorkspace table select{min-width:135px}
+#inventoryWorkspace table select{min-width:0;max-width:100%}
 #inventoryWorkspace table button{min-height:36px;margin-top:5px}
 #inventoryWorkspace .panel{min-width:0;max-width:100%}
 @media(max-width:900px){main .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -470,7 +470,7 @@ if(active==="products"){
  $("results").onclick=e=>{const step=e.target.closest("[data-page-step]");if(step&&!step.disabled){if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex+=Number(step.dataset.pageStep);pendingAnchor=null;render({reset:true});$("results").scrollIntoView({block:"start",behavior:"auto"});return;}const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",id=b.dataset.edit||b.dataset.sync;if(id)void openFreshCatalogProduct(id,sku,render,!!b.dataset.sync);};render();if(catalogLive&&Date.now()-catalogReadAt>1500)setTimeout(()=>refreshVisibleCatalog(),0);
  import("/inventory-core.js?v=20270101-history1").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
  }
-if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-publicready1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
+if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-stockentry2").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){
  let price=null,manualRate=false;const node=$("studioConfigStatus"),type=$("ptype");
  const calc=()=>{
