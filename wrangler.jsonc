@@ -13,7 +13,8 @@
       "/api/admin",
       "/api/admin/*",
       "/api/homepage",
-      "/api/catalog-sort"
+      "/api/catalog-sort",
+      "/api/catalog-details"
     ]
   },
   "durable_objects": {
