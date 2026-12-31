@@ -15,9 +15,9 @@ const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[8
 async function fingerprint(body){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(sortJson(body))));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function logsFor(state,id){return state.logRows.slice(1).filter(r=>typeof r[0]==="string"&&r[0].startsWith(id+":"))}
 function getReceipt(state,id,fp){
- const rows=logsFor(state,id);if(!rows.length)return null;
+ const rows=logsFor(state,id).sort((a,b)=>Number(a[0].slice(id.length+1))-Number(b[0].slice(id.length+1)));if(!rows.length)return null;
  const notes=rows.map(r=>readNote(r[9]));
- if(notes.some(n=>!n||n.operationId!==id||typeof n.fingerprint!=="string")||new Set(notes.map(n=>n.fingerprint)).size!==1||!notes[0].summary||rows.length!==notes[0].eventCount||new Set(rows.map(r=>r[0])).size!==rows.length)throw err(409,"库存流水不完整，请核实 Stock_Log；不要重复提交");
+ if(notes.some(n=>!n||n.operationId!==id||typeof n.fingerprint!=="string"||n.eventCount!==rows.length)||new Set(notes.map(n=>n.fingerprint)).size!==1||!notes[0].summary||rows.some((r,i)=>r[0]!==id+":"+i))throw err(409,"库存流水不完整，请核实 Stock_Log；不要重复提交");
  if(fp&&notes[0].fingerprint!==fp)throw err(409,"该操作编号已用于其他调整，请先核实原流水");
  return {operationId:id,summary:notes[0].summary,events:rows.map(r=>({id:r[2],event:r[3],delta:cell(r[4]),before:cell(r[5]),after:cell(r[6])})),status:"recorded"};
 }
@@ -72,10 +72,12 @@ export function createInventoryApi({sheets,parseGrid,out}){
   const start=state.logRows.length+1,end=start+plan.events.length-1;
   if(end>meta.log.gridProperties.rowCount)req.push({appendDimension:{sheetId:logSheet,dimension:"ROWS",length:end-meta.log.gridProperties.rowCount}});
   const now=new Date().toISOString();
-  for(const [i,e] of plan.events.entries()){
-   const note=JSON.stringify({operationId:id,fingerprint:fp,eventCount:plan.events.length,summary:plan.summary,details:e.note});
-   req.push(write(logSheet,start+i,0,[id+":"+i,now,e.skuId,e.type,e.delta,e.before,e.after,"","inventory_admin",note]));
-  }
+  const logRows=plan.events.map((e,i)=>{
+   const note=JSON.stringify({operationId:id,fingerprint:fp,eventCount:plan.events.length,...(i===0?{summary:plan.summary}:{}),details:e.note});
+   if(note.length>45000)throw err(413,"库存流水单条备注过大；请减少本次记录数量");
+   return {values:[id+":"+i,now,e.skuId,e.type,e.delta,e.before,e.after,"","inventory_admin",note].map(rowData)};
+  });
+  req.push({updateCells:{range:{sheetId:logSheet,startRowIndex:start-1,endRowIndex:end,startColumnIndex:0,endColumnIndex:10},rows:logRows,fields:"userEnteredValue"}});
   return req;
  }
  function verify(state,plan,id,fp){
@@ -90,7 +92,7 @@ export function createInventoryApi({sheets,parseGrid,out}){
    if(request.method!=="POST")throw err(405,"Method not allowed");
    if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw err(403,"禁止跨站写入");
    if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw err(415,"需要 JSON");
-   const raw=await request.text();if(raw.length>110000)throw err(413,"请求过大");
+   const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>1700000)throw err(413,"批量审核数据过大，请分组（每次最多 1000 个 SKU）");
    let body;try{body=JSON.parse(raw)}catch{throw err(400,"无效 JSON")}
    const id=body?.operationId;if(!uuid(id))throw err(400,"缺少有效的操作编号");
    const fp=await fingerprint(body),first=await read(env),duplicate=getReceipt(first,id,fp);
@@ -100,8 +102,9 @@ export function createInventoryApi({sheets,parseGrid,out}){
    // Re-read before committing. Sheets provides no atomic compare-and-swap across external editors.
    if(plan.created){const c=plan.created;if(!await checkFormula(env,c.template.row))throw err(409,"源 SKU 的 E/M/T/U 定价公式与已核实模板不一致，先核实原公式；未创建新规格");c.expectedPrice=c.priceOverride===""?autoPrice(c,"分装",first.pricingConfig):c.priceOverride;if(typeof c.expectedPrice!=="number"||!Number.isFinite(c.expectedPrice)||c.expectedPrice<=0)throw err(409,"自动定价配置未核实；请先审核配置或填写手动售价");}
    const second=await read(env);if(signature(first)!==signature(second))throw err(409,"表格在操作确认期间变化，请重新读取库存并确认");
-   const requests=build(second,plan,meta,id,fp);
-   try{await sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});}catch{throw err(502,"写入结果未知，流水编号 "+id+"。请先查流水并刷新核对，不要重试。");}
+   const requests=build(second,plan,meta,id,fp),payload=JSON.stringify({requests});
+   if(new TextEncoder().encode(payload).byteLength>1850000)throw err(413,"本次库存变更过多，请减少选择后分批审核；尚未写入库存");
+   try{await sheets(env,":batchUpdate",{method:"POST",body:payload});}catch{throw err(502,"写入结果未知，流水编号 "+id+"。请先查流水并刷新核对，不要重试。");}
    let fresh;try{fresh=await read(env)}catch{throw err(502,"操作已发送但回读失败，流水编号 "+id+"。请先查询流水，不要重试。");}
    const receipt=verify(fresh,plan,id,fp);
    if(plan.created){const s=fresh.skus.find(x=>x.id===plan.created.id);let formulasOk=false;try{formulasOk=await checkFormula(env,s.row)}catch{}if(!formulasOk)throw err(409,"已记录新分装，但公式回读不一致或未确认，请核实操作 "+id+"，不要重复创建");}
