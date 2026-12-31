@@ -10,17 +10,20 @@ const styleList=p=>String(p.style??"").split(/[|｜]/).map(norm).filter(Boolean)
 const knownPrice=x=>typeof x.price==="number"&&Number.isFinite(x.price)&&x.price>0;
 const knownStock=x=>Number.isSafeInteger(x.stock)&&x.stock>=0;
 const safeImage=v=>{if(window.RitaCustomerPresentation?.imageURL)return window.RitaCustomerPresentation.imageURL(v);try{const u=new URL(v);return u.protocol==="https:"?u.href:""}catch{return ""}};
+const disabledSale=v=>["不售卖","不分装","不销售","不单卖","not sold","n/a"].includes(String(v??"").trim().toLowerCase());
+function mainDeclarations(p,flat){const result=new Map();for(const group of String(p.spec||"").split(/[|｜]/)){const m=group.trim().match(/^([^：:]+)[：:](.+)$/);if(!m)continue;let key=norm(m[1]);if(flat&&wholeLabels.has(key))key="__whole__";const items=m[2].split("、").map(v=>v.trim().match(/^([^@]+)@(.+)$/)).filter(Boolean);if(items.length)result.set(key,{sample:items.find(v=>v[1].trim()==="分装"),full:items.find(v=>v[1].trim()!=="分装")});}return result;}
 function groupOptions(p,rows){
  const styles=styleList(p),flat=styles.some(s=>wholeLabels.has(s))&&styles.some(s=>!wholeLabels.has(s)&&!["分装","整卷","整本","整盒"].includes(s));
  const onlyPackageAliases=styles.length&&styles.every(s=>["分装","整卷","整本","整盒","整包","完整包装（待确认）"].includes(s));
  const order=flat?styles.filter(s=>!wholeLabels.has(s)).concat("__whole__"):styles.length&&!onlyPackageAliases?styles:[""];
- const map=new Map(order.map(s=>[s,[]])),excluded=[];
+ const map=new Map(order.map(s=>[s,[]])),excluded=[],declared=mainDeclarations(p,flat);
  for(const x of rows){
   if(x.parent!==p.id)continue;
   if(x.customSplitSourceId&&!x.customSplitValid){excluded.push(x);continue;}
   const style=norm(x.style);
   const key=flat&&!style&&x.pack==="整包"?"__whole__":style;
   if(!map.has(key)){excluded.push(x);continue;}
+  const saved=declared.get(key);if(saved&&!x.customSplitSourceId&&!(x.pack==="分装"?saved.sample:saved.full?.[1]?.trim()===x.pack)){excluded.push(x);continue;}
   map.get(key).push(x);
  }
  return {groups:[...map].map(([key,options])=>({key,options:options.sort((a,b)=>(a.pack==="分装"?0:1)-(b.pack==="分装"?0:1)||a.row-b.row)})),excluded,flat};
@@ -38,7 +41,7 @@ function customerOptions(p,skus,review){
   const parsed=String(p.spec||"").split(/[|｜]/).map(g=>g.trim().match(/^([^：:]+)[：:](.+)$/)).filter(Boolean);
   const group=parsed.length===1&&norm(parsed[0][1])===named[0]?parsed[0]:null;
   if(group){const items=group[2].split("、").map(v=>v.trim().match(/^([^@]+)@(.+)$/)).filter(Boolean),s=items.find(v=>v[1].trim()==="分装"),f=items.find(v=>v[1].trim()!=="分装");
-   candidates=s&&f?[{...candidates[0],style:named[0],sampleSpec:s[2].trim(),fullPackage:f[1].trim(),fullSpec:f[2].trim(),fromMain:true}]:[];
+   candidates=s||f?[{...candidates[0],style:named[0],sampleEnabled:!!s,fullEnabled:!!f,sampleSpec:s?.[2]?.trim()||"",fullPackage:f?.[1]?.trim()||"完整包装（待确认）",fullSpec:f?.[2]?.trim()||"",fromMain:true}]:[];
   }else candidates=[];
  }
  const groups=new Map();
@@ -61,14 +64,13 @@ function customerOptions(p,skus,review){
  if(candidates.length){
   // MAIN is the owner's current working record. Keep every populated known specification,
   // use research only for blank/unknown values, never undo a manual edit.
-  const current=new Map();
-  for(const group of String(p.spec||"").split(/[|｜]/)){const m=group.trim().match(/^([^：:]+)[：:](.+)$/);if(!m)continue;let key=norm(m[1]);if(baseline.flat&&wholeLabels.has(key))key="__whole__";const values=m[2].split("、").map(v=>v.trim().match(/^([^@]+)@(.+)$/)).filter(Boolean);current.set(key,{sample:values.find(v=>v[1].trim()==="分装"),full:values.find(v=>v[1].trim()!=="分装")});}
+  const current=mainDeclarations(p,baseline.flat);
   const known=v=>!["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(String(v??"").trim());
-  candidates=candidates.map(r=>{const key=baseline.flat&&wholeLabels.has(r.style)?"__whole__":norm(r.style),saved=current.get(key);if(!saved)return r;const sample=saved.sample?.[2]?.trim(),full=saved.full?.[2]?.trim(),pack=saved.full?.[1]?.trim();return {...r,sampleSpec:known(sample)?sample:r.sampleSpec,fullPackage:pack&&pack!=="完整包装（待确认）"?pack:r.fullPackage,fullSpec:known(full)?full:r.fullSpec,fromMain:!!(known(sample)&&known(full))};});
+  candidates=candidates.map(r=>{const key=baseline.flat&&wholeLabels.has(r.style)?"__whole__":norm(r.style),saved=current.get(key);if(!saved)return r;const sample=saved.sample?.[2]?.trim(),full=saved.full?.[2]?.trim(),pack=saved.full?.[1]?.trim();return {...r,sampleEnabled:!!saved.sample,fullEnabled:!!saved.full,sampleSpec:known(sample)?sample:r.sampleSpec,fullPackage:pack&&pack!=="完整包装（待确认）"?pack:r.fullPackage,fullSpec:known(full)?full:r.fullSpec,fromMain:(!saved.sample||known(sample))&&(!saved.full||known(full))};});
   for(const r of candidates){
    if(baseline.flat&&wholeLabels.has(r.style)){add("__whole__",r.fullPackage||"整包",r.fullSpec,r.fromMain?"recorded":"review");continue}
-   add(r.style,"分装",r.sampleSpec,r.fromMain?"recorded":"review");
-   if(!baseline.flat)add(r.style,r.fullPackage||"完整包装（待确认）",r.fullSpec,r.fromMain?"recorded":"review");
+   if(r.sampleEnabled!==false&&!disabledSale(r.sampleSpec))add(r.style,"分装",r.sampleSpec,r.fromMain?"recorded":"review");
+   if(!baseline.flat&&r.fullEnabled!==false&&!disabledSale(r.fullSpec))add(r.style,r.fullPackage||"完整包装（待确认）",r.fullSpec,r.fromMain?"recorded":"review");
   }
   // Preserve existing named variants missing from a partial draft; do not resurrect an old default when named variants exist.
   for(const g of baseline.groups)if(!groups.has(g.key)&&(g.key||!groups.size||groups.has("")))for(const x of g.options)if(!x.customSplitSourceId)add(g.key,x.pack,x.spec,"recorded");
