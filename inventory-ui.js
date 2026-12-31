@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-publishonce2";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-sheetread1";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -294,5 +294,16 @@ export async function mountInventory(root,focusId=""){
   catch(e){state=null;message("无法连接库存："+e.message)}
   finally{busy=false;if(root.isConnected&&q("invRefresh")){q("invRefresh").disabled=false;render()}}
  }
+ // A sheet edit is a read-only live update, not a new sync/price write. Don't
+ // redraw or discard anything while the owner is entering inventory or selecting rows.
+ let polling=false;
+ const idle=()=>root.isConnected&&state&&!busy&&!uncertain&&!activeStock&&!queue.size&&!reviewEdits.size&&!reviewSelection.size&&!(typeof document!=="undefined"&&(document.hidden||root.contains?.(document.activeElement)&&document.activeElement?.matches?.("input,select,textarea")));
+ const fingerprint=x=>JSON.stringify([x.products,x.skus,x.pricingConfig,x.recentLogs]);
+ async function poll(){
+  if(polling||!idle())return;polling=true;try{const fresh=await api();if(!idle())return;if(!Array.isArray(fresh.products)||!Array.isArray(fresh.skus)||!Array.isArray(fresh.recentLogs))throw Error("数据格式无效");
+   const changed=fingerprint(state)!==fingerprint(fresh);if(changed){state=fresh;indexState();render();message("表格最新数据已读取 · "+new Date(fresh.date).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));}
+  }catch(e){if(idle())message("最新表格暂未读到，请刷新核对。");}finally{polling=false;}
+ }
  q("invRefresh").onclick=refresh;await refresh();
+ const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);return;}void poll();},15000);timer.unref?.();
 }
