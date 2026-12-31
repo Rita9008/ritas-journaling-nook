@@ -10,8 +10,8 @@ const missing={id:"sku4",parent:p3.id,style:"和纸",pack:"分装",spec:"100cm",
 const data={date:"2026-12-31T18:00:00Z",products:[p,p2,p3],skus:[s,s2,mismatch,missing,{...s,id:"skuHidden",parent:p2.id,status:"Active"}]};
 const pub=buildLiveCatalog(data),owner=buildLiveCatalog(data,{owner:true});
 assert.equal(pub.items.length,2);assert.equal(pub.items[0].options.length,1);assert.equal(pub.items[0].options[0].stock,0);
-assert.equal(pub.items[1].options.length,0);assert.equal(pub.items[1].legacySeriesStock,50);
-assert.equal(pub.items[0].legacySeriesPrice,6);assert.equal(pub.items[0].legacySeriesStock,8);
+assert.equal(pub.items[1].options.length,0);assert.ok(!("legacySeriesStock" in pub.items[1]));
+assert.ok(!("legacySeriesPrice" in pub.items[0]));assert.ok(!("legacySeriesStock" in pub.items[0]));assert.equal(owner.items[0].legacySeriesPrice,6);assert.equal(owner.items[0].legacySeriesStock,8);
 assert.equal(owner.items[0].options[0].price,6.8);assert.equal(owner.items[0].options[0].stock,1);
 assert.equal(owner.items[0].options[0].status,"Draft");assert.equal(owner.items[0].options[0].publicVisible,false);
 assert.equal(owner.items[2].options[1].price,null);assert.equal(owner.items[2].options[1].stock,null);
