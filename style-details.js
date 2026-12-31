@@ -57,3 +57,11 @@ export function suggestedPricing(row,sampleSpec,fullSpec,config={rate:4.6,sample
  const fraction=manualFraction!==null?(manualFraction>0&&manualFraction<=1?manualFraction:null):a&&b&&a.unit===b.unit&&a.n<=b.n?a.n/b.n:null;
  return {purchase:r,full:(b||fraction!==null)?roundPrice(r*full/rate):null,sample:fraction===null?null:roundPrice(r*sample*fraction/rate),rate};
 }
+
+// A sole default research row may describe a sole user-named current variant.
+// It supplies only research details; it never changes the confirmed variant name.
+export function matchResearchDetail(reviews,style,styles){
+ const rows=Array.isArray(reviews)?reviews:[],target=detailStyle(style),names=[...new Set(styles.map(detailStyle))];
+ return rows.find(r=>detailStyle(r.style)===target)||
+  (names.length===1&&names[0]===target&&rows.length===1&&detailStyle(rows[0].style)==="默认款"?rows[0]:null);
+}
