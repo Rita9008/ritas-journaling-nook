@@ -20,3 +20,12 @@ assert.ok(!("mainSpec" in pub.items[0]));assert.ok(!("status" in pub.items[0].op
 const duplicate=buildLiveCatalog({...data,skus:[...data.skus,{...s2,id:"SKU5"}]});
 assert.equal(duplicate.items[0].options.length,0);
 console.log("Live catalog: public projection and owner reconciliation fixtures passed.");
+
+const edited=buildLiveCatalog({...data,products:[{...p,name:"Paper revised",image:"https://example.com/new.jpg"},p2,{...p3,status:"Hidden"}],skus:data.skus.map(x=>x.id==="SKU1"?{...x,status:"Active",price:7.5,stock:12}:x)});
+assert.equal(edited.items.length,1);
+assert.equal(edited.items[0].name,"Paper revised");
+assert.equal(edited.items[0].image,"https://example.com/new.jpg");
+assert.equal(edited.items[0].options.find(x=>x.id==="SKU1").price,7.5);
+assert.equal(edited.items[0].options.find(x=>x.id==="SKU1").stock,12);
+assert.ok(!edited.items.some(x=>x.id==="Molinta_002"));
+console.log("Live catalog: modified MAIN/SKU values reflected without a code deploy.");
