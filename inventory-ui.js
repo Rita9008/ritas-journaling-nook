@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-publishonce1";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-publishonce2";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -102,8 +102,13 @@ export async function mountInventory(root,focusId=""){
   const s=lookup(session.id);if(!s)return;
   const parsed=inventoryStockInput(el.value);
   let changed=false;
-  if(parsed.kind==="valid"&&parsed.value!==session.start){
-   const previous=shownStock(s);cleanEdit(s,"stockRaw",parsed.value);reviewSelection.add(s.id);reviewNotes.delete(s.id);session.mutated=true;changed=previous!==parsed.value;
+  if(parsed.kind==="valid"){
+   const previous=shownStock(s),wasSelected=reviewSelection.has(s.id);
+   // Typing the same stock number is an intentional count, not an accidental focus.
+   // Select it for one-step publishing even though the numeric cell needs no write.
+   const restored=parsed.value===session.start?restoreStockSession(session):false;
+   if(parsed.value!==session.start)cleanEdit(s,"stockRaw",parsed.value);
+   reviewSelection.add(s.id);reviewNotes.delete(s.id);session.mutated=true;changed=previous!==parsed.value||!wasSelected||restored;
   }else changed=restoreStockSession(session);
   if(changed){repaint(s,el.closest?.("[data-review-row]"));reviewSummary();}
  }
