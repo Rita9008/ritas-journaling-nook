@@ -1,5 +1,5 @@
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -65,6 +65,7 @@ export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
  if(url.pathname==="/api/catalog-sort")return storeSortCatalog(request,env);
+ if(url.pathname==="/api/catalog-details")return storeCatalogDetails(request,env);
  if(adminPath(url.pathname))return handleAdmin(request,env,url);
  if(url.pathname!=="/api/surprise-quota")return env.ASSETS.fetch(request);
  if(!["GET","POST"].includes(request.method))return json({error:"method"},405);
