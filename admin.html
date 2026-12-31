@@ -206,7 +206,7 @@ function openSkuSyncPanel(product,render){
 async function editMainOptions(x,render){
  const root=$("editPanel");root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20261231-options4"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20261231-price2")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20261231-options4"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20261231-syncnorm1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.parseMainOptions(x.style,x.spec,existing);
  let draft=copyDraft(initial);
@@ -389,7 +389,7 @@ async function editMainOptions(x,render){
   if(!Object.keys(changes).length&&!pricingEdits.length){msg.textContent="没有更改";return;}
   if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次保存商品资料和所选定价输入；不改变库存、SKU编号或计算公式。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续使用本后台预检同步。":"")))return;
   catalogBusy=true;const save=$("saveEdit");save.disabled=true;msg.textContent="正在保存并回读核实…";
-  try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected,pricingEdits,discardPendingKeys});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();if(changed||Object.hasOwn(changes,"pendingPricing"))setTimeout(()=>{if(active==="products"&&$("editPanel")===root){const p=SNAP.products.find(r=>r.id===x.id);if(p)openSkuSyncPanel(p,render);}},0);}}
+  try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected,pricingEdits,discardPendingKeys});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();if(changed||Object.hasOwn(changes,"pendingPricing"))setTimeout(()=>{if(active==="products"&&$("editPanel")===root&&root.optionEditorToken===token){const p=SNAP.products.find(r=>r.id===x.id);if(p)openSkuSyncPanel(p,render);}},0);}}
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
   finally{catalogBusy=false;}
  };
