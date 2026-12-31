@@ -27,7 +27,9 @@ function groupOptions(p,rows){
 }
 const msg=(en,zh)=>t(en,zh);
 const samplePrice=2.5,fullPrice=12;
-const exact=(a,b)=>String(a??"").trim().toLowerCase()===String(b??"").trim().toLowerCase();
+// Same formatting-only identity as catalog-pricing.js; no unit/quantity conversion.
+const identity=v=>String(v??"").trim().normalize("NFKC").replace(/\s+/g,"");
+const exact=(a,b)=>identity(a)===identity(b);
 function customerOptions(p,skus,review){
  const baseline=groupOptions(p,skus); let candidates=review.filter(x=>x.parentId===p.id);
  const named=styleList(p).filter(v=>!["分装","整卷","整本","整盒","整包","完整包装（待确认）"].includes(v));
@@ -42,7 +44,8 @@ function customerOptions(p,skus,review){
  const groups=new Map();
  function add(key,pack,spec,source){
   key=key==="__whole__"?key:norm(key);
-  const recorded=skus.filter(x=>x.parent===p.id&&norm(x.style)===(key==="__whole__"?"":key)&&x.pack===pack&&exact(x.spec,spec)&&x.status==="Active"&&knownPrice(x));
+  const candidates=skus.filter(x=>x.parent===p.id&&norm(x.style)===(key==="__whole__"?"":key)&&x.pack===pack&&exact(x.spec,spec));
+  const recorded=candidates.length===1?candidates.filter(x=>x.status==="Active"&&knownPrice(x)&&(source==="custom"?!!x.customSplitSourceId:!x.customSplitSourceId)):[];
   // A price is trustworthy only for one exact recorded active SKU with exactly matching specification.
   const match=recorded.length===1&&String(spec??"").trim()&&!/待|未能|未知|pending|unknown/i.test(spec)?recorded[0]:null;
   const x={...match,id:JSON.stringify([p.id,key,pack,spec]),pack,spec,style:key==="__whole__"?"":key,price:match?.price??(pack==="分装"?samplePrice:fullPrice),example:!match,source,weight:match?.weight,image:match?.image};
