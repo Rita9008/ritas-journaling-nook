@@ -139,7 +139,7 @@ detail=function(id){
 
 // The customer preview reuses the store's visual components but never calls the
 // normal order checkout, persistence, payment, inventory, or quota handlers.
-let delivery="pickup",pickupDate="",pickupHour="";
+let delivery="pickup",pickupDate="",pickupHour="",previewName="Example customer",previewAddress="123 Example Street, Ancaster, ON",previewNote="",previewPayment="emt";
 const qtyOptions=(n,max=99)=>Array.from({length:max},(_,i)=>'<option value="'+(i+1)+'" '+(i+1===n?"selected":"")+'>'+(i+1)+'</option>').join("");
 function previewAdd(p,key,x,qty){
  if(!data||!Number.isSafeInteger(qty)||qty<1||qty>99)return;
@@ -167,8 +167,10 @@ function previewBag(){
  $("content").querySelectorAll("[data-preview-qty]").forEach(b=>b.onchange=()=>{cart[+b.dataset.previewQty].qty=+b.value;render();previewBag()});
  $("previewOrderList").onclick=previewOrders;
  if(!cart.length)return;
- $("checkoutPanel").innerHTML='<form id="orderForm"><h3>'+msg("Delivery method","交付方式")+'</h3><div class="delivery-options">'+[["pickup",msg("Pickup","自提"),msg("Free · Ancaster","免费 · Ancaster")],["letter",msg("Untracked letter","无追踪信件"),msg("From $3.99","起步 $3.99")],["courier",msg("Tracked courier","有追踪快递"),msg("Ontario · $10 flat","安省 · 固定 $10")]].map(([k,a,b])=>'<button type="button" data-preview-method="'+k+'"><b>'+a+'</b><small>'+b+'</small></button>').join("")+'</div><div id="pickupFields" class="pickup-fields"><label>'+msg("Pickup date","自提日期")+'<input type="date" id="pickupDate"></label><label>'+msg("Pickup time","自提时段")+'<select id="pickupTime"></select></label></div><p id="pickupHelp" class="muted">'+msg("Toronto time · 10:00–17:00; slots at or before now + 2 hours are unavailable.","多伦多时间 · 10:00–17:00，当前时间＋2小时及以前的时段不可选。")+'</p><p id="previewShip" class="muted">'+msg("Ontario shipping estimate only; no personal address needed.","仅模拟安省运费，无需填写私人地址。")+'</p><div id="previewSummaryTotals"></div><button class="primary submit-order" type="submit">'+msg("Create preview order","生成模拟订单")+'</button></form>';
+ $("checkoutPanel").innerHTML='<form id="orderForm"><h3>'+msg("Delivery method","交付方式")+'</h3><div class="delivery-options">'+[["pickup",msg("Pickup","自提"),msg("Free · Ancaster","免费 · Ancaster")],["letter",msg("Untracked letter","无追踪信件"),msg("From $3.99","起步 $3.99")],["courier",msg("Tracked courier","有追踪快递"),msg("Ontario · $10 flat","安省 · 固定 $10")]].map(([k,a,b])=>'<button type="button" data-preview-method="'+k+'"><b>'+a+'</b><small>'+b+'</small></button>').join("")+'</div><div id="pickupFields" class="pickup-fields"><label>'+msg("Pickup date","自提日期")+'<input type="date" id="pickupDate"></label><label>'+msg("Pickup time","自提时段")+'<select id="pickupTime"></select></label></div><p id="pickupHelp" class="muted">'+msg("Toronto time · 10:00–17:00; slots at or before now + 2 hours are unavailable.","多伦多时间 · 10:00–17:00，当前时间＋2小时及以前的时段不可选。")+'</p><div class="checkout-note"><h3>'+msg("Contact information","联系人资料")+'</h3><label>'+msg("Name (example)","姓名（演示）")+'<input id="previewName" maxlength="100" autocomplete="off" required></label><div id="previewShip"><label>'+msg("Shipping address (example)","邮寄地址（演示）")+'<textarea id="previewAddress" rows="3" maxlength="500" autocomplete="off"></textarea></label><p class="muted">'+msg("Ontario shipping estimate; use fictional details only.","仅模拟安省运费，请使用虚构资料。")+'</p></div><label>'+msg("Order notes","订单备注")+'<textarea id="previewNote" rows="2" maxlength="500"></textarea></label><label>'+msg("Payment method (preview)","付款方式（演示）")+'<select id="previewPayment"><option value="emt">Interac e-Transfer</option><option value="cash">'+msg("Cash at pickup","自提现金")+'</option></select></label><p class="muted">'+msg("Pay only after Rita confirms a real order. No payment is made in preview.","正式订单需店主确认后付款；演示不产生任何付款。")+'</p></div><div id="previewSummaryTotals"></div><button class="primary submit-order" type="submit">'+msg("Create preview order","生成模拟订单")+'</button></form>';
  const date=$("pickupDate"),time=$("pickupTime");
+ const name=$("previewName"),address=$("previewAddress"),noteField=$("previewNote"),pay=$("previewPayment");name.value=previewName;address.value=previewAddress;noteField.value=previewNote;pay.value=previewPayment;
+ name.oninput=()=>previewName=name.value;address.oninput=()=>previewAddress=address.value;noteField.oninput=()=>previewNote=noteField.value;pay.onchange=()=>previewPayment=pay.value;
  date.min=firstPickupDay();date.value=pickupDate>=date.min?pickupDate:date.min;
  function slots(){
   date.min=firstPickupDay();
@@ -177,20 +179,20 @@ function previewBag(){
  }
  function paint(){
   $("content").querySelectorAll("[data-preview-method]").forEach(b=>{b.classList.toggle("selected",b.dataset.previewMethod===delivery);b.setAttribute("aria-pressed",String(b.dataset.previewMethod===delivery))});
-  $("pickupFields").hidden=delivery!=="pickup";$("pickupHelp").hidden=delivery!=="pickup";$("previewShip").hidden=delivery==="pickup";date.required=delivery==="pickup";time.required=delivery==="pickup";
+  $("pickupFields").hidden=delivery!=="pickup";$("pickupHelp").hidden=delivery!=="pickup";$("previewShip").hidden=delivery==="pickup";date.required=delivery==="pickup";time.required=delivery==="pickup";address.required=delivery!=="pickup";pay.options[1].disabled=delivery!=="pickup";if(delivery!=="pickup"&&pay.value==="cash"){pay.value="emt";previewPayment="emt"}
   $("previewSummaryTotals").innerHTML=totalHTML(previewTotals(cart,delivery));
  }
  $("content").querySelectorAll("[data-preview-method]").forEach(b=>b.onclick=()=>{delivery=b.dataset.previewMethod;slots();paint()});
  date.onchange=slots;time.onchange=()=>pickupHour=time.value;time.onfocus=slots;slots();paint();
  $("orderForm").onsubmit=e=>{
   e.preventDefault();if(delivery==="pickup"&&!availableSlots(date.value).includes(Number(time.value))){slots();return toast(msg("Select a valid pickup time.","请选择可预约的自提时段。"))}
-  const order={id:"PREVIEW-"+String(orders.length+1).padStart(3,"0"),lines:cart.map(c=>({...c})),method:delivery,date:delivery==="pickup"?date.value:"",hour:delivery==="pickup"?time.value:"",total:previewTotals(cart,delivery)};
+  const order={id:"PREVIEW-"+String(orders.length+1).padStart(3,"0"),name:previewName,address:delivery==="pickup"?"":previewAddress,note:previewNote,payment:previewPayment,lines:cart.map(c=>({...c})),method:delivery,date:delivery==="pickup"?date.value:"",hour:delivery==="pickup"?time.value:"",total:previewTotals(cart,delivery)};
   orders.push(order);cart=[];render();previewOrder(order);
  };
 }
 function previewOrder(o){
  if(!data)return;
- show('<h2>'+msg("Preview order summary","模拟订单明细")+'</h2>'+testNote()+'<p><b>'+esc(o.id)+'</b> · '+esc(methodName(o.method))+(o.date?' · '+esc(o.date+" "+o.hour+":00"):'')+'</p><div id="previewSummary" class="bag-items">'+o.lines.map((c,i)=>lineHTML(c,i,false)).join("")+'</div>'+totalHTML(o.total)+'<div class="delivery-options"><button id="previewContinue">'+msg("Continue browsing","继续选购")+'</button><button id="previewAllOrders">'+msg("Order list","订单列表")+'</button></div>');
+ show('<h2>'+msg("Preview order summary","模拟订单明细")+'</h2>'+testNote()+'<p><b>'+esc(o.id)+'</b> · '+esc(methodName(o.method))+(o.date?' · '+esc(o.date+" "+o.hour+":00"):'')+'</p><p>'+esc(o.name)+(o.address?' · '+esc(o.address):'')+'</p><p class="muted">'+msg("Payment: ","付款方式：")+(o.payment==="cash"?msg("Cash at pickup","自提现金"):"Interac e-Transfer")+' · '+msg("Preview only, not paid","仅演示，未付款")+'</p>'+(o.note?'<p>'+msg("Notes: ","备注：")+esc(o.note)+'</p>':'')+'<div id="previewSummary" class="bag-items">'+o.lines.map((c,i)=>lineHTML(c,i,false)).join("")+'</div>'+totalHTML(o.total)+'<div class="delivery-options"><button id="previewContinue">'+msg("Continue browsing","继续选购")+'</button><button id="previewAllOrders">'+msg("Order list","订单列表")+'</button></div>');
  $("previewContinue").onclick=()=>modal.close();$("previewAllOrders").onclick=previewOrders;
 }
 function previewOrders(){
