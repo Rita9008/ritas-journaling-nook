@@ -51,7 +51,7 @@ async function handleAdmin(request,env,url){
  if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
  if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
   const asset=new URL("/admin.html",url);const response=await env.ASSETS.fetch(new Request(asset,{method:request.method}));
-  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
+  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
  }
  return json({error:"Not found"},404);
 }
