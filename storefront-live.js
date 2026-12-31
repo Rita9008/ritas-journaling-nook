@@ -21,9 +21,10 @@ const brandText=p=>/Molinta|ZZOTON|卓大王/i.test(p.brand||p.id)?"Molinta":txt
 const displayName=p=>lang==="zh"?p.zh:p.en;
 function productNames(p,old){
  const [kindEn,kindZh]=labelsByKind[p.kind]||labelsByKind.other,brand=brandText(p),tag=txt(p.id).split(/[_-]/).pop();
- const fallbackEn=[brand||"Stationery",kindEn,tag].filter(Boolean).join(" "),fallbackZh=[brand,kindZh,tag].filter(Boolean).join(" ");
- const en=shortTitle(enText(p.nameEn),85)||shortTitle(enText(old?.en),85)||fallbackEn;
- const explicitZh=shortTitle(p.nameZh,23),rawZh=shortTitle(p.name,23);
+ const fallbackEn=[brand||"Stationery",kindEn].filter(Boolean).join(" "),fallbackZh=[brand,kindZh].filter(Boolean).join(" ");
+ const titleEn=enText(p.nameEn),withoutCode=v=>txt(v).split(p.id).join("").replace(/^[\s·_\-]+|[\s·_\-]+$/g,"");
+ const en=(!titleEn.includes(p.id)?shortTitle(titleEn,85):"")||shortTitle(enText(old?.en),85)||shortTitle(withoutCode(titleEn),85)||fallbackEn;
+ const explicitZh=shortTitle(withoutCode(p.nameZh),23),rawZh=shortTitle(withoutCode(p.name),23);
  // Known hand-curated labels are preferable to a long imported e-commerce filename.
  const zh=explicitZh||rawZh||shortTitle(old?.zh,30)||fallbackZh;
  return {en,zh};
@@ -41,10 +42,11 @@ function specText(s){return lang==="zh"?txt(s.spec):enText(s.specEn)||specEnglis
 function driveId(v){try{const u=new URL(v);return u.hostname==="drive.google.com"?(u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||""):""}catch{return ""}}
 function displayImage(v){let id=driveId(v);return id?mediaURL(id):v}
 function mapItem(p){
- let opts=p.options||[],old=legacy.get(p.id),img=displayImage(p.image||""),same=old&&img&&(img===old.img||(driveId(img)&&driveId(img)===driveId(old.img)));
- const names=productNames(p,old);return {id:p.id,name:names.en,zh:names.zh,en:names.en,sourceName:p.name,brand:brandText(p),tab:p.tab,sub:p.sub,kind:p.kind,img,images:same?old.images:[],variantImages:same?old.variantImages:{},variants:[...new Set(opts.map(x=>x.style).filter(Boolean))],options:opts,confirmedDetails:p.details||[],price:opts.length?Math.min(...opts.map(x=>x.price)):null,stock:opts.length?opts.filter(x=>x.stock>0).length:null};
+ let opts=p.options||[],old=legacy.get(p.id),img=displayImage(p.image||"");
+ const photos=window.RitaCustomerPresentation?.gallery(p.id,img,old?.images||[],opts)||[img,...(old?.images||[])].filter(Boolean);
+ const names=productNames(p,old);return {id:p.id,name:names.en,zh:names.zh,en:names.en,sourceName:p.name,brand:brandText(p),tab:p.tab,sub:p.sub,kind:p.kind,img:photos[0]||img,images:photos,variants:[...new Set([...(p.styles||[]).map(x=>typeof x==="string"?x:x.style),...opts.map(x=>x.style)].filter(Boolean))],serverStyles:p.styles||[],options:opts,confirmedDetails:p.details||[],price:opts.length?Math.min(...opts.map(x=>x.price)):null,stock:opts.length?opts.filter(x=>x.stock>0).length:null};
 }
-let state="loading",busy=false,opened="",lastSignature="";
+let state="loading",busy=false,opened="",lastSignature="",chosenStyle="",chosenPack="";
 const status=document.createElement("p");status.className="rjn-public-status";status.setAttribute("role","status");$("catalog").insertBefore(status,$("products"));
 const theme=document.createElement("style");theme.textContent=`
 .rjn-public-store #cartBtn,.rjn-public-store .rjn-floating-cart,.rjn-public-store #lookup,.rjn-public-store #how,.rjn-public-store #surpriseQuotaCount{display:none!important}
@@ -61,7 +63,7 @@ const theme=document.createElement("style");theme.textContent=`
 .rjn-public-store #products .product .rjn-public-stock{font:10px/1.2 system-ui,sans-serif;white-space:nowrap!important;text-align:left;overflow-wrap:normal}
 @media(max-width:600px){.rjn-public-store #products .product .info{padding:7px 6px;gap:4px}.rjn-public-store #products .product-title{font-size:12px!important}.rjn-public-store #products .product .price{font-size:15px}.rjn-public-store #products .product .price.rjn-coming-soon{font-size:10px!important}.rjn-public-store #products .product .line{gap:2px 4px!important;min-height:24px}.rjn-public-store #products .product .rjn-public-stock{font-size:9px}}
 `;document.head.append(theme);
-const card=p=>{const name=displayName(p),stock=avail(p),pending=!prices(p).length;return '<article class="product">'+image(p.img,p.id,name)+'<div class="info"><span class="sku">'+esc(p.id)+'</span><button class="name product-title" type="button" title="'+esc(name)+'" aria-label="'+esc(name)+'" data-detail="'+esc(p.id)+'">'+esc(name)+'</button><div class="line"><span class="price'+(pending?' rjn-coming-soon':'')+'">'+esc(priceText(p))+'</span>'+(stock?'<span class="muted rjn-public-stock">'+esc(stock)+'</span>':'')+'</div></div></article>';};
+const card=p=>{const name=displayName(p),stock=avail(p),pending=!prices(p).length;return '<article class="product">'+image(p.img,p.id,name)+'<div class="info"><button class="name product-title" type="button" title="'+esc(name)+'" aria-label="'+esc(name)+'" data-detail="'+esc(p.id)+'">'+esc(name)+'</button><div class="line"><span class="price'+(pending?' rjn-coming-soon':'')+'">'+esc(priceText(p))+'</span>'+(stock?'<span class="muted rjn-public-stock">'+esc(stock)+'</span>':'')+'</div></div></article>';};
 window.RitaPublicLive={card};
 function paint(){
  status.textContent=state==="error"?t("Catalog temporarily unavailable. Please refresh to try again.","商品暂时无法加载，请刷新重试。"):state==="loading"?t("Loading the collection…","正在读取商品…"):t("Browse the collection · Online checkout is not open yet.","可浏览商品 · 在线下单尚未开放。");
@@ -70,18 +72,57 @@ function paint(){
 }
 const oldRender=render;render=function(){oldRender();paint();};$("search").oninput=()=>render();$("sort").onchange=()=>render();
 function setLink(id){try{let u=new URL(location.href);if(id)u.searchParams.set("product",id);else u.searchParams.delete("product");history.replaceState(null,"",u)}catch{}}
+const styleKey=v=>txt(v)||"默认款";
+const fullKeys=new Set(["整包","整套","全套","__whole__"]);
+const packNames={"分装":"Sample","整卷":"Full roll","整本":"Full book","整盒":"Full box","整包":"Full pack"};
+function productGroups(p){
+ const opts=getOpts(p),defs=(p.serverStyles||[]).map(x=>typeof x==="string"?{style:x}:x),details=p.confirmedDetails||[],named=[...new Set([...defs.map(x=>styleKey(x.style)),...details.map(x=>styleKey(x.style)),...opts.map(x=>styleKey(x.style))])].filter(x=>x!=="默认款"&&!fullKeys.has(x));
+ const shared=named.length?opts.filter(x=>fullKeys.has(styleKey(x.style))||(!txt(x.style)&&x.pack==="整包")):[];
+ const remaining=opts.filter(x=>!shared.includes(x)),keys=Array.from(new Set([...defs.map(x=>styleKey(x.style)),...details.map(x=>styleKey(x.style)),...remaining.map(x=>styleKey(x.style))])).filter(x=>!fullKeys.has(x)&&!(x==="默认款"&&named.length&&!remaining.some(o=>styleKey(o.style)===x)));
+ if(!keys.length)keys.push("默认款");
+ const groups=keys.map((key,index)=>{const rows=remaining.filter(x=>styleKey(x.style)===key),d=details.find(x=>styleKey(x.style)===key),def=defs.find(x=>styleKey(x.style)===key),label=styleText(key,index,{...def,...d},rows),visual=window.RitaCustomerPresentation?.styleVisual(p.id,key,rows,def?.styleImage||d?.styleImage);return {key,rows,d,def,label,visual}});
+ return {groups,shared};
+}
+const keywordText=d=>d?["material","dimensions","texture","finish"].map(k=>translated(d,k)).filter(v=>v&&v.length<=110):[];
+const keywordMarkup=d=>[...new Set(keywordText(d))].map(v=>'<span>'+esc(v)+'</span>').join("");
 detail=function(id,keepImage=false){
- const p=products.find(x=>x.id===id);if(!p)return;opened=id;setLink(id);
- let images=[...new Set([p.img,...(p.images||[])].filter(Boolean))],i=0;
- const current=keepImage&&$("mainProductImage")?.src;if(current){const pos=images.indexOf(current);if(pos>=0)i=pos}
- const opts=getOpts(p),styles=[...new Set([...p.confirmedDetails.map(d=>d.style),...opts.map(s=>s.style||"默认款")])],labels={material:t("Material","材质"),dimensions:t("Dimensions","尺寸"),texture:t("Texture","纹理"),finish:t("Finish","工艺"),detailSummary:t("Details","说明")},packNames={"分装":"Sample","整卷":"Full roll","整本":"Full book","整盒":"Full box","整包":"Full pack"};
- const groups=styles.map((style,index)=>{const rows=opts.filter(s=>(s.style||"默认款")===style),d=p.confirmedDetails.find(x=>x.style===style);
- return '<section><h3>'+esc(styleText(style,index,d,rows))+'</h3>'+(d?'<p class="muted">'+Object.keys(labels).filter(k=>translated(d,k)).map(k=>esc(labels[k]+": "+translated(d,k))).join(" · ")+'</p>':'')+rows.map(s=>'<div class="sku-option"><div>'+(s.image?'<img src="'+esc(displayImage(s.image))+'" alt="">':'')+'<b>'+esc(t(packNames[s.pack]||"Package",s.pack))+' ('+esc(specText(s))+')</b><small>'+esc(s.id)+'</small></div><div><b>'+fmt(s.price)+'</b><small>'+esc(s.stock===0?t("Sold out","售罄"):t("Stock ","库存 ")+s.stock)+'</small></div></div>').join("")+'</section>'}).join("");
- show('<div class="detail-heading"><h2>'+esc(displayName(p))+'</h2><p class="muted">'+esc([p.id,p.brand].filter(Boolean).join(" · "))+'</p></div>'+(images.length?'<div class="detail-photo"><img id="mainProductImage" src="'+esc(images[i])+'" alt="'+esc(displayName(p))+'">'+(images.length>1?'<button id="photoPrev" class="photo-prev" aria-label="Previous image">‹</button><button id="photoNext" class="photo-next" aria-label="Next image">›</button><span class="photo-count" id="photoCount">'+(i+1)+' / '+images.length+'</span>':'')+'</div>':'')+(images.length>1?'<div class="thumbs">'+images.map((src,j)=>'<button data-photo="'+j+'" class="'+(j===i?"selected":"")+'" aria-label="Image '+(j+1)+'"><img loading="lazy" src="'+esc(src)+'" alt=""></button>').join("")+'</div>':'')+'<div class="rjn-public-options">'+groups+(!opts.length?'<p class="rjn-public-note">'+t("Verified prices and stock are not available yet.","独立规格的售价及库存尚未上架。")+'</p>':'')+'</div><p class="rjn-public-note">'+t("Online checkout is not open yet.","在线下单尚未开放。")+'</p>',"product");
- function photo(j){i=(j+images.length)%images.length;$("mainProductImage").src=images[i];if($("photoCount"))$("photoCount").textContent=(i+1)+" / "+images.length;$("content").querySelectorAll("[data-photo]").forEach(b=>b.classList.toggle("selected",Number(b.dataset.photo)===i))}
+ const p=products.find(x=>x.id===id);if(!p)return;const same=opened===id;opened=id;setLink(id);
+ const model=productGroups(p),groups=model.groups,opts=getOpts(p),media=window.RitaCustomerPresentation;
+ let selected=groups.find(g=>same&&g.key===chosenStyle)||groups[0],picked=opts.find(x=>same&&x.id===chosenPack)||null;
+ if(picked&&!selected.rows.includes(picked)&&!model.shared.includes(picked))picked=null;
+ chosenStyle=selected.key;chosenPack=picked?.id||"";
+ let images=media?.gallery(p.id,p.img,p.images||[],opts)||[...new Set([p.img,...(p.images||[])].filter(Boolean))];
+ for(const g of groups)if(g.visual?.url&&!images.includes(g.visual.url))images.push(g.visual.url);
+ let i=0,activeVisual=keepImage&&$("mainProductImage")?.src?null:selected.visual;
+ const current=keepImage&&$("mainProductImage")?.src;if(current&&images.includes(current))i=images.indexOf(current);
+ const galleryHtml=images.length?'<div class="detail-photo"><div class="rjn-customer-hero" id="rjnProductHero"><img id="mainProductImage" class="rjn-style-img" src="'+esc(images[i])+'" alt="'+esc(displayName(p))+'"></div>'+(images.length>1?'<button id="photoPrev" class="photo-prev" aria-label="Previous image">‹</button><button id="photoNext" class="photo-next" aria-label="Next image">›</button><span class="photo-count" id="photoCount">'+(i+1)+' / '+images.length+'</span>':'')+'</div>'+(images.length>1?'<div class="rjn-customer-gallery" id="rjnProductGallery">'+images.map((src,j)=>'<button type="button" data-photo="'+j+'" class="'+(j===i?"selected":"")+'" aria-label="'+t("Photo ","图片 ")+(j+1)+'"><img loading="lazy" src="'+esc(src)+'" alt=""></button>').join("")+'</div>':''):'';
+ const stylesHtml=groups.length>1?'<div class="rjn-customer-label">'+t("Choose a style","选择款式")+'</div><div class="rjn-customer-style-grid" id="rjnStyleGrid">'+groups.map((g,j)=>'<button type="button" data-style-index="'+j+'" aria-pressed="'+String(g===selected)+'" aria-label="'+esc(g.label)+'">'+(g.visual?'<span class="rjn-visual-frame">'+media.visualMarkup(g.visual,g.label)+'</span>':'')+'<span>'+esc(g.label)+'</span></button>').join("")+'</div>':'';
+ show('<div class="detail-heading rjn-customer-heading"><h2>'+esc(displayName(p))+'</h2><div class="rjn-customer-keywords" id="rjnProductKeywords">'+keywordMarkup(selected.d)+'</div><p class="rjn-customer-price" id="rjnProductPrice">'+esc(priceText({options:selected.rows.length?selected.rows:model.shared}))+'</p></div>'+galleryHtml+stylesHtml+'<div id="rjnPackArea"></div><p class="rjn-public-note">'+t("Online checkout is not open yet.","在线下单尚未开放。")+'</p>',"product");
+ function photo(j,visual=null){
+  if(!images.length)return;i=(j+images.length)%images.length;const hero=$("rjnProductHero");if(hero)hero.innerHTML=visual&&media?media.visualMarkup(visual,selected.label):'<img class="rjn-style-img" id="mainProductImage" src="'+esc(images[i])+'" alt="'+esc(displayName(p))+'">';
+  if($("photoCount"))$("photoCount").textContent=(i+1)+" / "+images.length;$("content").querySelectorAll("[data-photo]").forEach(b=>b.classList.toggle("selected",Number(b.dataset.photo)===i));
+ }
+ function stylePhoto(g){if(g.visual?.url){const pos=images.indexOf(g.visual.url);if(pos>=0)photo(pos,g.visual)}else if(images.length)photo(0)}
+ function packButton(o,index){
+  const label=t(packNames[o.pack]||"Package",o.pack);
+  return '<button type="button" data-pack-index="'+index+'" aria-pressed="'+String(picked?.id===o.id)+'"><span class="rjn-pack-label"><b>'+esc(label)+'</b><small>'+esc(specText(o))+'</small></span><span class="rjn-pack-price"><b>'+fmt(o.price)+'</b><small>'+esc(o.stock===0?t("Sold out","售罄"):t("In stock · ","有货 · ")+o.stock)+'</small></span></button>';
+ }
+ function drawPacks(){
+  const area=$("rjnPackArea"),all=[...selected.rows,...model.shared];
+  const heading='<div class="rjn-customer-label">'+t("Choose a size","选择售卖规格")+'</div>';
+  let main=selected.rows.length?'<div class="rjn-customer-pack-grid">'+selected.rows.map((o,j)=>packButton(o,j)).join("")+'</div>':'<p class="rjn-public-note">'+t("Options coming soon.","规格即将上架。")+'</p>';
+  const full=model.shared.length?'<div class="rjn-customer-label">'+t("Complete set","整套")+'</div><div class="rjn-customer-pack-grid">'+model.shared.map((o,j)=>packButton(o,selected.rows.length+j)).join("")+'</div>':'';
+  area.innerHTML=heading+main+full;
+  const price=$("rjnProductPrice");if(price)price.textContent=picked?fmt(picked.price):priceText({options:selected.rows.length?selected.rows:model.shared});
+  const kw=$("rjnProductKeywords");if(kw)kw.innerHTML=keywordMarkup(selected.d);
+  area.querySelectorAll("[data-pack-index]").forEach(b=>b.onclick=()=>{picked=all[Number(b.dataset.packIndex)];chosenPack=picked?.id||"";if(picked?.image){const pos=images.indexOf(picked.image);if(pos>=0)photo(pos)}drawPacks()});
+  $("content").querySelectorAll("[data-style-index]").forEach(b=>b.setAttribute("aria-pressed",String(groups[Number(b.dataset.styleIndex)]===selected)));
+ }
+ $("content").querySelectorAll("[data-style-index]").forEach(b=>b.onclick=()=>{selected=groups[Number(b.dataset.styleIndex)];chosenStyle=selected.key;picked=null;chosenPack="";stylePhoto(selected);drawPacks()});
  if($("photoPrev"))$("photoPrev").onclick=()=>photo(i-1);if($("photoNext"))$("photoNext").onclick=()=>photo(i+1);$("content").querySelectorAll("[data-photo]").forEach(b=>b.onclick=()=>photo(+b.dataset.photo));
+ if(activeVisual&&groups.length>1)stylePhoto(selected);drawPacks();
 };
-modal.addEventListener("close",()=>{opened="";setLink("")});
+modal.addEventListener("close",()=>{opened="";chosenStyle="";chosenPack="";setLink("")});
 const disabled=()=>toast(t("Online checkout is not open yet.","在线下单尚未开放。"));
 bag=lookup=quickAdd=addItem=()=>{disabled();return false};$("cartBtn").onclick=bag;$("lookup").onclick=lookup;
 surprise=function(){
