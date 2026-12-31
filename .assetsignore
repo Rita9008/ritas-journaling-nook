@@ -1,0 +1,6 @@
+surprise-worker.js
+wrangler.jsonc
+.assetsignore
+.git/
+tools/
+node_modules/
