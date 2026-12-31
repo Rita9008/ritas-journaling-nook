@@ -127,7 +127,7 @@ async function editProduct(x,sku,render){
   if(!Object.keys(changes).length){$("editStatus").textContent="没有更改";return;}
   if(!confirm("确认将 "+x.id+" 的修改写入 Google Sheets？"))return;
   catalogBusy=true;const save=$("saveEdit"),msg=$("editStatus");save.disabled=true;msg.textContent="正在保存并回读核实…";
-  try{const d=await catalogRequest("PATCH",{kind:sku?"sku":"main",id:x.id,changes,expected});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+" · "+catalogLabel();}}
+  try{const d=await catalogRequest("PATCH",{kind:sku?"sku":"main",id:x.id,changes,expected});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+" · "+catalogLabel()+(d.skuOrdering?" · "+d.skuOrdering.message:"");}}
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
   finally{catalogBusy=false;}
  };
@@ -171,7 +171,7 @@ async function editMainOptions(x,render){
   (initial.legacy&&!initial.blocked?'<label class="option-review-checkbox"><input id="normalizeLegacy" type="checkbox">即使规格内容不变，也确认将历史记录规范成当前后台结构。</label>':'')+
   (initial.blocked?'<label class="option-review-checkbox"><input id="confirmRebuild" type="checkbox">我已核实下方草稿，确认用结构化规格替代无法解析的历史 MAIN 记录。</label><details><summary>查看原始历史记录（仅供对照）</summary><p>'+esc(x.style)+'</p><p>'+esc(x.spec)+'</p></details>':'')+
   '<div class="option-preview" id="optionPreview" role="status" aria-live="polite"></div></section>'+
-  '<div class="option-save-row"><p class="muted">保存只修改 MAIN 的商品资料和规格结构，独立 SKU 的库存、价格、采购价及编号不变。后续请先运行「更新 SKU → 预检当前商品（不写入）」并检查，再决定是否同步。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存商品资料</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
+  '<div class="option-save-row"><p class="muted">保存只修改 MAIN 的商品资料和规格结构，独立 SKU 的库存、价格、采购价及编号不变。保存款式／规格后会自动整行排序现有 SKU（不覆盖价格、库存或公式）。新 SKU 仍需先运行「更新 SKU → 预检当前商品（不写入）」并检查，再使用 v1.3 同步宏生成并排序。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存商品资料</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
  function readForm(){
   const nodes=[...root.querySelectorAll("[data-option-row]")];
   if(nodes.length!==draft.rows.length)return;
@@ -190,7 +190,7 @@ async function editMainOptions(x,render){
     (draft.mode==="standard"?'<div class="option-size-box"><h3>三级 · 全新整件</h3><label>整件类型<select data-full-package>'+packSelect(r.fullPackage)+'</select></label><label>整件规格 / 总数量<input data-full maxlength="300" placeholder="5m / 90枚 / 30张" value="'+esc(specVal(r.fullSpec)||"")+'"></label></div>':
      '<div class="option-size-box"><h3>整件与其他款式共用</h3><p class="muted">本款只建立单独分装链接，共用下方一个整包链接。</p></div>')+'</div><details class="option-size-box"><summary>采购价格及临时售价建议（仅店主可见，不保存）</summary><p class="muted" data-price-research></p><div class="fields"><label>已核实实际整件采购价 RMB<input data-cost type="number" min="0.01" step="0.01" placeholder="核实后手动填写" value="'+esc(r.manualCost||"")+'"></label><label>分装量（与整件同单位，可选）<input data-manual-sample type="number" min="0.01" step="any" value="'+esc(r.manualSample||"")+'"></label><label>整件总量（同单位，可选）<input data-manual-total type="number" min="0.01" step="any" value="'+esc(r.manualTotal||"")+'"></label></div><p data-price-result class="muted"></p></details></article>').join("");
   $("sharedWhole").hidden=draft.mode!=="shared";
-  $("sharedWhole").innerHTML=draft.mode==="shared"?'<article class="option-card"><h3>特殊整套商品 · 唯一全新整包</h3><p class="muted">保留现有整包 SKU，不为每款复制整包库存。完成保存后需使用新版 v1.2 SKU 同步宏才能识别逐款规格；不要直接运行旧版宏。</p><label class="block">整套规格 / 共多少枚<input id="sharedSpec" maxlength="300" placeholder="例如 10枚（10款各1枚）" value="'+esc(specVal(draft.sharedSpec)||"")+'"></label></article>':"";
+  $("sharedWhole").innerHTML=draft.mode==="shared"?'<article class="option-card"><h3>特殊整套商品 · 唯一全新整包</h3><p class="muted">保留现有整包 SKU，不为每款复制整包库存。完成保存后需使用新版 v1.3 SKU 同步宏才能识别逐款规格；不要直接运行旧版宏。</p><label class="block">整套规格 / 共多少枚<input id="sharedSpec" maxlength="300" placeholder="例如 10枚（10款各1枚）" value="'+esc(specVal(draft.sharedSpec)||"")+'"></label></article>':"";
   updatePreview();
  }
  function updatePreview(){
@@ -233,7 +233,7 @@ async function editMainOptions(x,render){
   }
   if(detailFingerprint()!==initialDetailFingerprint){if(!SNAP.detailsReady||detailError){msg.textContent="详情列或原数据异常，暂不保存详情。";return;}try{changes.styleDetails=detailModel.serializeDetails(draft.rows.map(r=>({style:styleKey(r.style),...detailsOf(r)})),changes.style??x.style);expected.styleDetails=x.styleDetails||"";expected.style=x.style;}catch(e){msg.textContent=e.message;return;}}
   if(!Object.keys(changes).length){msg.textContent="没有更改";return;}
-  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次只写 MAIN，不改变独立 SKU 库存、售价或编号。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续需使用新版 v1.2 SKU 同步宏。":"")))return;
+  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次只写 MAIN，不改变独立 SKU 库存、售价或编号。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续需使用新版 v1.3 SKU 同步宏。":"")))return;
   catalogBusy=true;const save=$("saveEdit");save.disabled=true;msg.textContent="正在保存并回读核实…";
   try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();}}
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
