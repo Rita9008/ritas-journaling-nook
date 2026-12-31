@@ -100,7 +100,7 @@ if(dialog){const refreshPickup=e=>{if(e.target?.id==="pickupDate"||e.target?.id=
 const zh=()=>document.documentElement.lang.toLowerCase().startsWith("zh");
 const tr=(en,cn)=>zh()?cn:en;
 const spark=document.querySelector(".inspiration-strip"),sparkBtn=document.getElementById("sparkBtn"),dialog=document.getElementById("modal");
-const preview=new URLSearchParams(location.search).get("preview")==="sku";
+const preview=["sku","customer"].includes(new URLSearchParams(location.search).get("preview"));
 const css=document.createElement("style");
 css.textContent=`
 .campaign-home .inspiration-strip.rjn-floating-spark{position:fixed!important;left:16px!important;left:max(14px,env(safe-area-inset-left,0px))!important;bottom:16px!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;z-index:1000!important;width:max-content!important;max-width:calc(100vw - 120px)!important;min-height:48px!important;margin:0!important;padding:0 8px 0 0!important;gap:3px!important;border-radius:28px!important;border:1px solid #fff8!important;background:var(--spark-float,#8a5e37)!important;color:#fff!important;box-shadow:0 5px 18px #2b20343b!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;overflow:hidden}
