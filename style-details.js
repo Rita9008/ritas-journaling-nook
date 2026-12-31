@@ -55,5 +55,5 @@ export function suggestedPricing(row,sampleSpec,fullSpec,config={rate:4.6,sample
  if(kind!=="purchase"||!clean(row.priceEvidence))return {reference:r,kind:kind||"reference"};
  const a=specAmount(sampleSpec),b=specAmount(fullSpec);
  const fraction=manualFraction!==null?(manualFraction>0&&manualFraction<=1?manualFraction:null):a&&b&&a.unit===b.unit&&a.n<=b.n?a.n/b.n:null;
- return {purchase:r,full:roundPrice(r*full/rate),sample:fraction===null?null:roundPrice(r*sample*fraction/rate),rate};
+ return {purchase:r,full:(b||fraction!==null)?roundPrice(r*full/rate):null,sample:fraction===null?null:roundPrice(r*sample*fraction/rate),rate};
 }
