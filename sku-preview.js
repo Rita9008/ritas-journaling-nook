@@ -9,7 +9,7 @@ const wholeLabels=new Set(["整包","整套","全套"]);
 const styleList=p=>String(p.style??"").split(/[|｜]/).map(norm).filter(Boolean);
 const knownPrice=x=>typeof x.price==="number"&&Number.isFinite(x.price)&&x.price>0;
 const knownStock=x=>Number.isSafeInteger(x.stock)&&x.stock>=0;
-const safeImage=v=>{try{const u=new URL(v);return u.protocol==="https:"?u.href:""}catch{return ""}};
+const safeImage=v=>{if(window.RitaCustomerPresentation?.imageURL)return window.RitaCustomerPresentation.imageURL(v);try{const u=new URL(v);return u.protocol==="https:"?u.href:""}catch{return ""}};
 function groupOptions(p,rows){
  const styles=styleList(p),flat=styles.some(s=>wholeLabels.has(s))&&styles.some(s=>!wholeLabels.has(s)&&!["分装","整卷","整本","整盒"].includes(s));
  const onlyPackageAliases=styles.length&&styles.every(s=>["分装","整卷","整本","整盒","整包","完整包装（待确认）"].includes(s));
