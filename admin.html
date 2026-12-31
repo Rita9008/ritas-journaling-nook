@@ -136,7 +136,7 @@ async function editProduct(x,sku,render){
 async function editMainOptions(x,render){
  const root=$("editPanel");root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model,detailModel;try{[model,detailModel]=await Promise.all([import("/catalog-options.js?v=20261231-options1"),import("/style-details.js?v=20261231-details1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel;try{[model,detailModel]=await Promise.all([import("/catalog-options.js?v=20261231-options1"),import("/style-details.js?v=20261231-details2")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.parseMainOptions(x.style,x.spec,existing);
  let draft=copyDraft(initial);
