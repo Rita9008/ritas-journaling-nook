@@ -171,7 +171,7 @@ function previewBag(){
  const date=$("pickupDate"),time=$("pickupTime");
  const name=$("previewName"),address=$("previewAddress"),noteField=$("previewNote"),pay=$("previewPayment");name.value=previewName;address.value=previewAddress;noteField.value=previewNote;pay.value=previewPayment;
  name.oninput=()=>previewName=name.value;address.oninput=()=>previewAddress=address.value;noteField.oninput=()=>previewNote=noteField.value;pay.onchange=()=>previewPayment=pay.value;
- date.min=firstPickupDay();date.value=pickupDate>=date.min?pickupDate:date.min;
+ date.min=firstPickupDay();const defaultDay=datePlus(torontoParts(new Date()).date,3);date.value=pickupDate>=date.min?pickupDate:(defaultDay>=date.min?defaultDay:date.min);
  function slots(){
   date.min=firstPickupDay();
   const active=availableSlots(date.value);time.innerHTML='<option value="">'+msg("Choose a time","选择时间")+'</option>'+Array.from({length:7},(_,i)=>i+10).map(h=>'<option value="'+h+'" '+(active.includes(h)?"":"disabled")+'>'+h+':00 – '+(h+1)+':00</option>').join("");
@@ -183,7 +183,7 @@ function previewBag(){
   $("previewSummaryTotals").innerHTML=totalHTML(previewTotals(cart,delivery));
  }
  $("content").querySelectorAll("[data-preview-method]").forEach(b=>b.onclick=()=>{delivery=b.dataset.previewMethod;slots();paint()});
- date.onchange=slots;time.onchange=()=>pickupHour=time.value;time.onfocus=slots;slots();paint();
+ const previewForm=$("orderForm"); window.RitaRefreshPickup=()=>{if(modal.open&&$("orderForm")===previewForm&&delivery==="pickup")slots()};date.onchange=()=>{pickupHour="";slots()};time.onchange=()=>pickupHour=time.value;time.onfocus=slots;slots();paint();
  $("orderForm").onsubmit=e=>{
   e.preventDefault();if(delivery==="pickup"&&!availableSlots(date.value).includes(Number(time.value))){slots();return toast(msg("Select a valid pickup time.","请选择可预约的自提时段。"))}
   const order={id:"PREVIEW-"+String(orders.length+1).padStart(3,"0"),name:previewName,address:delivery==="pickup"?"":previewAddress,note:previewNote,payment:previewPayment,lines:cart.map(c=>({...c})),method:delivery,date:delivery==="pickup"?date.value:"",hour:delivery==="pickup"?time.value:"",total:previewTotals(cart,delivery)};
