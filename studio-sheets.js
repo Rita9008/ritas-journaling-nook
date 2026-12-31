@@ -87,3 +87,73 @@ export async function studioCatalog(request,env,url){
   return out({error:"Method not allowed"},405);
  }catch(e){return out({error:e.status?e.message:"Google Sheets 连接异常，请检查配置或稍后刷新；写入失败时请先核实表格"},e.status||502)}
 }
+
+
+/* Aggregate-only public sorting metadata: no order records or supplier data leave the server. */
+let storeSortCache=null;
+let storeSortPending=null;
+const cleanStatus=v=>String(v??"").trim().toUpperCase().replace(/[\s-]+/g,"_");
+const paidStatuses=new Set(["PAID","PAYMENT_CONFIRMED","PACKING","SHIPPED","READY_FOR_PICKUP","COMPLETED","FULFILLED"]);
+function listingDate(raw){
+ if(typeof raw==="number"&&Number.isFinite(raw)&&raw>=2&&raw<73050){
+  const date=new Date(Math.round((raw-25569)*86400000));
+  return Number.isFinite(date.getTime())?date.toISOString():null;
+ }
+ if(typeof raw!=="string")return null;
+ const s=raw.trim();
+ if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const date=new Date(s+"T00:00:00Z");return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===s?date.toISOString():null}
+ if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)&&Number.isFinite(Date.parse(s)))return new Date(s).toISOString();
+ return null;
+}
+export function buildStoreSortMetadata(ranges){
+ const values=(i)=>ranges?.[i]?.values||[];
+ const ids=values(0),statuses=values(1),dates=values(2),sku=values(3),orderIds=values(4),orderStates=values(5),orderItems=values(6);
+ if(ids[0]?.[0]!=="id"||statuses[0]?.[0]!=="status")throw Error("Product columns changed");
+ const dateReady=dates[0]?.[0]==="listed_at";
+ const entries=new Map();
+ for(let i=1;i<ids.length;i++){const id=String(ids[i]?.[0]??"").trim();if(id&&cleanStatus(statuses[i]?.[0])==="ACTIVE"&&!entries.has(id))entries.set(id,{id,listedAt:dateReady?listingDate(dates[i]?.[0]):null,salesCount:0})}
+ const parentMap=new Map();
+ const skuReady=sku[0]?.[0]==="sku_id"&&sku[0]?.[1]==="parent_id";
+ if(skuReady)for(const [id,parent] of sku.slice(1)){if(id&&parent&&!parentMap.has(String(id)))parentMap.set(String(id),String(parent))}
+ let salesReady=skuReady&&orderIds[0]?.[0]==="order_code"&&orderStates[0]?.[0]==="is_test"&&orderStates[0]?.[1]==="status"&&orderItems[0]?.[0]==="items_json";
+ if(salesReady){
+  // Last row for each order code wins, so repeated status records never inflate sales.
+  const orders=new Map();
+  for(let i=1;i<orderIds.length;i++){const code=String(orderIds[i]?.[0]??"").trim();if(code)orders.set(code,i)}
+  for(const i of orders.values()){
+   const test=orderStates[i]?.[0],status=cleanStatus(orderStates[i]?.[1]);
+   if(!(test===false||String(test).toLowerCase()==="false")||!paidStatuses.has(status))continue;
+   let rows;try{const parsed=JSON.parse(orderItems[i]?.[0]);rows=Array.isArray(parsed)?parsed:parsed?.items;}catch{salesReady=false;break}
+   if(!Array.isArray(rows)||!rows.length){salesReady=false;break}
+   for(const line of rows){
+    const qty=line?.qty??line?.quantity;
+    if(!Number.isSafeInteger(qty)||qty<=0||qty>1000000){salesReady=false;break}
+    const keys=[line.sku_id,line.skuId,line.sku,line.id,line.parent_id,line.parentId,line.product_id,line.productId].filter(x=>typeof x==="string"&&x.length);
+    if(!keys.length){salesReady=false;break}
+    let parent=keys.find(k=>entries.has(k))||keys.map(k=>parentMap.get(k)).find(k=>entries.has(k));
+    if(parent){const item=entries.get(parent);if(!Number.isSafeInteger(item.salesCount+qty)){salesReady=false;break}item.salesCount+=qty}
+   }
+   if(!salesReady)break;
+  }
+ }
+ const items=[...entries.values()].map(x=>({id:x.id,listedAt:x.listedAt,salesCount:salesReady?x.salesCount:null}));
+ return {items,salesReady};
+}
+async function readStoreSort(env){
+ if(storeSortCache&&storeSortCache.until>Date.now())return storeSortCache.payload;
+ if(storeSortPending)return storeSortPending;
+ storeSortPending=(async()=>{
+  const params=new URLSearchParams();
+  for(const range of ["MAIN!D1:D","MAIN!M1:M","MAIN!Y1:Y","SKU!K1:L","Orders!A1:A","Orders!D1:E","Orders!J1:J"])params.append("ranges",range);
+  params.set("valueRenderOption","UNFORMATTED_VALUE");
+  const result=await sheets(env,"/values:batchGet?"+params.toString());
+  const payload=buildStoreSortMetadata(result.valueRanges);
+  storeSortCache={payload,until:Date.now()+60000};return payload;
+ })();
+ try{return await storeSortPending}finally{storeSortPending=null}
+}
+export async function storeSortCatalog(request,env){
+ if(request.method!=="GET")return Response.json({error:"Method not allowed"},{status:405,headers:{"Cache-Control":"no-store"}});
+ try{return Response.json(await readStoreSort(env),{headers:{"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"}})}
+ catch{return Response.json({error:"Sort metadata temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})}
+}
