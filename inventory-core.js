@@ -58,7 +58,7 @@ export function splitPreview(source,target,sourceCount,outputCount){
  const output=outputCount===null||outputCount===undefined?max:outputCount;
  if(!integer(output,1)||output>max)bad("分装数量需为 1 到 "+max+" 的整数，不能跨卷拼接余料");
  if(!stock(target.stock+output))bad("分装库存超出范围");
- const remain=full.ticks*sourceCount-part.each.ticks*output;if(!Number.isSafeInteger(remain)||remain<0)bad("余料计算超出安全范围");
+ const totalTicks=full.ticks*sourceCount,usedTicks=part.each.ticks*output,remain=totalTicks-usedTicks;if(!Number.isSafeInteger(totalTicks)||!Number.isSafeInteger(usedTicks)||!Number.isSafeInteger(remain)||remain<0)bad("余料计算超出安全范围");
  return {sourceBefore:source.stock,sourceAfter:source.stock-sourceCount,targetBefore:target.stock,targetAfter:target.stock+output,sourceCount,outputCount:output,max,per,leftover:quantityIn(remain,full),leftoverUnit:full.unit};
 }
 export function scanCode(raw,skus){
