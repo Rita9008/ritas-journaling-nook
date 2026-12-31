@@ -1,5 +1,6 @@
 {
-  "release": "20261231-publish-once2",
-  "adminLayout": "compact-status-before-id",
-  "inventory": "publish-once-actual-status-samecount"
+  "release": "20261231-sheet-read-sync",
+  "inventory": "sheet-read-sync",
+  "catalog": "manual-sku-authoritative",
+  "skuOrdering": "atomic-numeric-id"
 }
