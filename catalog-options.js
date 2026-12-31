@@ -1,0 +1,146 @@
+// Structured product options shared by the private admin and Worker validation.
+export const DEFAULT_STYLE="默认款";
+export const UNKNOWN_SPEC="未能成功识别，需手动核实";
+export const FULL_PACKAGES=Object.freeze(["整卷","整本","整盒","整包","完整包装（待确认）"]);
+const FULL=new Set(FULL_PACKAGES);
+const WHOLE=new Set(["整包","整套","全套"]);
+const clean=v=>String(v??"").trim();
+const styleLabel=v=>clean(v)||DEFAULT_STYLE;
+const normalStyle=v=>styleLabel(v)===DEFAULT_STYLE?"":styleLabel(v);
+const specText=v=>clean(v)||UNKNOWN_SPEC;
+const splitStyles=v=>clean(v).split(/[|｜]/).map(clean).filter(Boolean);
+const blankRow=()=>({style:DEFAULT_STYLE,sampleSpec:"",fullPackage:"完整包装（待确认）",fullSpec:""});
+function fail(message){throw Error(message);}
+function isPackAlias(v){return v==="分装"||FULL.has(v);}
+function parseGroups(value){
+ const groups=[];
+ for(const raw of clean(value).split(/[|｜]/)){
+  const m=raw.trim().match(/^([^：:]+)[：:](.+)$/);
+  if(!m)fail("原规格格式无法识别");
+  const label=styleLabel(m[1]),items=[];
+  for(const part of m[2].split("、")){
+   const v=part.trim().match(/^([^@]+)@([^@]+)$/);
+   if(!v)fail("原规格内容不完整");
+   const pack=clean(v[1]),spec=clean(v[2]);
+   if(!spec||(pack!=="分装"&&!FULL.has(pack)))fail("原规格含未知售卖单位");
+   items.push({pack,spec});
+  }
+  groups.push({style:label,items});
+ }
+ if(new Set(groups.map(g=>g.style)).size!==groups.length)fail("原规格款式重复");
+ return groups;
+}
+function skuDraftRows(skus,styles,flat=false){
+ const rows=[];
+ const names=styles.length?styles:[DEFAULT_STYLE];
+ const items=Array.isArray(skus)?skus:[];
+ for(const label of names){
+  const current=items.filter(x=>normalStyle(x.style)===normalStyle(label));
+  const sample=current.filter(x=>x.pack==="分装");
+  const full=current.filter(x=>FULL.has(x.pack));
+  rows.push({style:styleLabel(label),sampleSpec:sample.length===1?clean(sample[0].spec):"",
+   fullPackage:full.length===1?full[0].pack:"完整包装（待确认）",fullSpec:full.length===1?clean(full[0].spec):""});
+ }
+ return rows;
+}
+export function parseMainOptions(style,spec,skus=[]){
+ const h=splitStyles(style),i=clean(spec),flat=h.some(x=>WHOLE.has(x))&&h.some(x=>!WHOLE.has(x)&&!isPackAlias(x)&&x!==DEFAULT_STYLE);
+ if(flat&&!i.includes("@")){
+  const rows=skuDraftRows(skus,h.filter(x=>!WHOLE.has(x)),true);
+  const full=skus.filter(x=>!normalStyle(x.style)&&x.pack==="整包");
+  return {mode:"shared",rows,sharedSpec:full.length===1?clean(full[0].spec):"",
+   warning:"历史整套商品：原 MAIN 未记录每款独立规格。当前表单从现有 SKU 辅助读取；保存前请逐项核实。",legacy:true,blocked:false};
+ }
+ if(!i&&!h.length)return {mode:"standard",rows:[blankRow()],sharedSpec:"",warning:"尚未设置售卖规格，请填写或留空待核实。",legacy:false,blocked:false};
+ try{
+  const groups=parseGroups(i),rows=[];
+  let sharedSpec="",sharedCount=0;
+  for(const g of groups){
+   const samples=g.items.filter(x=>x.pack==="分装"),fulls=g.items.filter(x=>FULL.has(x.pack));
+   if(flat&&WHOLE.has(g.style)){
+    if(samples.length||fulls.length!==1||fulls[0].pack!=="整包")fail("整套包装格式不正确");
+    sharedSpec=fulls[0].spec;sharedCount++;continue;
+   }
+   if(samples.length!==1||(flat?fulls.length!==0:fulls.length!==1))fail("每款需指定一份分装和一份整件；整套商品则只能共用一个整包");
+   rows.push({style:g.style,sampleSpec:samples[0].spec,fullPackage:flat?"整包":fulls[0].pack,fullSpec:flat?"":fulls[0].spec});
+  }
+  if(flat&&sharedCount!==1)fail("整套商品缺少唯一整包规格");
+  const actual=rows.map(x=>x.style).concat(flat?["整包"]:[]);
+  const normalized=h.map(x=>flat&&WHOLE.has(x)?"整包":x);
+  const alias=h.length>0&&h.every(isPackAlias)&&rows.length===1&&rows[0].style===DEFAULT_STYLE&&!flat;
+  if(!alias&&normalized.length&&JSON.stringify([...normalized].sort())!==JSON.stringify([...actual].sort()))fail("原款式与售卖规格不一致");
+  if(!rows.length)fail("没有可编辑款式");
+  return {mode:flat?"shared":"standard",rows,sharedSpec,warning:alias?"旧表使用了售卖单位作为款式；本次修改将规范为默认款，旧 SKU 编号不变。":"",legacy:alias,blocked:false};
+ }catch(e){
+  return {mode:flat?"shared":"standard",rows:skuDraftRows(skus,h.filter(x=>!isPackAlias(x)&&!WHOLE.has(x))),sharedSpec:"",
+   warning:e.message+"。表单仅根据可辨认的现有记录辅助填写，不会自动覆盖原 MAIN。需人工确认重建。",legacy:true,blocked:true};
+ }
+}
+function checkedStyle(value){
+ const v=styleLabel(value);
+ if(v.length>120||/[|｜、@：:\r\n]/.test(v)||WHOLE.has(v))fail("款式名称含不支持的符号，或与整套包装重名；请用普通文字、空格、括号或连字符");
+ return v;
+}
+function checkedSpec(value){
+ const v=specText(value);
+ if(v.length>300||/[|｜、@\r\n]/.test(v))fail("规格请填写简短的数量／尺寸文字，例如 100cm、8枚。不要输入分隔符或换行");
+ return v;
+}
+export function serializeOptions(draft){
+ const mode=draft?.mode;
+ if(!["standard","shared"].includes(mode)||!Array.isArray(draft.rows)||!draft.rows.length||draft.rows.length>100)fail("请设置至少一款，最多100款");
+ const rows=draft.rows.map(r=>({style:checkedStyle(r.style),sampleSpec:checkedSpec(r.sampleSpec),
+  fullPackage:clean(r.fullPackage),fullSpec:mode==="shared"?"":checkedSpec(r.fullSpec)}));
+ const names=rows.map(r=>r.style);
+ if(new Set(names.map(x=>x.toLowerCase())).size!==names.length)fail("款式名称重复；颜色与材质请合并为唯一名称");
+ if(names.includes(DEFAULT_STYLE)&&(names.length!==1||mode==="shared"))fail("只有单一款式时才能使用默认款；多款请为每款命名");
+ const parts=rows.map(r=>{
+  if(mode==="standard"&&!FULL.has(r.fullPackage))fail("请选择整件包装类型");
+  return r.style+"：分装@"+r.sampleSpec+(mode==="standard"?"、"+r.fullPackage+"@"+r.fullSpec:"");
+ });
+ const sharedSpec=mode==="shared"?checkedSpec(draft.sharedSpec):"";
+ if(mode==="shared"){names.push("整包");parts.push("整包：整包@"+sharedSpec);}
+ const style=names.join(" | "),spec=parts.join(" | ");
+ if(style.length>2000||spec.length>5000)fail("款式／规格总长度超出表格限制，请缩短文字");
+ return {style,spec,mode,rows,sharedSpec};
+}
+export function validateCanonicalOptions(style,spec){
+ const parsed=parseMainOptions(style,spec);
+ if(parsed.blocked||parsed.legacy)fail("后台保存必须采用可识别的结构化规格");
+ const canonical=serializeOptions(parsed);
+ if(canonical.style!==style||canonical.spec!==spec)fail("规格与款式结构不一致，请用后台表单重新保存");
+ return canonical;
+}
+export function plannedOptions(data){
+ const d=serializeOptions(data);
+ const pairs=d.rows.flatMap(r=>[{style:normalStyle(r.style),pack:"分装",spec:r.sampleSpec},
+ ...(d.mode==="standard"?[{style:normalStyle(r.style),pack:r.fullPackage,spec:r.fullSpec}]:[])]);
+ if(d.mode==="shared")pairs.push({style:"",pack:"整包",spec:d.sharedSpec});
+ return pairs;
+}
+export function importReviewRows(current,reviews){
+ if(!Array.isArray(reviews)||!reviews.length)fail("该商品暂时没有研究建议");
+ const mode=current.mode,rows=[],old=new Map(current.rows.map(r=>[styleLabel(r.style),r]));
+ let sharedSpec=current.sharedSpec||"",sharedSeen=false;
+ for(const item of reviews){
+  const style=styleLabel(item.style),prev=old.get(style);
+  if(mode==="shared"&&WHOLE.has(style)){
+   if(sharedSeen)fail("研究建议包含多个整套包装，请先核实");
+   sharedSeen=true;if(clean(item.fullSpec))sharedSpec=clean(item.fullSpec);
+   continue;
+  }
+  if(rows.some(r=>r.style===style))fail("研究建议含重复款式，请先核实");
+  rows.push({style,sampleSpec:clean(item.sampleSpec)||prev?.sampleSpec||"",
+   fullPackage:FULL.has(clean(item.fullPackage))?clean(item.fullPackage):(prev?.fullPackage||"完整包装（待确认）"),
+   fullSpec:clean(item.fullSpec)||prev?.fullSpec||""});
+  if(mode==="shared"&&clean(item.fullSpec))fail("整套商品不能直接载入每款单独的整件规格；请在表单核实后手动填写");
+ }
+ // Keep existing named styles omitted by a partial research pass; default placeholder
+ // is superseded only when the research adds named styles.
+ for(const oldRow of current.rows){
+  const label=styleLabel(oldRow.style);
+  if(!rows.some(r=>r.style===label)&&!(label===DEFAULT_STYLE&&rows.some(r=>r.style!==DEFAULT_STYLE)))
+   rows.push({...oldRow});
+ }
+ return {mode,rows:rows.length?rows:[blankRow()],sharedSpec};
+}
