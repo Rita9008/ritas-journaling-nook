@@ -50,7 +50,7 @@
     const title=document.createElement('div');title.className='style-menu-title';title.textContent=zh?'选择你喜欢的风格':'Choose your style';menu.append(title);
     for(const style of STYLES){
       const active=current===normalize(style.path);
-      const a=document.createElement('a');a.className='style-option';a.href='./'+style.path+(new URLSearchParams(location.search).get('preview')==='sku'?location.search:'');
+      const a=document.createElement('a');a.className='style-option';a.href='./'+style.path+(['sku','customer'].includes(new URLSearchParams(location.search).get('preview'))?location.search:'');
       a.addEventListener('click',()=>{if(new URLSearchParams(location.search).get('preview')==='sku')a.href='./'+style.path+location.search;});
       if(active)a.setAttribute('aria-current','page');
       const swatch=document.createElement('span');swatch.className='style-swatch';swatch.style.background=style.color;swatch.style.color=style.accent;swatch.textContent=style.symbol;swatch.setAttribute('aria-hidden','true');
