@@ -46,6 +46,31 @@ export function currentOption(s,products,skus){
  const same=o=>norm(o.style)===norm(s.style)&&o.pack===s.pack&&sameSpecIdentity(o.spec,s.spec);
  return opts.filter(same).length===1&&skus.filter(x=>!x.customSplitSourceId&&x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack===s.pack&&sameSpecIdentity(x.spec,s.spec)).length===1;
 }
+// Distinguish genuinely obsolete rows from unresolved current options. Never infer
+// historical from status/stock/price: a current Hidden full roll is still current.
+export function inventorySkuState(s,products,skus){
+ const parent=products.find(p=>p.id===s.parent);
+ if(!parent)return "history";
+ if(currentOption(s,products,skus))return "current";
+ let opts;
+ try{const d=parseMainOptions(parent.style,parent.spec,skus.filter(x=>x.parent===s.parent&&!x.customSplitSourceId));if(d.blocked)return "review";opts=plannedOptions(d);}catch{return "review";}
+ const hasPair=x=>opts.some(o=>norm(o.style)===norm(x.style)&&o.pack===x.pack);
+ if(s.customSplitSourceId){
+  const src=skus.find(x=>x.id===s.customSplitSourceId);
+  if(!src||src.parent!==s.parent||src.customSplitSourceId||!hasPair(src))return "history";
+  return "review";
+ }
+ // Same style/package but wrong spec or duplicate remains visible for review;
+ // no matching current pair is a preserved historical record, not a new sale option.
+ return hasPair(s)?"review":"history";
+}
+export function partitionInventorySkus(products,skus){
+ const result={current:[],review:[],history:[]};
+ const parents=new Map(products.map(p=>[p.id,p])),groups=new Map();
+ for(const s of skus){if(!groups.has(s.parent))groups.set(s.parent,[]);groups.get(s.parent).push(s);}
+ for(const s of skus){const p=parents.get(s.parent);result[inventorySkuState(s,p?[p]:[],groups.get(s.parent)||[])].push(s);}
+ return result;
+}
 export function splitPreview(source,target,sourceCount,outputCount){
  const full=fullQty(source),part=sampleQty(target);
  if(source.id===target.id||source.parent!==target.parent||norm(source.style)!==norm(target.style))bad("只能将同一系列、同一二级款式的整件转换为分装");
@@ -86,7 +111,7 @@ export function customPreview(source,quantity,unit,priceOverride,skus){
 export function activationIssues(s,products,skus,proposedStock=s.stock){
  const items=[],parent=products.find(p=>p.id===s.parent);
  if(!parent)items.push("主链接不存在");else if(parent.status!=="Active")items.push("主链接未上架");
- if(!currentOption(s,products,skus))items.push("规格待确认／同步");
+ if(!currentOption(s,products,skus))items.push(inventorySkuState(s,products,skus)==="history"?"历史 SKU 不参与当前上架":"规格待确认／同步");
  if(!stock(proposedStock))items.push(proposedStock===""||proposedStock==null?"库存未盘点":"库存数量无效");
  if(!finiteQty(s.price))items.push("售价待确认");
  return items;
@@ -101,6 +126,7 @@ export function planInventory({products,skus},body){
   if(!Array.isArray(body.items)||!body.items.length||body.items.length>100)bad("请选择 1–100 个唯一 SKU");
   const ids=new Set();for(const item of body.items){
    const s=requireSku(item.id);if(ids.has(s.id))bad("同一 SKU 请合并数量后提交");ids.add(s.id);
+   const p=productById.get(s.parent);if(inventorySkuState(s,p?[p]:[],byParent.get(s.parent)||[])==="history")bad("历史 SKU 不参与当前扫码库存调整："+s.id+"；原记录保留");
    const mode=item.mode,q=item.quantity;if(!["add","remove","count"].includes(mode)||!integer(q,mode==="count"?0:1))bad("库存调整数量必须为非负整数；增减必须大于零");
    if(!stock(s.stock)&&mode!=="count")bad("未盘点 SKU 必须先使用实际盘点功能："+s.id);
    const after=mode==="count"?q:mode==="add"?s.stock+q:s.stock-q;
@@ -109,10 +135,12 @@ export function planInventory({products,skus},body){
   }summary={kind,items:events.map(e=>({id:e.skuId,before:e.before,after:e.after}))};
  }else if(kind==="batch_review"){
   if(!Array.isArray(body.items)||!body.items.length||body.items.length>1000)bad("一次审核请选择 1–1000 个独立 SKU");
-  const ids=new Set();let counts=0,statuses=0,active=0,draft=0,hidden=0;
+  const ids=new Set();let counts=0,statuses=0,active=0,draft=0,hidden=0;const skippedHistory=[];
   for(const item of body.items){
    if(!item||typeof item!=="object"||Array.isArray(item)||Object.keys(item).some(k=>!["id","stock","status"].includes(k)))bad("批量审核字段无效");
-   const s=requireSku(item.id);if(ids.has(s.id))bad("同一 SKU 只能出现一次");ids.add(s.id);
+   if(!idMatch(item.id))bad("SKU 编号无效");const candidate=skuById.get(item.id);if(!candidate)conflict("SKU 已不存在，重新读取");if(ids.has(candidate.id))bad("同一 SKU 只能出现一次");ids.add(candidate.id);
+   const parent=productById.get(candidate.parent);if(inventorySkuState(candidate,parent?[parent]:[],byParent.get(candidate.parent)||[])==="history"){skippedHistory.push(candidate.id);continue;}
+   const s=requireSku(item.id);
    const fields={},hasStock=Object.hasOwn(item,"stock"),hasStatus=Object.hasOwn(item,"status"),after=hasStock?item.stock:s.stock;
    if(!hasStock&&!hasStatus)bad("没有要修改的库存或状态："+s.id);
    if(hasStock&&!stock(after))bad(s.id+"：实物库存必须填写 0–1000000 的整数；空库存不能自动填 0");
@@ -129,8 +157,8 @@ export function planInventory({products,skus},body){
    if(!Object.keys(fields).length)continue;
    updates.push({sku:s,fields});
   }
-  if(!updates.length)bad("选中的 SKU 没有实际改动");
-  summary={kind,skuCount:updates.length,stockCount:counts,statusCount:statuses,activeCount:active,draftCount:draft,hiddenCount:hidden};
+  if(!updates.length)bad(skippedHistory.length?"所选记录均为历史 SKU 或无实际改动；未修改库存或状态":"选中的 SKU 没有实际改动");
+  summary={kind,skuCount:updates.length,stockCount:counts,statusCount:statuses,activeCount:active,draftCount:draft,hiddenCount:hidden,skippedHistory};
  }else if(kind==="convert"){
   const source=requireSku(body.sourceId),target=requireSku(body.targetId);requireParent(source);
   if(!currentOption(source,products,skus)||!currentOption(target,products,skus))bad("源或目标不是当前有效的主商品规格，先审核并同步 SKU");
