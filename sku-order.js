@@ -24,7 +24,8 @@ export function skuOrderKeys(parent){
 }
 export function desiredSkuOrder(parents,skus){
  const parentOrder=new Map(),keys=new Map();
- for(const p of parents){if(parentOrder.has(p.id))throw Error("重复主商品编号");parentOrder.set(p.id,parentOrder.size);keys.set(p.id,skuOrderKeys(p))}
+ const byId=parents.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id),"en",{numeric:true,sensitivity:"base"}));
+ for(const p of byId){if(parentOrder.has(p.id))throw Error("重复主商品编号");parentOrder.set(p.id,parentOrder.size);keys.set(p.id,skuOrderKeys(p))}
  const ids=new Set(),pairGroups=new Map(),singleRename=new Map();
  for(const p of parents){const k=keys.get(p.id),old=skus.filter(s=>s.parent===p.id&&!s.customSplitSourceId);if(!k.shared&&k.order.size===1&&!k.order.has("")&&old.length&&old.every(s=>norm(s.style)==="")&&new Set(old.map(s=>s.pack)).size===old.length)singleRename.set(p.id,[...k.order.keys()][0]);}
  skus.forEach(s=>{if(!s.id||ids.has(s.id))throw Error("空白或重复 SKU 编号");ids.add(s.id);if(s.customSplitSourceId)return;const key=JSON.stringify([s.parent,pair(s.style,s.pack)]);const g=pairGroups.get(key)||[];g.push(s);pairGroups.set(key,g)});
