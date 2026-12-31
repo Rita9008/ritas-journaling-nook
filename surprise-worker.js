@@ -1,5 +1,5 @@
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog, storeCatalogDetails, inventoryRoute } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -57,6 +57,7 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/catalog-live")return storeCatalogLive(request,env,true);
  if(url.pathname==="/api/admin/homepage")return campaignRoute(request,env,url,true);
  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
   if(request.method==="GET")return url.pathname==="/api/admin/catalog"?studioCatalog(request,env,url):inventoryRoute(request,env,url);
@@ -76,6 +77,7 @@ export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
  if(url.pathname==="/api/catalog-sort")return storeSortCatalog(request,env);
+ if(url.pathname==="/api/catalog-live")return storeCatalogLive(request,env,false);
  if(url.pathname==="/api/catalog-details")return storeCatalogDetails(request,env);
  if(adminPath(url.pathname))return handleAdmin(request,env,url);
  if(url.pathname!=="/api/surprise-quota")return env.ASSETS.fetch(request);
