@@ -40,6 +40,9 @@ async function sheets(env,path,options={}){
  return res.json();
 }
 const cell=(v)=>v==null?"":v;
+// A nonempty manual override is the canonical price input; never fall back to a
+// stale auto formula when F is present (including invalid text, which stays unpriced).
+export const effectiveSkuPrice=(formulaValue,override)=>cell(override)!==""?cell(override):cell(formulaValue);
 const str=v=>String(cell(v));
 const mainHeaders={tab_key:0,sub_tab_key:1,kind_key:2,id:3,brand:4,name:6,variant:7,specs:8,image:9,price:10,stock:11,status:12,sku_sync_check:19};
 const skuHeaders={product_name:0,style:1,package:2,specs:3,price_cad:4,price_override:5,stock:6,weight_g:7,status:8,sku_id:10,parent_id:11,image_override:18};
@@ -49,7 +52,7 @@ function parseGrid(values,kind){
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
  {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):""}:
- {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
+ {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:effectiveSkuPrice(r[4],r[5]),priceFormulaValue:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
  return data;
