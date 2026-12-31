@@ -114,9 +114,12 @@ css.textContent=`
 .rjn-customer-gallery button.selected{border-color:currentColor!important}.rjn-customer-gallery img{width:49px;height:49px;object-fit:contain;border-radius:4px}
 .product:has(.rjn-sale-badge){position:relative}
 .rjn-sale-badge{position:absolute!important;z-index:2;top:7px;left:7px;display:inline-flex!important;align-items:center;gap:3px;background:#f8dce5;color:#903b5a;border:1px solid #fff7;border-radius:16px;padding:4px 8px;box-shadow:0 2px 7px #532b4d20;font:700 11px/1.1 system-ui,sans-serif;letter-spacing:.15px;white-space:nowrap;pointer-events:none}
+:root{--rjn-price-font:"Avenir Next","Avenir","Helvetica Neue",system-ui,sans-serif}
+.product .price,.rjn-total-price,.bag-bottom strong,.rjn-sale-price,.rjn-original-price{font-family:var(--rjn-price-font)!important;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.015em}
+.product .price,.bag-bottom strong{font-weight:500!important}
 .rjn-sale-prices{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;white-space:nowrap;line-height:1.15}
-.rjn-original-price{font:500 11px/1.1 system-ui,sans-serif!important;color:var(--muted,#756678);opacity:.9;text-decoration:line-through}
-.rjn-sale-price{color:#a13c57!important;font-weight:700}
+.rjn-original-price{font:400 11px/1.2 var(--rjn-price-font)!important;color:var(--muted,#756678);opacity:.9;text-decoration:line-through}
+.rjn-sale-price{color:#a13c57!important;font-weight:550!important}
 .rjn-total-price .rjn-sale-prices{align-items:flex-end}
 .rjn-total-price .rjn-original-price{font-size:12px!important}
 @media(max-width:600px){.rjn-sale-badge{top:5px;left:5px;padding:3px 5px;font-size:9px}.rjn-original-price{font-size:10px!important}}
@@ -146,7 +149,7 @@ css.textContent=`
 .rjn-customer-pack-grid .rjn-pack-unavailable{font-size:10px;opacity:.7}
 .rjn-customer-purchase{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;position:sticky;bottom:0;z-index:3;margin:10px -2px 0;padding:8px 2px 5px;border-top:1px solid var(--line,#e0d8e5);background:var(--paper,#fffdfb)}
 .rjn-customer-purchase .rjn-purchase-summary{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto;min-width:120px;text-align:right}
-.rjn-customer-purchase .rjn-total-price{font:650 24px/1.15 Georgia,serif;color:var(--ink,currentColor);font-variant-numeric:tabular-nums;white-space:nowrap}
+ .rjn-customer-purchase .rjn-total-price{font:500 24px/1.15 var(--rjn-price-font)!important;color:var(--ink,currentColor);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rjn-customer-purchase .rjn-purchase-summary button{min-width:128px;padding:9px 13px;font-weight:650}
 .rjn-customer-purchase .rjn-purchase-note{font-size:10px;line-height:1.3;opacity:.85;margin:2px 0;text-align:right}
 .rjn-customer-purchase label{font-size:12px;display:flex;align-items:center;gap:6px;margin:6px 0}
