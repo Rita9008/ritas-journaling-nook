@@ -1,4 +1,5 @@
-import { validateCanonicalOptions } from "./catalog-options.js";
+import { validateCanonicalOptions,parseMainOptions,plannedOptions } from "./catalog-options.js";
+import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 import {serializeDetails,parseDetails,publicDetails} from "./style-details.js";
 // Server-side Sheets adapter. Credentials must be a Worker secret, never a static asset.
@@ -42,8 +43,8 @@ function parseGrid(values,kind){
  const [headers=[],...rows]=values||[];
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
- {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):""}:
- {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18])}
+ {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10])}:
+ {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22])}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
  return data;
@@ -73,12 +74,12 @@ async function getPricingConfig(env){
  }catch{return {pricingConfig:null};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:Z");p.append("ranges","SKU!A1:S");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:W");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
- return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],stock:["G",v=>v===""||Number.isSafeInteger(v)&&v>=0&&v<=1000000],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000],status:["I",v=>["Draft","Active","Hidden"].includes(v)]};
-const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000]};
+const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
 
 // Whole-row ordering only. The second read detects row/identity changes before moving;
@@ -102,12 +103,12 @@ async function orderSkuRows(env,initial,includeReview){
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
- const raw=await request.text();if(raw.length>110000)throw fail(413,"请求过大");
+ const raw=await request.text();if(raw.length>180000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
- const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected;
+ const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
  const rules=kind==="sku"?skuFields:mainFields,keys=Object.keys(changes);
- if(!keys.length||keys.some(k=>!Object.hasOwn(rules,k)||!rules[k][1](changes[k])||!Object.hasOwn(expected,k)))throw fail(400,"字段或输入值无效");
+ if((!keys.length&&!pricingEdits.length)||!Array.isArray(pricingEdits)||pricingEdits.length>200||!Array.isArray(discardPendingKeys)||discardPendingKeys.length>200||(kind!=="main"&&(pricingEdits.length||discardPendingKeys.length))||keys.some(k=>!Object.hasOwn(rules,k)||!rules[k][1](changes[k])||!Object.hasOwn(expected,k)))throw fail(400,"字段或输入值无效");
  const catalog=await getCatalog(env),row=(kind==="sku"?catalog.skus:catalog.products).find(r=>r.id===id);
  if(!row)throw fail(404,"编号不存在，请刷新");
  if(keys.some(k=>!equal(row[k],expected[k])))throw fail(409,"记录已变化，请刷新后再编辑");
@@ -121,19 +122,51 @@ async function editCatalog(request,env,url){
   try{const canonical=serializeDetails(parseDetails(changes.styleDetails),changes.style??row.style);
    if(canonical!==changes.styleDetails)throw Error("详情数据不规范，请在后台重新保存");}catch(e){throw fail(400,e.message)}
  }
+ const pricingWrites=[];
+ if(kind==="main"&&(pricingEdits.length||Object.hasOwn(changes,"pendingPricing"))){
+  if(!catalog.pricingReady)throw fail(409,"采购定价字段未就绪，请核实 MAIN AA 与 SKU N:Q");
+  if(!Object.hasOwn(expected,"style")||!Object.hasOwn(expected,"spec")||!equal(row.style,expected.style)||!equal(row.spec,expected.spec))throw fail(409,"款式或规格已变化，请刷新");
+  const parentSkus=catalog.skus.filter(s=>s.parent===id),nextMain={...row,...changes};
+  let options;try{options=plannedOptions(parseMainOptions(nextMain.style,nextMain.spec,parentSkus));}catch(e){throw fail(400,"暂不能关联价格："+e.message);}
+  const opts=new Map(options.map(o=>[priceKey(o),o]));
+  if(discardPendingKeys.some(k=>typeof k!=="string"||!opts.has(k)||!pricingMatch(opts.get(k),options,parentSkus).exact))throw fail(400,"只能明确放弃已匹配 SKU 的待同步定价");
+  const cfg=(await getPricingConfig(env)).pricingConfig;
+  let oldPending;try{oldPending=parsePending(row.pendingPricing);}catch(e){throw fail(400,e.message);}
+  if(Object.hasOwn(changes,"pendingPricing")){
+   try{const nextPending=parsePending(changes.pendingPricing);if(serializePending(nextPending)!==changes.pendingPricing)throw Error("待同步价格结构无效");
+    // Preserve old pending entries not deliberately applied; no silent deletion or remapping.
+    for(const old of oldPending){if(!nextPending.some(n=>priceKey(n)===priceKey(old))&&!pricingEdits.some(e=>e.pendingKey===priceKey(old))&&!discardPendingKeys.includes(priceKey(old)))throw Error("原待同步定价不能静默删除，请先应用或核实");}
+    for(const pending of nextPending){if(!opts.has(priceKey(pending))&&!oldPending.some(o=>priceKey(o)===priceKey(pending)&&JSON.stringify(o)===JSON.stringify(pending)))throw Error("待同步价格与当前规格不一致");validatePriceTuple(pending.changes,pending.pack);}
+   }catch(e){throw fail(400,e.message);}
+  }
+  const seen=new Set();
+  for(const edit of pricingEdits){
+   if(!edit||typeof edit.id!=="string"||seen.has(edit.id)||!edit.expected||typeof edit.optionKey!=="string")throw fail(400,"SKU 定价标识无效");seen.add(edit.id);
+   const o=opts.get(edit.optionKey),match=o&&pricingMatch(o,options,parentSkus),sku=match?.sku;
+   if(!o||!match.exact||sku.id!==edit.id)throw fail(409,"SKU 与当前规格尚未完全匹配，请先保存待同步定价");
+   // Compare all price inputs, not just changed fields; prevents overwriting newer spreadsheet edits.
+   for(const k of Object.keys(PRICE_FIELDS))if(!Object.hasOwn(edit.expected,k)||!equal(sku[k],edit.expected[k]))throw fail(409,"SKU 定价已变化，请刷新核实："+sku.id);
+   if(edit.pendingKey){const pending=oldPending.find(p=>priceKey(p)===edit.pendingKey);if(!pending||!pendingCanApply(pending,sku))throw fail(409,"待同步定价与现有手动值冲突，已保留原值："+sku.id);}
+   let fields;try{fields=checkedPriceChanges(edit.changes);if(!Object.keys(fields).length)throw Error("未提供定价修改");validatePriceTuple({...sku,...fields},sku.pack);}catch(e){throw fail(400,e.message);}
+   const next={...sku,...fields};
+   if(sku.status==="Active"&&!next.priceOverride&&autoPrice(next,sku.pack,cfg)===null)throw fail(400,"此 SKU 已上架；自动售价所需成本/数量不完整，请保留手动价或先核实");
+   pricingWrites.push({sku,fields});
+  }
+ }
  if(kind==="sku"){
   const next={...row,...changes};
   if(next.status==="Active"&&(!(typeof next.stock==="number"&&Number.isSafeInteger(next.stock)&&next.stock>=0)||!(typeof (next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?null:next.price):next.priceOverride)==="number")||(next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?0:next.price):next.priceOverride)<=0))throw fail(400,"Active 需要已确认库存及有效售价；清除手动价后请先保存为 Draft，再核实自动价");
  }
  const sheet=kind==="sku"?"SKU":"MAIN";
  const data=keys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
+ for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
  if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；待运行 SKU 同步宏"]]});
  // Update only changed, whitelisted cells. RAW preserves text and prevents formula injection.
  await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
  // This is an owner edit, not an atomic inventory transaction. Verify after write; never auto-retry writes.
  const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
- if(!saved||keys.some(k=>!equal(saved[k],changes[k])))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
+ if(!saved||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
  if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
   try{return out({ok:true,...await orderSkuRows(env,fresh,url.searchParams.get("review")==="1")});}
   catch(e){return out({ok:true,catalog:fresh,skuOrdering:{ok:false,needsSync:true,message:"MAIN 已保存；SKU 自动排序未确认："+(e.message||"未知错误")+"。请刷新核实，再运行新版同步宏。"}});}
