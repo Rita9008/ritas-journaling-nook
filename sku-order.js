@@ -24,14 +24,15 @@ export function skuOrderKeys(parent){
 export function desiredSkuOrder(parents,skus){
  const parentOrder=new Map(),keys=new Map();
  for(const p of parents){if(parentOrder.has(p.id))throw Error("重复主商品编号");parentOrder.set(p.id,parentOrder.size);keys.set(p.id,skuOrderKeys(p))}
- const ids=new Set(),pairGroups=new Map();
+ const ids=new Set(),pairGroups=new Map(),singleRename=new Map();
+ for(const p of parents){const k=keys.get(p.id),old=skus.filter(s=>s.parent===p.id);if(!k.shared&&k.order.size===1&&!k.order.has("")&&old.length&&old.every(s=>norm(s.style)==="")&&new Set(old.map(s=>s.pack)).size===old.length)singleRename.set(p.id,[...k.order.keys()][0]);}
  skus.forEach(s=>{if(!s.id||ids.has(s.id))throw Error("空白或重复 SKU 编号");ids.add(s.id);const key=JSON.stringify([s.parent,pair(s.style,s.pack)]);const g=pairGroups.get(key)||[];g.push(s);pairGroups.set(key,g)});
  function rank(s,index){
   const parent=parentOrder.get(s.parent)??parentOrder.size,k=keys.get(s.parent);if(!k)return [parent,1,Infinity,Infinity,index];
-  const style=norm(s.style),p=clean(s.pack),identity=pair(style,p);
+  const actualStyle=norm(s.style),style=actualStyle||singleRename.get(s.parent)||"",p=clean(s.pack),identity=pair(style,p);
   let styleRank=k.shared&&style===""&&p==="整包"?k.order.size:k.order.get(style);
   let current=styleRank!==undefined&&packs.has(p)&&(!k.shared||p==="分装"&&style!==""||p==="整包"&&style==="")&&(!k.canonical||k.expected.has(identity));
-  const group=pairGroups.get(JSON.stringify([s.parent,identity]));
+  const group=pairGroups.get(JSON.stringify([s.parent,pair(actualStyle,p)]));
   if(current&&group.length>1){
    const exact=group.filter(x=>k.expected.has(identity)&&clean(x.spec)===k.expected.get(identity));
    // Only unique exact matches rank in the current list; ambiguity stays historical.
