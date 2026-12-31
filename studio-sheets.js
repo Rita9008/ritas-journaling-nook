@@ -1,4 +1,5 @@
 import { validateCanonicalOptions } from "./catalog-options.js";
+import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 import {serializeDetails,parseDetails,publicDetails} from "./style-details.js";
 // Server-side Sheets adapter. Credentials must be a Worker secret, never a static asset.
 const SHEETS_ID="1MxGWSOdbnT6L5rLwvb7tdm060kD3SUn9KkPxtTGiEPs";
@@ -79,6 +80,25 @@ async function getCatalog(env,includeReview=false){
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],stock:["G",v=>v===""||Number.isSafeInteger(v)&&v>=0&&v<=1000000],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000],status:["I",v=>["Draft","Active","Hidden"].includes(v)]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
+
+// Whole-row ordering only. The second read detects row/identity changes before moving;
+// Sheets API has no compare-and-swap for dimension movements, so we verify afterward.
+const skuOrderSignature=c=>JSON.stringify([c.products.map(p=>[p.row,p.id,p.style,p.spec]),c.skus.map(s=>[s.row,s.id,s.parent,s.style,s.pack,s.spec])]);
+async function orderSkuRows(env,initial,includeReview){
+ const metadata=await sheets(env,"?fields="+encodeURIComponent("sheets(properties(sheetId,title))"));
+ const sheetId=metadata.sheets?.find(s=>s.properties?.title==="SKU")?.properties?.sheetId;
+ if(!Number.isInteger(sheetId))throw Error("SKU 工作表未找到");
+ const next=await getCatalog(env);
+ if(skuOrderSignature(initial)!==skuOrderSignature(next))throw Error("排序前发现并发款式或 SKU 行变化；已暂停");
+ const desired=desiredSkuOrder(next.products,next.skus),requests=planRowMoves(next.skus,desired,sheetId);
+ if(!requests.length)return {catalog:initial,skuOrdering:{ok:true,moved:0,needsSync:true,message:"现有 SKU 已按 MAIN 排列；新规格仍需同步宏生成。"}};
+ if(requests.length>1000)throw Error("排序移动次数过多，请先检查 SKU 表");
+ await sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
+ const verified=await getCatalog(env,includeReview);
+ if(JSON.stringify(verified.skus.map(s=>s.id))!==JSON.stringify(desired))throw Error("已发出行移动，但顺序核对不一致；请刷新并检查 SKU，不要重复提交");
+ return {catalog:verified,skuOrdering:{ok:true,moved:requests.length,needsSync:true,message:"现有 SKU 整行排序并回读验证；新规格仍需同步宏生成。"}};
+}
+
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
@@ -114,6 +134,10 @@ async function editCatalog(request,env,url){
  const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
  if(!saved||keys.some(k=>!equal(saved[k],changes[k])))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
+ if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
+  try{return out({ok:true,...await orderSkuRows(env,fresh,url.searchParams.get("review")==="1")});}
+  catch(e){return out({ok:true,catalog:fresh,skuOrdering:{ok:false,needsSync:true,message:"MAIN 已保存；SKU 自动排序未确认："+(e.message||"未知错误")+"。请刷新核实，再运行新版同步宏。"}});}
+ }
  return out({ok:true,catalog:fresh});
 }
 export async function studioCatalog(request,env,url){
