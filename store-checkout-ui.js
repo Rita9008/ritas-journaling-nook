@@ -1,11 +1,72 @@
-/* Shared cart and checkout layout for all six storefront themes. */
+/* Shared storefront controls: compact tab search, floating bag and pickup layout. */
 (function(){
 "use strict";
-const css=document.createElement("style");css.textContent=
-".rjn-floating-cart{position:fixed!important;right:max(14px,env(safe-area-inset-right))!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;z-index:40!important;display:flex!important;align-items:center;justify-content:center;gap:8px;min-height:46px;min-width:46px;padding:10px 14px!important;border:1px solid #fff8!important;border-radius:28px!important;background:var(--float-bg,#80659d)!important;color:#fff!important;box-shadow:0 5px 18px #2b20343b!important;font:600 13px/1.2 system-ui,sans-serif!important;white-space:nowrap;cursor:pointer}.rjn-floating-cart[hidden],body.sku-preview-active .rjn-floating-cart,body:has(#modal[open]) .rjn-floating-cart{display:none!important}.rjn-floating-cart svg{width:21px;height:21px;flex:none;stroke:currentColor}.rjn-floating-cart .rjn-cart-count{min-width:24px;height:24px;padding:0 6px;display:grid;place-items:center;border-radius:14px;background:#ffffffee;color:var(--float-bg,#80659d);font-variant-numeric:tabular-nums}.rjn-floating-cart:hover{filter:brightness(.96)}"+
-"#orderForm #pickupFields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:end!important;gap:10px!important;margin:12px 0 4px!important;width:100%;min-width:0}#orderForm #pickupFields[hidden]{display:none!important}#orderForm #pickupFields>label{display:grid!important;grid-template-rows:auto 44px;gap:5px;margin:0!important;padding:0!important;min-width:0!important;font-size:12px!important;line-height:1.3!important;align-content:end;align-self:stretch;white-space:normal!important}#orderForm #pickupFields input,#orderForm #pickupFields select{display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;margin:0!important;padding:8px!important;font-size:16px!important;line-height:normal!important;border-radius:8px!important}#orderForm #pickupFields input[type=date]{appearance:none;-webkit-appearance:none;min-inline-size:0;text-align:left}#orderForm #pickupFields input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}#orderForm #pickupFields select option:disabled{color:#999}#orderForm #pickupHelp{font-size:12px!important;line-height:1.5!important;margin:5px 0 12px!important}"+
-"@media(max-width:600px){.rjn-floating-cart{padding:9px 11px!important;right:max(10px,env(safe-area-inset-right))!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}.rjn-floating-cart .rjn-cart-label{display:none}.rjn-floating-cart svg{width:22px;height:22px}.campaign-home footer{padding-bottom:75px!important}#orderForm #pickupFields{gap:7px!important}#orderForm #pickupFields>label{font-size:11px!important}#orderForm #pickupFields input,#orderForm #pickupFields select{padding:5px 6px!important}}@media(max-width:340px){#orderForm #pickupFields{grid-template-columns:1fr!important}}";
-document.head.append(css);
+const style=document.createElement("style");
+style.textContent=`
+.rjn-floating-cart{position:fixed!important;right:16px!important;right:max(14px,env(safe-area-inset-right,0px))!important;bottom:16px!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;z-index:1000!important;display:flex!important;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;padding:10px 14px!important;border:1px solid #fff8!important;border-radius:28px!important;background:var(--float-bg,#80659d)!important;color:#fff!important;box-shadow:0 5px 18px #2b20343b!important;font:600 13px/1.2 system-ui,sans-serif!important;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.rjn-floating-cart[hidden],body.sku-preview-active .rjn-floating-cart{display:none!important}
+.rjn-floating-cart svg{width:21px;height:21px;flex:none;stroke:currentColor}
+.rjn-floating-cart .rjn-cart-count{min-width:24px;height:24px;padding:0 6px;display:grid;place-items:center;border-radius:14px;background:#ffffffee;color:var(--float-bg,#80659d);font-variant-numeric:tabular-nums}
+.rjn-floating-cart:hover{filter:brightness(.96)}
+#catalog .rjn-tab-search{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:7px;width:100%;min-width:0;max-width:100%;margin:5px 0!important}
+#catalog .rjn-tab-search #tabs{flex:1 1 0!important;min-width:0!important;width:0!important;max-width:none!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;margin:0!important;scrollbar-width:thin}
+#catalog .rjn-tab-search #tabs button{flex:none!important;white-space:nowrap!important}
+#catalog .rjn-search-control{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0;max-width:100%}
+#catalog .rjn-search-control.is-expanded{flex:0 0 48%;max-width:335px;min-width:0}
+#catalog .rjn-search-control #search[hidden]{display:none!important}
+#catalog .rjn-search-control #search{display:block;flex:1 1 0!important;width:0!important;min-width:0!important;max-width:100%!important;height:42px;box-sizing:border-box!important;padding:7px 9px!important;margin:0!important;font-size:16px!important;border-radius:9px}
+#catalog .rjn-search-toggle{display:grid!important;place-items:center;width:42px;height:42px;min-width:42px;padding:8px!important;flex:none;border-radius:9px!important;margin:0!important}
+#catalog .rjn-search-toggle svg{width:19px;height:19px;stroke:currentColor;fill:none;display:block;pointer-events:none}
+#catalog .rjn-search-toggle:focus-visible,#catalog .rjn-search-control #search:focus-visible,.rjn-floating-cart:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#catalog .tools{justify-content:flex-end!important}
+#orderForm #pickupFields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:end!important;gap:12px!important;margin:12px 0 4px!important;width:100%!important;min-width:0!important}
+#orderForm #pickupFields[hidden]{display:none!important}
+#orderForm #pickupFields>label{display:grid!important;grid-template-rows:auto 44px;gap:5px;margin:0!important;padding:0!important;min-width:0!important;font-size:12px!important;line-height:1.3!important;align-content:end;align-self:stretch;white-space:normal!important}
+#orderForm #pickupFields input,#orderForm #pickupFields select{display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;min-inline-size:0!important;max-width:100%!important;height:44px!important;min-height:44px!important;margin:0!important;padding:7px 8px!important;font-size:16px!important;line-height:normal!important;border-radius:8px!important}
+#orderForm #pickupFields input[type=date]{appearance:none;-webkit-appearance:none;text-align:left;overflow:hidden}
+#orderForm #pickupFields input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
+#orderForm #pickupFields select option:disabled{color:#999}
+#orderForm #pickupHelp{font-size:12px!important;line-height:1.5!important;margin:5px 0 12px!important}
+@media(max-width:600px){
+ .rjn-floating-cart{padding:9px 11px!important;right:12px!important;right:max(12px,env(safe-area-inset-right,0px))!important;bottom:12px!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+ .rjn-floating-cart .rjn-cart-label{display:none}
+ .rjn-floating-cart svg{width:22px;height:22px}
+ .campaign-home footer{padding-bottom:80px!important}
+ #catalog .rjn-tab-search{gap:5px}
+ #catalog .rjn-search-control.is-expanded{flex-basis:64%;max-width:255px}
+ #catalog .rjn-search-toggle{width:40px;height:40px;min-width:40px}
+ #catalog .rjn-search-control #search{height:40px}
+ #orderForm #pickupFields{gap:10px!important}
+}
+@media(max-width:420px){
+ #orderForm #pickupFields{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ #catalog .rjn-search-control.is-expanded{flex-basis:68%}
+}
+@media print{.rjn-floating-cart{display:none!important}}
+`;
+document.head.append(style);
+const zh=()=>document.documentElement.lang.toLowerCase().startsWith("zh");
+const tr=(en,cn)=>zh()?cn:en;
+const search=document.getElementById("search"),tabs=document.getElementById("tabs"),tools=search?.closest(".tools");
+if(search&&tabs&&tools&&tabs.parentNode){
+ const row=document.createElement("div");row.className="rjn-tab-search";
+ const control=document.createElement("div");control.className="rjn-search-control";control.setAttribute("role","search");
+ const toggle=document.createElement("button");toggle.type="button";toggle.className="rjn-search-toggle";toggle.setAttribute("aria-controls",search.id);
+ const magnifier='<svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+ const closeIcon='<svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+ tabs.before(row);row.append(tabs,control);control.append(search,toggle);
+ // Keep sorting and view controls, but no dedicated search row.
+ const kinds=document.getElementById("kinds");if(kinds)kinds.after(tools);
+ search.inputMode="search";search.enterKeyHint="search";search.autocomplete="off";search.spellcheck=false;
+ let expanded=!!search.value;
+ function labels(){const label=expanded?tr("Close search and clear results","关闭搜索并清除筛选"):tr("Search products","搜索商品");toggle.setAttribute("aria-label",label);toggle.title=label;toggle.setAttribute("aria-expanded",String(expanded));search.setAttribute("aria-label",tr("Search products","搜索商品"))}
+ function paintSearch(){control.classList.toggle("is-expanded",expanded);search.hidden=!expanded;toggle.innerHTML=expanded?closeIcon:magnifier;labels()}
+ function setExpanded(next){expanded=next;if(!expanded&&search.value){search.value="";render()}paintSearch();if(expanded){search.focus({preventScroll:true});const active=tabs.querySelector(".on");if(active){const left=active.offsetLeft-tabs.offsetLeft;if(left<tabs.scrollLeft||left+active.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=Math.max(0,left)}}else toggle.focus({preventScroll:true})}
+ toggle.addEventListener("click",()=>setExpanded(!expanded));
+ search.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();setExpanded(false)}else if(e.key==="Enter"){e.preventDefault();search.blur()}});
+ search.oninput=()=>render();
+ new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});paintSearch();
+}
 const original=document.getElementById("cartBtn"),dialog=document.getElementById("modal");
 const preview=new URLSearchParams(location.search).get("preview")==="sku";
 if(original&&!preview){
@@ -14,10 +75,20 @@ if(original&&!preview){
  const palette={paper:"#77634e",wisteria:"#80659d",snow:"#50778f",sakura:"#aa6f89",teddy:"#344c6c",rose:"#935b70"};
  const theme=window.RitaCampaignUI?.currentTheme?.()||"paper";btn.style.setProperty("--float-bg",palette[theme]||palette.paper);
  const label=btn.querySelector(".rjn-cart-label"),count=btn.querySelector(".rjn-cart-count");
- function paint(){const zh=document.documentElement.lang.toLowerCase().startsWith("zh");const n=Array.isArray(cart)?cart.reduce((a,b)=>a+(Number(b.qty)||0),0):0;label.textContent=zh?"购物车":"Bag";count.textContent=n>99?"99+":String(n);btn.setAttribute("aria-label",(zh?"购物车":"Shopping bag")+" ("+n+")");btn.hidden=window.scrollY<100||!!dialog?.open}
+ function paint(){
+  const n=typeof cart!=="undefined"&&Array.isArray(cart)?cart.reduce((a,b)=>a+(Number(b.qty)||0),0):Number((original.textContent.match(/\((\d+)\)/)||[])[1]||0);
+  label.textContent=tr("Bag","购物车");count.textContent=n>99?"99+":String(n);btn.setAttribute("aria-label",tr("Shopping bag","购物车")+" ("+n+")");
+  const rect=original.getBoundingClientRect(),headerOut=rect.bottom<=0||rect.top>=innerHeight;
+  btn.hidden=!!dialog?.open||document.body.classList.contains("sku-preview-active")||!(window.scrollY>16||headerOut);
+ }
+ let frame=0;function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;paint()})}
  btn.onclick=()=>original.click();document.body.append(btn);
- window.addEventListener("scroll",paint,{passive:true});window.addEventListener("resize",paint,{passive:true});new MutationObserver(paint).observe(original,{childList:true,characterData:true,subtree:true});if(dialog)new MutationObserver(paint).observe(dialog,{attributes:true,attributeFilter:["open"]});new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});paint();
+ window.addEventListener("scroll",schedule,{passive:true});window.addEventListener("resize",schedule,{passive:true});window.addEventListener("pageshow",schedule);
+ new MutationObserver(schedule).observe(original,{childList:true,characterData:true,subtree:true});
+ if(dialog){new MutationObserver(paint).observe(dialog,{attributes:true,attributeFilter:["open"]});dialog.addEventListener("close",paint)}
+ new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});paint();
 }
 function refresh(){if(!document.hidden&&dialog?.open&&typeof window.RitaRefreshPickup==="function")window.RitaRefreshPickup()}
 setInterval(refresh,15000);window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);
+if(dialog){const refreshPickup=e=>{if(e.target?.id==="pickupDate"||e.target?.id==="pickupTime")refresh()};dialog.addEventListener("focusin",refreshPickup);dialog.addEventListener("pointerdown",refreshPickup)}
 })();
