@@ -9,7 +9,7 @@ const knownPrice=x=>typeof x.price==="number"&&Number.isFinite(x.price)&&x.price
 const knownStock=x=>Number.isSafeInteger(x.stock)&&x.stock>=0;
 const safeImage=v=>{try{const u=new URL(v);return u.protocol==="https:"?u.href:""}catch{return ""}};
 function groupOptions(p,rows){
- const styles=styleList(p),flat=styles.some(s=>wholeLabels.has(s))&&!String(p.spec??"").includes("@");
+ const styles=styleList(p),flat=styles.some(s=>wholeLabels.has(s))&&styles.some(s=>!wholeLabels.has(s)&&!["分装","整卷","整本","整盒"].includes(s));
  const order=flat?styles.filter(s=>!wholeLabels.has(s)).concat("__whole__"):styles.length?styles:[""];
  const map=new Map(order.map(s=>[s,[]])),excluded=[];
  for(const x of rows){
