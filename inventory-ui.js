@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState} from "./inventory-core.js";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification} from "./inventory-core.js";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -81,6 +81,7 @@ export async function mountInventory(root,focusId=""){
   if(e?.base&&e.base!==skuSignature(s))out.push("原记录已变化，撤销该草稿并重新填");
   if(e&&Object.hasOwn(e,"stockRaw")&&x===null)out.push("库存请输入 0 或正整数");
   if(ready.length)out.push(...ready);else if(x===0)out.push("库存0 · 售罄");
+  const sale=saleSpecification(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[]);if(sale?.source==="quantity")out.push("售卖 "+sale.text+"（尺寸另待核实）");
   if(reviewNotes.has(s.id))out.push(reviewNotes.get(s.id));
   return {text:[...new Set(out)].join(" · "),dirty:!!e,invalid:!!(e?.base&&e.base!==skuSignature(s)||e&&Object.hasOwn(e,"stockRaw")&&x===null||e?.status==="Active"&&ready.length),status};
  }
