@@ -78,12 +78,12 @@ const packNames={"分装":"Sample","整卷":"Full roll","整本":"Full book","�
 function productGroups(p){
  const opts=getOpts(p),defs=(p.serverStyles||[]).map(x=>typeof x==="string"?{style:x}:x),details=p.confirmedDetails||[],named=[...new Set([...defs.map(x=>styleKey(x.style)),...details.map(x=>styleKey(x.style)),...opts.map(x=>styleKey(x.style))])].filter(x=>x!=="默认款"&&!fullKeys.has(x));
  const shared=named.length?opts.filter(x=>fullKeys.has(styleKey(x.style))||(!txt(x.style)&&x.pack==="整包")):[];
- const remaining=opts.filter(x=>!shared.includes(x)),keys=Array.from(new Set([...defs.map(x=>styleKey(x.style)),...details.map(x=>styleKey(x.style)),...remaining.map(x=>styleKey(x.style))])).filter(x=>!fullKeys.has(x)&&!(x==="默认款"&&named.length&&!remaining.some(o=>styleKey(o.style)===x)));
+ const remaining=opts.filter(x=>!shared.includes(x)),keyFor=x=>!named.length&&fullKeys.has(styleKey(x.style))?"默认款":styleKey(x.style),keys=Array.from(new Set([...defs.map(keyFor),...details.map(keyFor),...remaining.map(keyFor)])).filter(x=>!fullKeys.has(x)&&!(x==="默认款"&&named.length&&!remaining.some(o=>styleKey(o.style)===x)));
  if(!keys.length)keys.push("默认款");
- const groups=keys.map((key,index)=>{const rows=remaining.filter(x=>styleKey(x.style)===key),d=details.find(x=>styleKey(x.style)===key),def=defs.find(x=>styleKey(x.style)===key),label=styleText(key,index,{...def,...d},rows),visual=window.RitaCustomerPresentation?.styleVisual(p.id,key,rows,def?.styleImage||d?.styleImage);return {key,rows,d,def,label,visual}});
+ const groups=keys.map((key,index)=>{const rows=remaining.filter(x=>keyFor(x)===key),d=details.find(x=>keyFor(x)===key),def=defs.find(x=>keyFor(x)===key),label=styleText(key,index,{...def,...d},rows),visual=window.RitaCustomerPresentation?.styleVisual(p.id,key,rows,def?.styleImage||d?.styleImage);return {key,rows,d,def,label,visual}});
  return {groups,shared};
 }
-const keywordText=d=>d?["material","dimensions","texture","finish"].map(k=>translated(d,k)).filter(v=>v&&v.length<=110):[];
+const keywordText=d=>d?["material","dimensions","texture","finish"].flatMap(k=>{const v=translated(d,k);if(!v)return [];let parts=v.split(/[;；、|\n]+/).map(txt).filter(Boolean);if(k==="material"&&parts.length===1&&v.length>90)parts=v.split(/[,，]+/).map(txt).filter(Boolean);return parts}):[];
 const keywordMarkup=d=>[...new Set(keywordText(d))].map(v=>'<span>'+esc(v)+'</span>').join("");
 detail=function(id,keepImage=false){
  const p=products.find(x=>x.id===id);if(!p)return;const same=opened===id;opened=id;setLink(id);
@@ -91,9 +91,9 @@ detail=function(id,keepImage=false){
  let selected=groups.find(g=>same&&g.key===chosenStyle)||groups[0],picked=opts.find(x=>same&&x.id===chosenPack)||null;
  if(picked&&!selected.rows.includes(picked)&&!model.shared.includes(picked))picked=null;
  chosenStyle=selected.key;chosenPack=picked?.id||"";
- let images=media?.gallery(p.id,p.img,p.images||[],opts)||[...new Set([p.img,...(p.images||[])].filter(Boolean))];
- for(const g of groups)if(g.visual?.url&&!images.includes(g.visual.url))images.push(g.visual.url);
- let i=0,activeVisual=keepImage&&$("mainProductImage")?.src?null:selected.visual;
+ const extras=[...(p.images||[]),...groups.map(g=>g.visual?.url).filter(Boolean)];let images=media?.gallery(p.id,p.img,extras,opts)||[...new Set([p.img,...extras].filter(Boolean))];
+ const photoIndex=v=>images.findIndex(x=>x===v||(driveId(x)&&driveId(x)===driveId(v)));
+ let i=0,activeVisual=keepImage&&same&&!$("mainProductImage")?.src?selected.visual:null;
  const current=keepImage&&$("mainProductImage")?.src;if(current&&images.includes(current))i=images.indexOf(current);
  const galleryHtml=images.length?'<div class="detail-photo"><div class="rjn-customer-hero" id="rjnProductHero"><img id="mainProductImage" class="rjn-style-img" src="'+esc(images[i])+'" alt="'+esc(displayName(p))+'"></div>'+(images.length>1?'<button id="photoPrev" class="photo-prev" aria-label="Previous image">‹</button><button id="photoNext" class="photo-next" aria-label="Next image">›</button><span class="photo-count" id="photoCount">'+(i+1)+' / '+images.length+'</span>':'')+'</div>'+(images.length>1?'<div class="rjn-customer-gallery" id="rjnProductGallery">'+images.map((src,j)=>'<button type="button" data-photo="'+j+'" class="'+(j===i?"selected":"")+'" aria-label="'+t("Photo ","图片 ")+(j+1)+'"><img loading="lazy" src="'+esc(src)+'" alt=""></button>').join("")+'</div>':''):'';
  const stylesHtml=groups.length>1?'<div class="rjn-customer-label">'+t("Choose a style","选择款式")+'</div><div class="rjn-customer-style-grid" id="rjnStyleGrid">'+groups.map((g,j)=>'<button type="button" data-style-index="'+j+'" aria-pressed="'+String(g===selected)+'" aria-label="'+esc(g.label)+'">'+(g.visual?'<span class="rjn-visual-frame">'+media.visualMarkup(g.visual,g.label)+'</span>':'')+'<span>'+esc(g.label)+'</span></button>').join("")+'</div>':'';
@@ -102,7 +102,7 @@ detail=function(id,keepImage=false){
   if(!images.length)return;i=(j+images.length)%images.length;const hero=$("rjnProductHero");if(hero)hero.innerHTML=visual&&media?media.visualMarkup(visual,selected.label):'<img class="rjn-style-img" id="mainProductImage" src="'+esc(images[i])+'" alt="'+esc(displayName(p))+'">';
   if($("photoCount"))$("photoCount").textContent=(i+1)+" / "+images.length;$("content").querySelectorAll("[data-photo]").forEach(b=>b.classList.toggle("selected",Number(b.dataset.photo)===i));
  }
- function stylePhoto(g){if(g.visual?.url){const pos=images.indexOf(g.visual.url);if(pos>=0)photo(pos,g.visual)}else if(images.length)photo(0)}
+ function stylePhoto(g){if(g.visual?.url){const pos=photoIndex(g.visual.url);if(pos>=0)photo(pos,g.visual)}else if(images.length)photo(0)}
  function packButton(o,index){
   const label=t(packNames[o.pack]||"Package",o.pack);
   return '<button type="button" data-pack-index="'+index+'" aria-pressed="'+String(picked?.id===o.id)+'"><span class="rjn-pack-label"><b>'+esc(label)+'</b><small>'+esc(specText(o))+'</small></span><span class="rjn-pack-price"><b>'+fmt(o.price)+'</b><small>'+esc(o.stock===0?t("Sold out","售罄"):t("In stock · ","有货 · ")+o.stock)+'</small></span></button>';
@@ -115,7 +115,7 @@ detail=function(id,keepImage=false){
   area.innerHTML=heading+main+full;
   const price=$("rjnProductPrice");if(price)price.textContent=picked?fmt(picked.price):priceText({options:selected.rows.length?selected.rows:model.shared});
   const kw=$("rjnProductKeywords");if(kw)kw.innerHTML=keywordMarkup(selected.d);
-  area.querySelectorAll("[data-pack-index]").forEach(b=>b.onclick=()=>{picked=all[Number(b.dataset.packIndex)];chosenPack=picked?.id||"";if(picked?.image){const pos=images.indexOf(picked.image);if(pos>=0)photo(pos)}drawPacks()});
+  area.querySelectorAll("[data-pack-index]").forEach(b=>b.onclick=()=>{picked=all[Number(b.dataset.packIndex)];chosenPack=picked?.id||"";if(picked?.image){const pos=photoIndex(picked.image);if(pos>=0)photo(pos)}drawPacks()});
   $("content").querySelectorAll("[data-style-index]").forEach(b=>b.setAttribute("aria-pressed",String(groups[Number(b.dataset.styleIndex)]===selected)));
  }
  $("content").querySelectorAll("[data-style-index]").forEach(b=>b.onclick=()=>{selected=groups[Number(b.dataset.styleIndex)];chosenStyle=selected.key;picked=null;chosenPack="";stylePhoto(selected);drawPacks()});
