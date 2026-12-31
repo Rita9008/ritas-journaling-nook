@@ -1,3 +1,4 @@
+import { themeStorage, themesRoute, publicThemePage, ownerThemePreview } from "./theme-settings.js";
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
 import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
@@ -13,7 +14,8 @@ export class SurpriseQuota extends DurableObject {
    const run=()=>url.pathname==="/api/admin/catalog"?studioCatalog(request,this.env,url):inventoryRoute(request,this.env,url);
    const task=(this.writerTail||Promise.resolve()).then(run,run);this.writerTail=task.catch(()=>{});return task;
   }
-  if(new URL(request.url).pathname.startsWith("/campaign/"))return campaignStorage(this.ctx,request);
+  if(url.pathname.startsWith("/themes/"))return themeStorage(this.ctx,request);
+  if(url.pathname.startsWith("/campaign/"))return campaignStorage(this.ctx,request);
   const now=Date.now(), consume=request.method==="POST";
   const result=this.ctx.storage.transactionSync(()=>{
    const row=this.sql.exec("SELECT used, reset_at FROM quota WHERE id=1").toArray()[0];
@@ -57,6 +59,8 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/themes")return themesRoute(request,env,url,true);
+ if(url.pathname==="/admin/theme-preview"||url.pathname==="/admin/theme-preview/")return ownerThemePreview(request,env,url);
  if(url.pathname==="/api/admin/catalog-live")return storeCatalogLive(request,env,true);
  if(url.pathname==="/api/admin/homepage")return campaignRoute(request,env,url,true);
  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
@@ -75,11 +79,14 @@ async function handleAdmin(request,env,url){
 
 export default {async fetch(request,env){
  const url=new URL(request.url);
+ if(url.pathname==="/api/themes")return themesRoute(request,env,url,false);
+ if(url.pathname==="/theme-settings.js")return json({error:"Not found"},404);
  if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
  if(url.pathname==="/api/catalog-sort")return storeSortCatalog(request,env);
  if(url.pathname==="/api/catalog-live")return storeCatalogLive(request,env,false);
  if(url.pathname==="/api/catalog-details")return storeCatalogDetails(request,env);
  if(adminPath(url.pathname))return handleAdmin(request,env,url);
+ const theme=await publicThemePage(request,env,url);if(theme)return theme;
  if(url.pathname!=="/api/surprise-quota")return env.ASSETS.fetch(request);
  if(!["GET","POST"].includes(request.method))return json({error:"method"},405);
  if(request.method==="POST"&&(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site"))return json({error:"origin"},403);
