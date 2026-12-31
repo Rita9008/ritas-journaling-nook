@@ -205,7 +205,7 @@ async function editCatalog(request,env,url){
 export const inventoryRoute=createInventoryApi({sheets,parseGrid,out});
 export async function studioCatalog(request,env,url){
  try{
-  if(request.method==="GET")return out(await getCatalog(env,url.searchParams.get("review")==="1"));
+  if(request.method==="GET"){if(url.searchParams.get("pricing")==="1")return out({date:new Date().toISOString(),...await getPricingConfig(env)});return out(await getCatalog(env,url.searchParams.get("review")==="1"));}
   if(request.method==="PATCH")return await editCatalog(request,env,url);
   return out({error:"Method not allowed"},405);
  }catch(e){return out({error:e.status?e.message:"Google Sheets 连接异常，请检查配置或稍后刷新；写入失败时请先核实表格"},e.status||502)}
