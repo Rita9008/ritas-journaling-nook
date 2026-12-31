@@ -1,0 +1,25 @@
+// Run with Node 20+: node tests/inventory-worker-auth.mjs
+import {generateKeyPairSync,sign} from "node:crypto";
+import {readFileSync} from "node:fs";
+const events=[];globalThis.testEvents=events;
+const enc=s=>Buffer.from(s).toString("base64url"),url=c=>"data:text/javascript;base64,"+Buffer.from(c).toString("base64");
+const campaign=url('export const campaignStorage=()=>Response.json({campaign:true});export const campaignRoute=()=>Response.json({campaign:true})');
+const sheets=url('export async function studioCatalog(req){globalThis.testEvents.push("catalog-start-"+req.method);await new Promise(r=>setTimeout(r,20));globalThis.testEvents.push("catalog-end-"+req.method);return Response.json({catalog:true})}export async function inventoryRoute(req){globalThis.testEvents.push("inventory-start-"+req.method);await new Promise(r=>setTimeout(r,20));globalThis.testEvents.push("inventory-end-"+req.method);return Response.json({inventory:true})}export const storeSortCatalog=()=>Response.json({sort:true});export const storeCatalogDetails=()=>Response.json({details:true})');
+const cf=url('export class DurableObject{constructor(ctx,env){this.ctx=ctx;this.env=env}}');
+let c=readFileSync(new URL("../surprise-worker.js",import.meta.url),"utf8").replace('"./homepage-campaign.js"',JSON.stringify(campaign)).replace('"./studio-sheets.js"',JSON.stringify(sheets)).replace('"cloudflare:workers"',JSON.stringify(cf));
+const worker=await import(url(c));const must=(v,m)=>{if(!v)throw Error(m)};const team="https://rita-fixture.cloudflareaccess.com",owner="owner@example.test",aud="fixture-aud";
+const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048}),jwk={...publicKey.export({format:"jwk"}),kid:"testkey"};
+globalThis.fetch=async u=>{must(String(u)===team+"/cdn-cgi/access/certs","unexpected external fetch");return Response.json({keys:[jwk]})};
+let queueCalls=0,writer;const env={ACCESS_TEAM_DOMAIN:team,ACCESS_AUD:aud,ADMIN_EMAIL:owner,SURPRISE_QUOTA:{idFromName:n=>n,get(n){must(n==="owner-catalog-inventory-writer-v1","unexpected DO namespace");return {fetch(req){queueCalls++;return writer.fetch(req)}}}},ASSETS:{fetch:()=>Response.json({asset:true})}};
+writer=new worker.SurpriseQuota({storage:{sql:{exec:()=>({toArray:()=>[]})}}},env);
+const fresh=()=>{const now=Math.floor(Date.now()/1000),head=enc(JSON.stringify({alg:"RS256",kid:"testkey"})),body=enc(JSON.stringify({iss:team,aud:[aud],exp:now+600,iat:now,email:owner}));return head+"."+body+"."+sign("RSA-SHA256",Buffer.from(head+"."+body),privateKey).toString("base64url")};
+const req=(path,method="GET",token=null)=>new Request("https://example.test"+path,{method,headers:{...(token?{"Cf-Access-Jwt-Assertion":token}:{}),Origin:"https://example.test"}});
+let R=await worker.default.fetch(req("/api/admin/inventory"),env);must(R.status===401&&queueCalls===0&&events.length===0,"unauth GET");
+R=await worker.default.fetch(req("/api/admin/inventory","POST"),env);must(R.status===401&&queueCalls===0&&events.length===0,"unauth POST");
+R=await worker.default.fetch(req("/api/admin/catalog","PATCH","invalid.jwt.sig"),env);must(R.status===403&&queueCalls===0&&events.length===0,"bad token");
+R=await worker.default.fetch(req("/api/admin/inventory","GET",fresh()),env);must(R.status===200&&queueCalls===0&&events.length===2,"auth GET direct");
+events.length=0;
+await Promise.all([worker.default.fetch(req("/api/admin/catalog","PATCH",fresh()),env),worker.default.fetch(req("/api/admin/inventory","POST",fresh()),env)]);
+must(queueCalls===2&&events.length===4&&events[0].includes("start")&&events[1].includes("end")&&events[2].includes("start")&&events[3].includes("end"),"serialized "+events.join());
+R=await worker.default.fetch(req("/api/catalog-details"),env);must(R.status===200&&(await R.json()).details===true,"public confirmed details route");
+console.log("PASS Worker auth: unauthorized inventory GET/POST and catalog PATCH blocked before queue; valid signed owner JWT reads and serialized mutation queue; public detail route remains independent");
