@@ -1,3 +1,4 @@
+import { catalogImage } from "./catalog-media.js";
 import { themeStorage, themesRoute, publicThemePage, ownerThemePreview } from "./theme-settings.js";
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
 import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute } from "./studio-sheets.js";
@@ -77,8 +78,9 @@ async function handleAdmin(request,env,url){
  return json({error:"Not found"},404);
 }
 
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
+ if(url.pathname.startsWith("/media/"))return catalogImage(request,env,ctx);
  if(url.pathname==="/api/themes")return themesRoute(request,env,url,false);
  if(url.pathname==="/theme-settings.js")return json({error:"Not found"},404);
  if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
