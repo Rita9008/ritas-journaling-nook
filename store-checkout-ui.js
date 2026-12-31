@@ -92,3 +92,69 @@ function refresh(){if(!document.hidden&&dialog?.open&&typeof window.RitaRefreshP
 setInterval(refresh,15000);window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);
 if(dialog){const refreshPickup=e=>{if(e.target?.id==="pickupDate"||e.target?.id==="pickupTime")refresh()};dialog.addEventListener("focusin",refreshPickup);dialog.addEventListener("pointerdown",refreshPickup)}
 })();
+
+
+/* Floating Spark and commerce sorting. Keep the existing surprise/quota handler untouched. */
+(function(){
+"use strict";
+const zh=()=>document.documentElement.lang.toLowerCase().startsWith("zh");
+const tr=(en,cn)=>zh()?cn:en;
+const spark=document.querySelector(".inspiration-strip"),sparkBtn=document.getElementById("sparkBtn"),dialog=document.getElementById("modal");
+const preview=new URLSearchParams(location.search).get("preview")==="sku";
+const css=document.createElement("style");
+css.textContent=`
+.campaign-home .inspiration-strip.rjn-floating-spark{position:fixed!important;left:16px!important;left:max(14px,env(safe-area-inset-left,0px))!important;bottom:16px!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;z-index:1000!important;width:max-content!important;max-width:calc(100vw - 120px)!important;min-height:48px!important;margin:0!important;padding:0 8px 0 0!important;gap:3px!important;border-radius:28px!important;border:1px solid #fff8!important;background:var(--spark-float,#8a5e37)!important;color:#fff!important;box-shadow:0 5px 18px #2b20343b!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;overflow:hidden}
+.campaign-home .rjn-floating-spark[hidden],.campaign-home.sku-preview-active .rjn-floating-spark{display:none!important}
+.campaign-home .rjn-floating-spark .rjn-spark-copy{display:none!important}
+.campaign-home .rjn-floating-spark .rjn-spark-actions{display:flex!important;align-items:center;gap:4px!important;min-width:0!important;flex:1 1 auto!important}
+.campaign-home .rjn-floating-spark #sparkBtn{background:transparent!important;color:#fff!important;border:0!important;border-radius:28px!important;min-height:46px!important;padding:9px 10px 9px 13px!important;font:600 13px/1.2 system-ui,sans-serif!important;white-space:nowrap;touch-action:manipulation;min-width:0!important}
+.campaign-home .rjn-floating-spark #sparkBtn:disabled{opacity:.65!important}
+.campaign-home .rjn-floating-spark #surpriseQuotaCount{display:grid!important;place-items:center;background:#ffffff25;color:white!important;padding:3px 7px!important;border-radius:12px;font-size:10px!important;min-width:29px;margin:0!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.campaign-home #catalog .tools #sort{max-width:190px!important;width:auto!important;min-width:0!important}
+@media(max-width:600px){
+ .campaign-home .inspiration-strip.rjn-floating-spark{left:12px!important;left:max(12px,env(safe-area-inset-left,0px))!important;bottom:12px!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;min-height:44px!important;max-width:calc(100% - 108px)!important}
+ .campaign-home .rjn-floating-spark #sparkBtn{font-size:11px!important;min-height:42px!important;padding:8px 7px 8px 10px!important}
+ .campaign-home .rjn-floating-spark #surpriseQuotaCount{font-size:9px!important;padding:3px 6px!important;min-width:25px}
+ .campaign-home #catalog .tools #sort{max-width:160px!important;font-size:12px!important}
+}
+@media print{.rjn-floating-spark{display:none!important}}
+`;document.head.append(css);
+if(spark&&sparkBtn&&!preview){
+ const contrast={paper:"#386a71",wisteria:"#986044",snow:"#90592f",sakura:"#426b57",teddy:"#935c38",rose:"#655584"};
+ const theme=window.RitaCampaignUI?.currentTheme?.()||"paper";
+ spark.classList.add("rjn-floating-spark");
+ spark.style.setProperty("--spark-float",contrast[theme]||contrast.paper);
+ document.body.append(spark);
+ const syncVisibility=()=>{spark.hidden=!!dialog?.open};
+ if(dialog){new MutationObserver(syncVisibility).observe(dialog,{attributes:true,attributeFilter:["open"]});dialog.addEventListener("close",syncVisibility)}
+ syncVisibility();
+}
+const sort=document.getElementById("sort"),metrics=new Map();let salesReady=false;
+const knownDate=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+const number=v=>typeof v==="number"&&Number.isFinite(v)?v:null;
+function sortByMetric(items,mode){
+ const get=mode==="newest"?p=>knownDate(metrics.get(p.id)?.listedAt):mode==="sales"?p=>number(metrics.get(p.id)?.salesCount):p=>number(p.price)>0?p.price:null;
+ if(!["low","high","newest","sales"].includes(mode))return items;
+ const desc=mode!=="low";
+ return items.sort((a,b)=>{const x=get(a),y=get(b);if(x===null)return y===null?0:1;if(y===null)return -1;return desc?y-x:x-y});
+}
+window.RitaStoreSort=sortByMetric;
+function paintMerch(){
+ if(sparkBtn&&!preview){sparkBtn.textContent=tr("✧ Spark Inspiration","✧ 灵感火花");sparkBtn.setAttribute("aria-label",tr("Spark Inspiration","灵感火花"));}
+ if(!sort)return;
+ const anyDates=typeof products!=="undefined"&&products.some(p=>knownDate(metrics.get(p.id)?.listedAt)!==null);
+ const defs=[["default",tr("Default","默认排序"),false],["low",tr("Price: low to high","价格：从低到高"),false],["high",tr("Price: high to low","价格：从高到低"),false],["newest",tr("Newest arrivals","最新上架"),!anyDates],["sales",tr("Best sellers","销量最高"),!salesReady]];
+ const signature=JSON.stringify(defs);
+ if(sort.dataset.merchSignature!==signature){const current=sort.value;sort.replaceChildren(...defs.map(([value,label,disabled])=>{const o=document.createElement("option");o.value=value;o.textContent=label;o.disabled=disabled;return o}));sort.dataset.merchSignature=signature;sort.value=defs.some(d=>d[0]===current&&!d[2])?current:"default";}
+ sort.setAttribute("aria-label",tr("Sort products","商品排序"));
+}
+const oldRender=render;render=function(){paintMerch();oldRender();paintMerch()};
+if(sort)sort.onchange=()=>render();
+paintMerch();
+let loading=false;
+async function loadSortMetadata(){if(preview||loading||document.hidden)return;loading=true;
+ try{const res=await fetch("/api/catalog-sort",{cache:"no-cache",credentials:"same-origin"});if(!res.ok)throw Error("sort data unavailable");const data=await res.json();if(!Array.isArray(data.items)||typeof data.salesReady!=="boolean")throw Error("invalid sort metadata");const next=new Map();for(const x of data.items){if(x&&typeof x.id==="string")next.set(x.id,{listedAt:knownDate(x.listedAt)===null?null:x.listedAt,salesCount:data.salesReady&&Number.isSafeInteger(x.salesCount)&&x.salesCount>=0?x.salesCount:null})}metrics.clear();for(const [id,m] of next)metrics.set(id,m);salesReady=data.salesReady;render();}
+ catch{/* Keep last verified metadata; never invent a ranking. */}finally{loading=false}
+}
+if(!preview){loadSortMetadata();setInterval(loadSortMetadata,120000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadSortMetadata()});}
+})();
