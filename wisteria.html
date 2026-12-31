@@ -191,7 +191,7 @@ $('wechatContact').onclick=async()=>{try{await navigator.clipboard.writeText('_R
  }
  let stockRequest=false;
  function syncStock(){
-   if(stockRequest||document.hidden)return;
+   if(stockRequest||document.hidden||new URLSearchParams(location.search).get("preview")==="customer")return;
    stockRequest=true;
    const script=document.createElement('script');
    let finished=false;
@@ -226,4 +226,4 @@ $('wechatContact').onclick=async()=>{try{await navigator.clipboard.writeText('_R
  setInterval(syncStock,120000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncStock();});
 
-</script><script src="campaign-ui.js?v=20261231-campaign3"></script><script src="homepage-store.js?v=20261231-compact4"></script><script src="style-switcher.js?v=20261231-live1" defer></script><script src="sku-preview.js?v=20261231-options1"></script><script src="surprise-quota.js?v=20261231-compact4"></script><script src="store-checkout-ui.js?v=20261231-merch3"></script></body></html>
+</script><script src="campaign-ui.js?v=20261231-campaign3"></script><script src="homepage-store.js?v=20261231-compact4"></script><script src="style-switcher.js?v=20261231-cpreview1" defer></script><script src="sku-preview.js?v=20261231-cpreview1"></script><script src="surprise-quota.js?v=20261231-cpreview1"></script><script src="store-checkout-ui.js?v=20261231-cpreview1"></script></body></html>
