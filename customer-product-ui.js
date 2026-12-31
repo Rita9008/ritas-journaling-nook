@@ -1,0 +1,105 @@
+/* Presentation only. The map is a verified correspondence between current style labels
+ * and existing product photographs; crops are taken from the actual photographed charts.
+ * No data mutation, guessed photos, or prices. */
+(function(){
+"use strict";
+const text=v=>String(v??"").trim();
+const norm=v=>text(v).normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+const url=v=>{try{let u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
+const drive=id=>"https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w1200";
+const photo=id=>({url:drive(id)});
+const crop=(id,W,H,x,y,w,h)=>({url:drive(id),crop:[x/W,y/H,w/W,h/H],ratio:w/h});
+const known={
+ Molinta_001:{"默认款":photo("1cgccpS6PvKBEan7hTcNUxQOzP4wYWK8B"),"2026混合纸砖":photo("1cgccpS6PvKBEan7hTcNUxQOzP4wYWK8B")},
+ Molinta_002:{"和纸":photo("1S_NAwxFwkx9APdKtCvO6Yxv0CKyaJODL"),"PET":photo("1-iuqp3Z7e3nTsU9Hj3K8u9KpWviz2rYZ")},
+ Molinta_003:{"特油和纸":crop("1FR9QgC1sYg3VUk6jcu1JWxJZJzuvzn5e",800,602,117,107,202,202),"雾面PET":crop("1FR9QgC1sYg3VUk6jcu1JWxJZJzuvzn5e",800,602,481,107,204,204)},
+ Molinta_004:{"默认款":photo("1bSzZHrVSQXo723ojIbvU_mF8b1o0ihYo")},
+ Molinta_005:{"优雅的午后便签":photo("1fFOJt-zB06tnjkLInlcUjN1o6DiqaEtM"),"优雅的午后和纸胶带":photo("11JsbNl8Z0rbqP8HdmlPYKuYoRDBG5od1"),"金风低语":photo("1rQ_FlenTAvR-ZKxXDvT9ZFM5zMSsB5bR"),"银笺诗篇":photo("1gZGQsHx3rhFp79Vi500HcLZaL_neuah5")},
+ Molinta_008:{"苹果书本":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,73,296,162,226),"天鹅":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,276,295,180,217),"tea time":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,494,296,238,169),"猫":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,65,606,164,127),"帽子熊":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,252,609,154,123),"粉色熊":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,430,583,142,161),"布丁杯":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,596,564,141,184),"面包":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,75,16,193,147),"女孩":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,297,16,222,161),"鸽子":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,552,16,172,147)}
+};
+Object.assign(known,{
+ Molinta_006:{"默认款":photo("1gqN-_3ws3KizRNlFZqyyRXL9ymOI3-1h")},
+ Molinta_007:{"默认款":photo("1gf83XVcFx4orIXbUqlyidQ2gc6_w6MKT")},
+ Molinta_010:{"green":crop("19P4GAWe4qIU0J-VyOg1Rp12i7WEozFJd",1440,1440,146,101,435,611),"brown":crop("19P4GAWe4qIU0J-VyOg1Rp12i7WEozFJd",1440,1440,605,101,435,611),"pink":crop("19P4GAWe4qIU0J-VyOg1Rp12i7WEozFJd",1440,1440,405,730,435,612),"blue":crop("19P4GAWe4qIU0J-VyOg1Rp12i7WEozFJd",1440,1440,862,730,435,612)},
+ Molinta_011:{"小花花":photo("1y1By2ygFNhER9R_GPfZOG3_GnzKI71DP"),"蝴蝶结":photo("19Sdj1ipZWXsZDTunKZgnGOf96AMiO_G5")},
+ Molinta_012:{"杯杯盘盘":photo("1YoYkZ3SqmSni2JNlvY3SNp-dqXY_MdN3"),"爵士乐现场":photo("1BHPNddCXg72ZZrFse_4xgEfmLJ4pUkL3")},
+ Molinta_013:{"小熊绒线团":photo("1e-FdRpSJbFEpEeZYQq3iAtsES-w4GHYD"),"猫咪针线包":photo("1Dbmok_UJt-kcB8MjaQ9xGognW4k97ZrK")},
+ Molinta_014:{"墨黑":crop("1NGbWQLHCmu2WOOZdd1pKrPr1xWEu3-TW",800,1049,661,361,114,114),"茶白":crop("1NGbWQLHCmu2WOOZdd1pKrPr1xWEu3-TW",800,1049,650,809,114,114)},
+ Molinta_015:{"默认款":photo("1YqksDiB2LPBa1xhLXgu9dzYYt-HEKN1l")},
+ Molinta_017:{"拼贴茶杯":photo("1ONXIZlAN9GfofzgzTbEjXyjf6oniQARI"),"拼贴肖像":photo("1EAbbcZLX5lBQ14fbhCh6T4tSWRJSeiRW")},
+ Molinta_019:{"杯子甜品":photo("1tCIKl-hpRkRX_7beiFbwT7Y7ZgNKtjl3"),"今日盖饭":photo("1WgiiQIQ0SPzQ8y7cJ9Esp1v84yu_aP6e"),"我的帽子":photo("1YWfztplfjuH3llIoya26FRl3_E1RacLS"),"家用电器":photo("1enELb9Kjv39OGYVa7-g90kThuVl_H-k-"),"盖被子":photo("1DAt-v3o7lEhs3uhKysMHq2rJhNeu3SBz"),"水果":photo("1oWimCk_JXBVkAnbD0adZlVpMfaIiDOQR")},
+ Molinta_020:{"默认款":photo("1rwpOwPVRU-CbfzwFimX76KSvCSCMU2oW")},
+ Molinta_021:{"默认款":photo("1pq3PXH5GVRoZpWWAm1gR5CKx8lZ47pZy")},
+ Molinta_022:{"默认款":photo("1YV8KmxgQKGd309vXfbGd_DuWNkTF-Ppb")},
+ Molinta_023:{"默认款":photo("1UNuznSydLtqVarkNN10YDPq4ZYEuzxnY")},
+ Molinta_024:{"拼贴便签卷（书写纸）":photo("1qyRT_6iIfXu6ntkXUotvb1EMnABYcnL6"),"色块便签卷（书写纸）":photo("1cGGVhwoCXRPNTyET-97mnisbkTbyD6vO"),"色彩块块（书写纸）":photo("15TMAzE9445ObIhNRm0w2K3OGoKhe4BVr")},
+ Molinta_025:{"只是色块":photo("1PPg__y4kfRG43xQ2P1BwUZFzBPlLTrUm"),"不止铅笔":photo("1Vk9fBFWT8-LWMd24KKLtXwKBLbv_Id7u")},
+ Molinta_026:{"Flower":crop("1IujplOGp_YYia-7WYbkC2ibq73RM_F2i",1200,1200,255,50,345,545),"Book":crop("1IujplOGp_YYia-7WYbkC2ibq73RM_F2i",1200,1200,624,50,340,545),"Photo":crop("1IujplOGp_YYia-7WYbkC2ibq73RM_F2i",1200,1200,255,607,345,545),"Coffee":crop("1IujplOGp_YYia-7WYbkC2ibq73RM_F2i",1200,1200,624,607,340,545)},
+ Molinta_028:{"Red Story":crop("1swmo0OGOp27XS91ZMGhFwkfCV68O3guG",1200,1200,46,288,277,586),"Blue Story":crop("1swmo0OGOp27XS91ZMGhFwkfCV68O3guG",1200,1200,321,366,278,585),"Yellow Story":crop("1swmo0OGOp27XS91ZMGhFwkfCV68O3guG",1200,1200,597,277,279,586),"Green Story":crop("1swmo0OGOp27XS91ZMGhFwkfCV68O3guG",1200,1200,875,322,278,586)},
+ Molinta_030:{"默认款":photo("1BJbHDkGxTrnUbebJt4fSvT4ulSDw2vJN")},
+ Molinta_031:{"默认款":photo("1W8v65C-eB-6zhLAAo_rH1fhekTdwMnQ8")}
+});
+known.Molinta_018={};
+for(const [name,id,H,left,right,y] of [
+ ["四季物语","1KYM-BseobDC21FBVih4SyRtf6BXf5ReR",750,95,466,275],
+ ["天然食物","1R86s2WdFbLZKBrxVjFD0TTH6Hbz3x_pW",759,95,466,285],
+ ["好多美食","1CnjKeBdUp9UEf5Ioi9SC0LYliW-FfZUO",747,95,461,165],
+ ["常见地点","1zmsRdB3gCHh-AvJ5cYHVnDM-1vqrXT-u",761,95,466,284],
+ ["日常生活","1v2WQlmmhPWasNQQI-DUHbVzFNcj5lNZa",756,95,461,179],
+ ["烘焙甜品","1kTq6cq8eD_9L7VoAHzruEjCKj4SyxM4E",754,95,466,283]
+]){known.Molinta_018[name+"（和纸）"]=crop(id,800,H,left,y,245,245);known.Molinta_018[name+"（书写纸）"]=crop(id,800,H,right,y,245,245);}
+const sameSource=(a,b)=>{try{const x=new URL(a),y=new URL(b);return a===b||(x.hostname==="drive.google.com"&&y.hostname==="drive.google.com"&&!!x.searchParams.get("id")&&x.searchParams.get("id")===y.searchParams.get("id"))}catch{return false}};
+function styleVisual(id,style,rows=[],explicit=""){
+ const key=norm(style||"默认款"),specified=url(explicit);
+ const match=Object.entries(known[id]||{}).find(([k])=>norm(k)===key)?.[1];
+ if(specified)return match?.crop&&sameSource(match.url,specified)?match:{url:specified};
+ const recorded=[...new Set(rows.map(r=>url(r.image)).filter(Boolean))];
+ if(recorded.length===1)return match?.crop&&sameSource(match.url,recorded[0])?match:{url:recorded[0]};
+ if(match)return match;
+ // Only an exact normalized filename label, not substring, is accepted.
+ const media=window.RITA_MEDIA?.[id]||[];
+ const exact=media.filter(f=>{if(!Array.isArray(f)||!f[0].startsWith(id+"_"))return false;let x=f[0].slice(id.length+1).replace(/\.[^.]+$/,"");if(/^(main|detail)[-_]/i.test(x))return false;x=x.replace(/^SKU-\d+-/i,"").replace(/^\d+[-_]/,"").replace(/[0-9]+$/,"");return norm(x)===key});
+ return exact.length?photo(exact[0][1]):null;
+}
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function visualMarkup(v,alt=""){
+ if(!v||!url(v.url))return "";
+ if(!v.crop)return '<img class="rjn-style-img" src="'+esc(v.url)+'" loading="lazy" alt="'+esc(alt)+'">';
+ const [x,y,w,h]=v.crop;if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||x<0||y<0||x+w>1.001||y+h>1.001)return "";
+ return '<span class="rjn-style-crop" style="aspect-ratio:'+v.ratio+'"><img src="'+esc(v.url)+'" loading="lazy" alt="'+esc(alt)+'" style="width:'+(100/w)+'%;height:'+(100/h)+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%"></span>';
+}
+function gallery(id,primary,others=[],options=[]){
+ const fromMedia=(window.RITA_MEDIA?.[id]||[]).map(f=>Array.isArray(f)?drive(f[1]):"");
+ const list=[primary,...others,...fromMedia,...options.map(o=>o.image)].map(url).filter(Boolean);
+ const keys=new Set();return list.filter(v=>{let k=v;try{const u=new URL(v);if(u.hostname==="drive.google.com")k=u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||v}catch{}if(keys.has(k))return false;keys.add(k);return true});
+}
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,known};
+const css=document.createElement("style");
+css.textContent=`
+.rjn-customer-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:8px 0 14px}
+.rjn-customer-style-grid[hidden]{display:none!important}.rjn-customer-style-grid button{display:flex!important;align-items:center!important;flex-direction:column!important;justify-content:center!important;gap:5px!important;min-width:0;min-height:44px!important;padding:6px!important;border:1px solid var(--line,#c4b6c6)!important;border-radius:9px!important;color:inherit!important;background:transparent!important;font:500 12px/1.3 system-ui,sans-serif!important;white-space:normal!important;word-break:normal;overflow-wrap:anywhere}
+.rjn-customer-style-grid button[aria-pressed=true],.rjn-customer-style-grid button.selected{border:2px solid var(--accent,currentColor)!important;box-shadow:0 1px 8px #8e789b20;background:color-mix(in srgb,currentColor 6%,transparent)!important}
+.rjn-customer-style-grid .rjn-visual-frame{width:100%;height:78px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:5px;background:#fff7}
+.rjn-customer-style-grid .rjn-style-img{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;border-radius:5px}
+.rjn-style-crop{display:block;position:relative;overflow:hidden;width:100%;max-width:100%;background:#fff;isolation:isolate}
+.rjn-customer-style-grid .rjn-style-crop{width:auto;max-width:100%;height:100%;max-height:100%}
+.rjn-style-crop img{position:absolute!important;max-width:none!important;max-height:none!important;object-fit:fill!important;border:0!important;border-radius:0!important}
+.rjn-customer-keywords{display:flex;gap:5px 8px;flex-wrap:wrap;align-items:baseline;margin:5px 0 10px}
+.rjn-customer-keywords span{font:500 11px/1.4 system-ui,sans-serif;letter-spacing:.1px;color:var(--accent,var(--ink,#80659d));background:color-mix(in srgb,currentColor 7%,transparent);border-radius:12px;padding:3px 7px;max-width:100%;overflow-wrap:anywhere}
+.rjn-customer-heading{margin-bottom:6px}.rjn-customer-heading h2{margin-bottom:4px;overflow-wrap:anywhere}
+.rjn-customer-heading .rjn-customer-price{font:600 19px/1.25 Georgia,serif;margin:4px 0;color:var(--ink,currentColor)}
+.rjn-customer-label{font:650 12px/1.3 system-ui,sans-serif;letter-spacing:.2px;margin:15px 0 6px}
+.rjn-customer-gallery{display:flex;gap:6px;overflow-x:auto;padding:5px 0;margin:4px 0 8px;scrollbar-width:thin}
+.rjn-customer-gallery button{flex:0 0 53px;padding:2px!important;min-width:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important}
+.rjn-customer-gallery button.selected{border-color:currentColor!important}.rjn-customer-gallery img{width:49px;height:49px;object-fit:contain;border-radius:4px}
+.rjn-customer-hero{display:grid;place-items:center;min-width:0;width:100%;overflow:hidden}.rjn-customer-hero .rjn-style-img{width:100%;object-fit:contain;max-height:400px!important}.rjn-customer-hero .rjn-style-crop{width:min(100%,320px);max-height:none}
+.rjn-customer-pack-grid{display:grid;gap:7px;margin:8px 0 12px}
+.rjn-customer-pack-grid button{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;text-align:left;min-width:0;padding:10px 12px!important;border:1px solid var(--line,#c4b6c6)!important;border-radius:9px!important;background:transparent!important;color:inherit!important;white-space:normal!important}
+.rjn-customer-pack-grid button[aria-pressed=true]{border:2px solid var(--accent,currentColor)!important;background:color-mix(in srgb,currentColor 6%,transparent)!important}
+.rjn-customer-pack-grid button small{display:block;font:500 11px/1.4 system-ui,sans-serif;opacity:.78;margin-top:2px;overflow-wrap:anywhere}
+.rjn-customer-pack-grid .rjn-pack-price{text-align:right;font-size:15px;white-space:nowrap}
+.rjn-customer-pack-grid .rjn-pack-label{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.rjn-customer-style-grid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}.rjn-customer-style-grid .rjn-visual-frame{height:65px}.rjn-customer-style-grid button{font-size:11px!important;padding:5px!important}.rjn-customer-gallery button{flex-basis:46px}.rjn-customer-gallery img{width:42px;height:42px}.rjn-customer-heading .rjn-customer-price{font-size:18px}.rjn-customer-pack-grid button{padding:9px!important}.rjn-customer-hero .rjn-style-img{max-height:280px!important}}
+`;
+document.head.append(css);
+})();
