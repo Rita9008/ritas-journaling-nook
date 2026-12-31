@@ -17,6 +17,7 @@ const known={
  Molinta_005:{"优雅的午后便签":photo("1fFOJt-zB06tnjkLInlcUjN1o6DiqaEtM"),"优雅的午后和纸胶带":photo("11JsbNl8Z0rbqP8HdmlPYKuYoRDBG5od1"),"金风低语":photo("1rQ_FlenTAvR-ZKxXDvT9ZFM5zMSsB5bR"),"银笺诗篇":photo("1gZGQsHx3rhFp79Vi500HcLZaL_neuah5")},
  Molinta_008:{"苹果书本":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,73,296,162,226),"天鹅":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,276,295,180,217),"tea time":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,494,296,238,169),"猫":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,65,606,164,127),"帽子熊":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,252,609,154,123),"粉色熊":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,430,583,142,161),"布丁杯":crop("1zhWstX70Y0JhVjntAgt1CjK2BP4s00ad",800,811,596,564,141,184),"面包":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,75,16,193,147),"女孩":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,297,16,222,161),"鸽子":crop("1WhBcNMFDPilG0-FmyTNNvxmpbNKcJJke",800,563,552,16,172,147)}
 };
+known.Molinta_005["小邮票金风低语"]=known.Molinta_005["金风低语"];known.Molinta_005["小邮票银笺诗篇"]=known.Molinta_005["银笺诗篇"];
 Object.assign(known,{
  Molinta_006:{"默认款":photo("1gqN-_3ws3KizRNlFZqyyRXL9ymOI3-1h")},
  Molinta_007:{"默认款":photo("1gf83XVcFx4orIXbUqlyidQ2gc6_w6MKT")},
