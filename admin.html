@@ -81,12 +81,35 @@ async function catalogRequest(method="GET",body){
  if(!r.ok)throw Error(d.error||"连接失败");
  return d;
 }
+let rateReadPromise=null,rateReadAt="",rateReadError="";
+const validPricingConfig=c=>!!c&&[c.rate,c.sample,c.full].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0);
+function pricingConfigLabel(){
+ const c=SNAP.pricingConfig;
+ if(!validPricingConfig(c))return "定价配置未成功读取，自动售价暂不可用"+(rateReadError?" · "+rateReadError:"");
+ return "表格实时配置 · 汇率 "+c.rate+" · 分装 "+c.sample+"倍 · 整件 "+c.full+"倍"+(rateReadAt?" · "+new Date(rateReadAt).toLocaleTimeString():"");
+}
+function notifyPricingViews(){for(const id of ["studioConfigStatus","editorConfigStatus"]){const node=$(id);if(node&&typeof node.onConfigChange==="function")node.onConfigChange();}}
+async function refreshLivePricing(){
+ if(rateReadPromise)return rateReadPromise;
+ rateReadPromise=(async()=>{
+  try{const r=await fetch("/api/admin/catalog?pricing=1",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("配置连接失败");const d=await r.json();if(!validPricingConfig(d.pricingConfig))throw Error("请核对 PricingConfig 的汇率、倍率和取价规则");SNAP.pricingConfig=d.pricingConfig;rateReadAt=d.date||new Date().toISOString();rateReadError="";}
+  catch(e){SNAP.pricingConfig=null;rateReadAt="";rateReadError=e.message||"请刷新后重试";}
+  finally{notifyPricingViews();}
+  return SNAP.pricingConfig;
+ })();
+ try{return await rateReadPromise;}finally{rateReadPromise=null;}
+}
+function refreshVisiblePricing(){if(!document.hidden&&($("studioConfigStatus")||$("editorConfigStatus")))void refreshLivePricing();}
+window.addEventListener("focus",refreshVisiblePricing);
+document.addEventListener("visibilitychange",refreshVisiblePricing);
+setInterval(refreshVisiblePricing,30000);
+
 async function reloadCatalog(){
  if(catalogBusy)return;catalogBusy=true;
  const refresh=$("refreshCatalog");if(refresh){refresh.disabled=true;refresh.textContent="正在读取…";}
- try{const d=await catalogRequest();if(!Array.isArray(d.products)||!Array.isArray(d.skus))throw Error("数据格式异常");SNAP=d;catalogLive=true;catalogError="";}
+ try{const d=await catalogRequest();if(!Array.isArray(d.products)||!Array.isArray(d.skus))throw Error("数据格式异常");SNAP=d;catalogLive=true;catalogError="";if(validPricingConfig(d.pricingConfig)){rateReadAt=d.date;rateReadError="";}}
  catch(e){catalogLive=false;catalogError=e.message;}
- finally{catalogBusy=false;if(["overview","products"].includes(active))page(active);}
+ finally{catalogBusy=false;if(["overview","products"].includes(active))page(active);else if(active==="price")notifyPricingViews();}
 }
 const catalogLabel=()=>catalogLive?"实时接口 · 最近读取 "+new Date(SNAP.date).toLocaleString():"非实时 · "+catalogError;
 const base="https://docs.google.com/spreadsheets/d/1MxGWSOdbnT6L5rLwvb7tdm060kD3SUn9KkPxtTGiEPs/edit";
@@ -105,7 +128,7 @@ function page(id){active=sections[id]?id:"overview";location.hash=active;$("crum
 if(active==="overview"){const missing=SNAP.skus.filter(x=>x.status!=="Hidden"&&/未能成功识别|待确认/.test(String(x.spec))).length;html=`<section class="welcome"><div><div class="eyebrow">Wisteria Atelier · Owner workspace</div><h1>Welcome back, Rita.</h1><p class="muted">你的文具店工作台 · ${esc(catalogLabel())}</p></div></section>`+'<div class="grid">'+metric("商品主链接",SNAP.products.length,catalogLive?"MAIN 实时读取":"MAIN 非实时数据")+metric("SKU 总记录",SNAP.skus.length,"含隐藏及历史记录")+metric("待核实规格",missing,"非隐藏 SKU")+metric("实时交易","未接通","不显示虚构营业额")+'</div>'+panel("快捷操作",'<div class="actions">'+link("维护 MAIN",base+"#gid=0")+link("独立售价与库存",base+"#gid=929633936")+link("商城规格预览","/?preview=sku")+link("顾客视角 · 模拟结账","/wisteria.html?preview=customer")+'</div><p class="muted">修改商品后在商品管理点击「预检并同步当前商品 SKU」，无需安装或运行表格宏。新增 SKU 默认草稿，库存与分装中盘点、审核后才可上架。</p>')+panel("工作台状态",'<p>已启用：安全登录、商品查询、定价计算、库存与分装事务（仅后台实际库存）、基础图片处理、CSV 账目预览。</p><p>待接通：正式订单、订单扣库存、账目云端存储。</p>');}
 if(active==="products"){html=title("商品管理","直接查询 MAIN 和 SKU，安全编辑款式、规格、价格、重量及商品资料。库存及 SKU 上下架请在库存与分装中维护。")+'<div class="note" id="catalogState">'+esc(catalogLabel())+(catalogLive?' · 库存与上下架请到「库存与分装」。':' · 当前仅供查看，禁止写入。')+'</div><div class="row toolbar"><input class="grow" id="query" placeholder="搜索编号、商品名称、款式或规格"><select id="view" style="width:auto"><option value="main">主商品</option><option value="sku">独立 SKU</option></select><button id="refreshCatalog">刷新实时数据</button>'+link("MAIN",base+"#gid=0")+link("SKU",base+"#gid=929633936")+'</div><section class="panel" id="editPanel" hidden></section><section class="panel"><div id="results" class="scroll"></div></section>';}
 if(active==="stock"){html=title("库存与分装","独立 SKU 盘点 · 真实库存转换 · 自定义分装 · 上架审核")+'<div id="inventoryWorkspace"></div>';}
-if(active==="price"){html=title("定价工作室","按实际采购金额、汇率及运费计算建议售价。")+panel("单位成本与建议售价",'<div class="fields">'+number("cost","采购金额（RMB）",30)+number("rate","每 CAD 对应 RMB",4.6)+number("ship","整包装运费（CAD）",0)+number("qty","整包装总量",500)+number("saleqty","本 SKU 销售量",100)+number("multiple","定价倍率",3)+'<label>定价类型<select id="ptype"><option value="3">分装 · 3倍</option><option value="2.2">完整包装 · 2.2倍</option><option value="custom">自定义</option></select></label></div><div id="priceResult" class="grid" style="margin-top:15px"></div><p class="muted">按 0、0.5、0.8 向上取价。此工具可计入运费，与当前表格未计运费的自动价可能不同。最终售价可填入 SKU F 列。</p><div class="actions"><button id="copyPrice">复制建议售价</button>'+link("定价配置表",base+"#gid=839460122")+'</div>');}
+if(active==="price"){html=title("定价工作室","按实际采购金额、汇率及运费计算建议售价。")+panel("单位成本与建议售价",'<div class="row"><p id="studioConfigStatus" class="muted grow" role="status">'+esc(pricingConfigLabel())+'</p><button id="studioRefreshRate" type="button">刷新定价配置</button></div><div class="fields">'+number("cost","采购金额（RMB）",30)+number("rate","每 CAD 对应 RMB",SNAP.pricingConfig?.rate??"")+number("ship","整包装运费（CAD）",0)+number("qty","整包装总量",500)+number("saleqty","本 SKU 销售量",100)+number("multiple","定价倍率",SNAP.pricingConfig?.sample??"")+'<label>定价类型<select id="ptype"><option value="sample">分装</option><option value="full">完整包装</option><option value="custom">自定义</option></select></label></div><div id="priceResult" class="grid" style="margin-top:15px"></div><p class="muted">按 0、0.5、0.8 向上取价。此工具可计入运费，与当前表格未计运费的自动价可能不同。最终售价可填入 SKU F 列。</p><div class="actions"><button id="copyPrice">复制建议售价</button>'+link("定价配置表",base+"#gid=839460122")+'</div>');}
 if(active==="pos"){html=title("扫码与标签","使用原有 POS 工具进行扫码、收据及价格标签预览。")+panel("现有工具",'<p>支持现有摄像头扫码、购物清单、Letter 纸标签排版。当前仍是本机演示，不自动扣库存、不收真实订单。</p>'+link("打开 POS 与标签工具","/pos.html"))+panel("下一阶段","连接独立 SKU，使用正式库存事务及销售记录。");}
 if(active==="images"){html=title("图片工作室","图片仅在当前浏览器处理，不上传服务器。")+panel("基础商品图编辑",'<label class="block">选择图片<input id="imgFile" type="file" accept="image/*"></label><div class="fields" style="margin-top:12px">'+number("imgWidth","最长边（像素）",1200,"1")+'<label>输出格式<select id="format"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></label>'+number("quality","压缩质量（1–100）",90,"1")+'<label>背景<select id="bg"><option value="keep">保持原图</option><option value="white">白色填充透明区域</option><option value="remove">浅色近白背景透明化（近似）</option></select></label><label>画幅<select id="crop"><option value="original">原比例</option><option value="square">居中裁剪 1:1</option></select></label><label>文字水印<input id="watermark" placeholder="可选 · Rita&#39;s Journaling Nook"></label></div><div class="actions"><button class="primary" id="draw">生成预览</button><button id="downloadImg" disabled>保存图片</button></div><p class="muted" id="imgStatus">尚未选择图片。近白移除不属于 AI 抠图，也可能移除浅色主体。</p><canvas id="canvas" width="1" height="1"></canvas>');}
 if(active==="finance"){html=title("财务中心","先导入旧账目 CSV，检查原始列结构；不改变原文件。")+panel("账目导入",'<label class="block">选择 UTF-8 CSV 或 TSV 文件<input id="csv" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><div class="actions"><button id="exportLedger" disabled>导出当前预览 CSV</button><button id="clearLedger">清空本次预览</button></div><p class="muted" id="ledgerStatus">尚未导入账目。文件仅在本次页面会话中读取，不上传或自动保存。</p><div class="scroll" id="ledger"></div>')+panel("财务指标","尚未接入实际账目，因此不显示收入、利润或税务数字。Excel 文件可先从原表导出 CSV；保留原始 Excel 公式及工作簿作为备份。");}
@@ -127,7 +150,32 @@ if(active==="products"){
  $("results").onclick=e=>{const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",x=(sku?SNAP.skus:SNAP.products).find(r=>r.id===(b.dataset.edit||b.dataset.sync));if(!x)return;if(b.dataset.sync){const root=$("editPanel");if(!root.hidden&&!confirm("切换到 SKU 预检？当前窗口尚未保存的编辑不会写入。"))return;openSkuSyncPanel(x,render);}else editProduct(x,sku,render);};render();
  }
 if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20261231-inventory2").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
-if(active==="price"){let price=null;const calc=()=>{const c=+$("cost").value,r=+$("rate").value,s=+$("ship").value,n=+$("qty").value,q=+$("saleqty").value,m=+$("multiple").value;if(![c,r,s,n,q,m].every(Number.isFinite)||c<0||s<0||r<=0||n<=0||q<=0||q>n||m<=0){$("priceResult").textContent="请核实数量、汇率及倍率";price=null;return}const unit=(c/r+s)*q/n,raw=unit*m,b=Math.floor(raw+1e-9),f=raw-b;price=b+(f<=1e-8?0:f<=.50000001?.5:f<=.80000001?.8:1);$("priceResult").innerHTML=metric("本 SKU 成本",money(unit))+metric("建议售价",money(price))+metric("单份毛利（未计其他费用）",money(price-unit))+metric("毛利率",price>0?((price-unit)/price*100).toFixed(1)+"%":"—");};["cost","rate","ship","qty","saleqty","multiple"].forEach(k=>$(k).oninput=calc);$("ptype").onchange=()=>{if($("ptype").value!=="custom")$("multiple").value=$("ptype").value;calc()};$("copyPrice").onclick=async()=>{if(price===null)return;try{await navigator.clipboard.writeText(price.toFixed(2));$("copyPrice").textContent="已复制"}catch{alert(price.toFixed(2))}};calc();}
+if(active==="price"){
+ let price=null,manualRate=false;const node=$("studioConfigStatus"),type=$("ptype");
+ const calc=()=>{
+  const c=+$("cost").value,r=+$("rate").value,s=+$("ship").value,n=+$("qty").value,q=+$("saleqty").value,m=+$("multiple").value;
+  if(type.value!=="custom"&&!validPricingConfig(SNAP.pricingConfig)||![c,r,s,n,q,m].every(Number.isFinite)||c<0||s<0||r<=0||n<=0||q<=0||q>n||m<=0){$("priceResult").textContent="请核实数量、汇率及倍率";price=null;$("copyPrice").disabled=true;return;}
+  const unit=(c/r+s)*q/n,raw=unit*m,b=Math.floor(raw+1e-9),f=raw-b;price=b+(f<=1e-8?0:f<=.50000001?.5:f<=.80000001?.8:1);
+  $("priceResult").innerHTML=metric("本 SKU 成本",money(unit))+metric("建议售价",money(price))+metric("单份毛利（未计其他费用）",money(price-unit))+metric("毛利率",price>0?((price-unit)/price*100).toFixed(1)+"%":"—");$("copyPrice").disabled=false;
+ };
+ const syncControls=()=>{
+  if(!node.isConnected)return;
+  const c=SNAP.pricingConfig,valid=validPricingConfig(c);
+  type.options[0].textContent="分装"+(valid?" · "+c.sample+"倍":" · 配置待读取");
+  type.options[1].textContent="完整包装"+(valid?" · "+c.full+"倍":" · 配置待读取");
+  if(!manualRate)$("rate").value=valid?c.rate:"";
+  $("multiple").readOnly=type.value!=="custom";
+  if(type.value!=="custom")$("multiple").value=valid?(type.value==="full"?c.full:c.sample):"";
+  node.textContent=pricingConfigLabel()+(manualRate?" · 本次汇率手动输入":"");calc();
+ };
+ node.onConfigChange=syncControls;
+ ["cost","ship","qty","saleqty","multiple"].forEach(k=>$(k).oninput=calc);
+ $("rate").oninput=()=>{manualRate=true;node.textContent=pricingConfigLabel()+" · 本次汇率手动输入";calc();};
+ type.onchange=syncControls;
+ $("studioRefreshRate").onclick=()=>void refreshLivePricing();
+ $("copyPrice").onclick=async()=>{if(price===null)return;try{await navigator.clipboard.writeText(price.toFixed(2));$("copyPrice").textContent="已复制"}catch{alert(price.toFixed(2))}};
+ syncControls();void refreshLivePricing();
+}
 if(active==="images"){imageBitmap=null;const input=$("imgFile");input.onchange=async()=>{const f=input.files[0];if(!f)return;if(f.size>40*1024*1024){$("imgStatus").textContent="文件超过40MB，请先缩小";return}try{if(imageURL)URL.revokeObjectURL(imageURL);imageURL=URL.createObjectURL(f);const im=new Image();im.src=imageURL;await im.decode();imageBitmap=im;drawImage();}catch{$("imgStatus").textContent="无法读取此图片格式";}};$("draw").onclick=drawImage;$("downloadImg").onclick=()=>{const cv=$("canvas"),fmt=$("format").value,q=Math.max(.01,Math.min(1,+$("quality").value/100));cv.toBlob(blob=>{if(blob)download(blob,"rita-product."+({"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[blob.type]||"png"))},fmt,q);};}
 if(active==="finance"){$("csv").onchange=async()=>{const f=$("csv").files[0];if(!f)return;if(f.size>15*1024*1024){$("ledgerStatus").textContent="文件超过15MB，请先拆分";return}try{const txt=await f.text();if(txt.includes("\uFFFD"))throw Error("请使用 UTF-8 编码 CSV");const parsed=parseCSV(txt, /\.tsv$/i.test(f.name)?"\t":",");if(!parsed.length)throw Error("文件为空");ledgerRows=parsed;ledgerName=f.name;renderLedger();}catch(e){$("ledgerStatus").textContent="导入失败："+e.message;}};$("clearLedger").onclick=()=>{ledgerRows=[];ledgerName="";$("csv").value="";renderLedger()};$("exportLedger").onclick=()=>{if(!ledgerRows.length)return;const safe=v=>{let x=String(v??"");if(/^\s*[=+@-]/.test(x)&&!/^[-+]?\d+(?:\.\d+)?$/.test(x.trim()))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};download(new Blob(["\uFEFF"+ledgerRows.map(r=>r.map(safe).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"rita-ledger-preview.csv")};renderLedger();}
 if(active==="settings")$("install2").onclick=install;}
@@ -255,7 +303,7 @@ async function editMainOptions(x,render){
   '<p class="muted">留空的规格将记录为待核实，不会填入虚构的数量。例如 100cm、8枚、6枚、1枚、5m、30枚；可在规格中附加尺寸或数量说明。</p>'+
   (initial.legacy&&!initial.blocked?'<label class="option-review-checkbox"><input id="normalizeLegacy" type="checkbox">即使规格内容不变，也确认将历史记录规范成当前后台结构。</label>':'')+
   (initial.blocked?'<label class="option-review-checkbox"><input id="confirmRebuild" type="checkbox">我已核实下方草稿，确认用结构化规格替代无法解析的历史 MAIN 记录。</label><details><summary>查看原始历史记录（仅供对照）</summary><p>'+esc(x.style)+'</p><p>'+esc(x.spec)+'</p></details>':'')+
-  '<div class="option-preview" id="optionPreview" role="status" aria-live="polite"></div></section><section class="option-editor"><h3>采购价、数量与售价（同商品保存）</h3><p class="muted">已有采购价和自定义价默认保留。每个售卖选项独立设置；完整包装售卖量等于包装总量。默认自动计算，仅需要自定义时选择手动。成本仅管理员可见。</p><p class="muted" id="legacyPriceRef"></p><div id="priceRows"></div><p id="priceState" class="muted"></p><button type="button" id="discardUnboundPrice" hidden>清除未绑定的临时价格输入</button></section>'+
+  '<div class="option-preview" id="optionPreview" role="status" aria-live="polite"></div></section><section class="option-editor"><h3>采购价、数量与售价（同商品保存）</h3><p class="muted">已有采购价和自定义价默认保留。每个售卖选项独立设置；完整包装售卖量等于包装总量。默认自动计算，仅需要自定义时选择手动。成本仅管理员可见。</p><div class="row"><p class="muted grow" id="editorConfigStatus" role="status">'+esc(pricingConfigLabel())+'</p><button type="button" id="editorRefreshRate">刷新定价配置</button></div><p class="muted" id="legacyPriceRef"></p><div id="priceRows"></div><p id="priceState" class="muted"></p><button type="button" id="discardUnboundPrice" hidden>清除未绑定的临时价格输入</button></section>'+
   '<div class="option-save-row"><p class="muted">保存商品资料及明确修改的采购定价输入；SKU 库存、编号及计算公式不变。保存款式／规格后会自动整行排序现有 SKU（不覆盖价格、库存或公式）。新规格保存后可点击「预检并同步当前商品 SKU」，先查看预检、再确认同步新增草稿行，无需表格宏。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存商品资料</button><button id="preflightSku" type="button">预检并同步当前商品 SKU</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
  function readForm(){
   const nodes=[...root.querySelectorAll("[data-option-row]")];
@@ -408,7 +456,9 @@ async function editMainOptions(x,render){
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
   finally{catalogBusy=false;}
  };
- renderRows();root.scrollIntoView({block:"nearest"});
+ renderRows();
+ const configStatus=$("editorConfigStatus");configStatus.onConfigChange=()=>{if(!configStatus.isConnected||root.hidden||root.optionEditorToken!==token)return;configStatus.textContent=pricingConfigLabel();const opts=planned();root.querySelectorAll("[data-price-row]").forEach(node=>{const o=opts[+node.dataset.priceRow],s=o&&states.get(priceKey(o));if(s)updatePriceResult(node,s);});};
+ $("editorRefreshRate").onclick=()=>void refreshLivePricing();void refreshLivePricing();root.scrollIntoView({block:"nearest"});
 }
 function drawImage(){if(!imageBitmap||!$("canvas"))return;const im=imageBitmap,cv=$("canvas"),max=Math.max(1,Math.min(4000,Math.floor(+$("imgWidth").value||1200)));let sw=im.naturalWidth,sh=im.naturalHeight,sx=0,sy=0;if($("crop").value==="square"){const size=Math.min(sw,sh);sx=(sw-size)/2;sy=(sh-size)/2;sw=sh=size;}const scale=Math.min(1,max/Math.max(sw,sh));cv.width=Math.max(1,Math.round(sw*scale));cv.height=Math.max(1,Math.round(sh*scale));const ctx=cv.getContext("2d");if($("bg").value==="white"||$("format").value==="image/jpeg"){ctx.fillStyle="white";ctx.fillRect(0,0,cv.width,cv.height)}ctx.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);if($("bg").value==="remove"&&$("format").value!=="image/jpeg"){const pixels=ctx.getImageData(0,0,cv.width,cv.height);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data;if(Math.min(a[i],a[i+1],a[i+2])>240&&Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])<12)a[i+3]=0}ctx.putImageData(pixels,0,0);}const w=$("watermark").value.trim();if(w){const fs=Math.max(11,Math.round(cv.width*.025));ctx.font="600 "+fs+"px sans-serif";ctx.textAlign="right";ctx.textBaseline="bottom";ctx.strokeStyle="#ffffffaa";ctx.lineWidth=3;ctx.strokeText(w,cv.width-10,cv.height-10,cv.width-20);ctx.fillStyle="#284b3b";ctx.fillText(w,cv.width-10,cv.height-10,cv.width-20)}$("imgStatus").textContent=cv.width+" × "+cv.height+" px · 本地预览完成";$("downloadImg").disabled=false;}
 function parseCSV(text,sep){text=text.replace(/^\uFEFF/,"");let rows=[],row=[],field="",quoted=false,started=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else quoted=false}else field+=c;}else if(c==='"'&&!started){quoted=true;started=true}else if(c===sep){row.push(field);field="";started=false}else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(field);rows.push(row);row=[];field="";started=false}else{field+=c;started=true}}if(quoted)throw Error("CSV 引号未闭合");if(row.length||field||started){row.push(field);rows.push(row)}return rows;}
