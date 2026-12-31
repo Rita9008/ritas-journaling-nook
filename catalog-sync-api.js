@@ -22,19 +22,7 @@ export function createCatalogSyncApi({readRaw,applyBatch,readCatalog,sortCatalog
   }
   let catalog;
   try{catalog=await readCatalog(env,true);}catch(e){throw fail("SKU 同步已核对，但商品列表暂时无法刷新；请重新打开管理页面。",true);}
-  let ordering;
-  try{
-   const before=signatureRows(catalog),sorted=await sortCatalog(env,catalog,true);
-   if(signatureRows(sorted.catalog)!==before)throw Error("排序期间发现 SKU 内容变化");
-   if(batch.created.length){
-    const sortedRaw=parseSyncSnapshot(await readRaw(env));
-    for(const n of batch.created){const r=sortedRaw.skus.find(s=>s.id===n.id);if(!r||[4,12,19,20].some(j=>r.cells[j]?.userEnteredValue?.formulaValue!==catalogSyncTemplateFormula(j,r.row)))throw Error("新 SKU 排序后公式回读不符："+n.id);}
-   }
-   catalog=sorted.catalog;ordering={ok:true,moved:sorted.skuOrdering?.moved??0,message:"SKU 已整行归位并回读核对。"};
-  }catch(e){
-   ordering={ok:false,message:"SKU 同步已核对；排序未确认，请刷新核实，不要重复同步："+(e.message||"排序错误")};
-   try{catalog=await readCatalog(env,true);}catch{}
-  }
+  const ordering={ok:true,moved:batch.sortMoves||0,message:batch.created.length?"新 SKU 已在同一笔保存中整行归位并回读核对。":"未新增 SKU；保留当前表格顺序。"};
   const needsReview=plan.conflicts.length>0||plan.summary.pendingRemaining>0||plan.warnings.some(w=>w.type==="unknownSpec"||w.type==="unknownNewSpec");
   return {ok:true,catalog,summary:plan.summary,conflicts:plan.conflicts,warnings:plan.warnings,createdIds:batch.created.map(n=>n.id),noOp:batch.requests.length===0,needsReview,skuOrdering:ordering};
  }
@@ -45,10 +33,10 @@ export function createCatalogSyncApi({readRaw,applyBatch,readCatalog,sortCatalog
   const before=catalog.skus.filter(s=>s.parent===id),now=snapshot.skus.filter(s=>s.parent===id);
   if(before.length!==now.length||before.some(s=>{const r=now.find(x=>x.id===s.id);return !r||s.row!==r.row||["style","pack","spec","status","stock","priceOverride","purchaseRmb","packTotal","saleQuantity","unit","weight","weightSource","customSplitSourceId"].some(k=>!same(s[k],r[k]));}))throw fail("此商品的 SKU 在保存后发生变化；为保护手动数据已暂停自动同步。");
  }
- async function syncSaved(env,id,savedCatalog,explicitPricingById={}){
+ async function syncSaved(env,id,savedCatalog,explicitPricingById={},options={}){
   try{
    const snapshot=parseSyncSnapshot(await readRaw(env));assertSaved(snapshot,id,savedCatalog);
-   const plan=planCatalogSync(snapshot,id,{applySavedSpecs:true,explicitPricingById});
+   const plan=planCatalogSync(snapshot,id,{applySavedSpecs:options.applySavedSpecs===true,approvedSpecKeys:options.approvedSpecKeys??null,explicitPricingById});
    return await executePlan(env,snapshot,plan);
   }catch(e){
    let catalog=savedCatalog;try{catalog=await readCatalog(env,true)}catch{}
