@@ -1,0 +1,122 @@
+// Pure validated inventory rules. No spreadsheet or network writes here.
+import {parseMainOptions,plannedOptions} from "./catalog-options.js";
+const clean=v=>String(v??"").trim(), norm=v=>clean(v)==="默认款"?"":clean(v);
+const FULL=new Set(["整卷","整本","整盒","整包"]), LENGTH={mm:1,cm:10,m:1000,"毫米":1,"厘米":10,"米":1000};
+const COUNT=new Set(["枚","张","页","个","片","套","本","盒","包","pcs"]);
+export const LIMIT=1000000;
+const bad=m=>{throw Object.assign(Error(m),{status:400})};
+const conflict=m=>{throw Object.assign(Error(m),{status:409})};
+const finiteQty=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=LIMIT;
+const integer=(v,min=0)=>Number.isSafeInteger(v)&&v>=min&&v<=LIMIT;
+const stock=v=>integer(v);
+const idMatch=(s)=>typeof s==="string"&&s.length>0&&s.length<=200;
+export const skuSignature=s=>JSON.stringify([s.id,s.parent,s.style,s.pack,s.spec,s.stock,s.status,s.price,s.priceOverride,s.purchaseRmb,s.packTotal,s.saleQuantity,s.unit,s.customSplitSourceId||""]);
+export const parentSignature=p=>p?JSON.stringify([p.id,p.name,p.style,p.spec,p.status]):"";
+export function canonicalQuantity(n,u){
+ u=clean(u).toLowerCase();if(!finiteQty(n))bad("包装数量、分装数量必须为已核实的正数");
+ if(!Object.hasOwn(LENGTH,u)&&!COUNT.has(u))bad("计量单位未核实；请在商品管理设置 cm / mm / m、枚、页、张等一致单位");
+ if(COUNT.has(u)&&!Number.isSafeInteger(n))bad("计数类单位必须是整数");
+ const factor=LENGTH[u]||1, scaled=n*factor*1000000;
+ if(!Number.isSafeInteger(Math.round(scaled))||Math.abs(scaled-Math.round(scaled))>1e-3)bad("数量精度或范围超出支持");
+ return {ticks:Math.round(scaled),family:LENGTH[u]?"length":u,unit:u,factor};
+}
+function physicalEqual(a,b){return a.family===b.family&&a.ticks===b.ticks}
+function quantityIn(ticks,q){return Number((ticks/1000000/q.factor).toFixed(6))}
+function fullQty(s){
+ if(!FULL.has(s.pack)||s.customSplitSourceId)bad("源 SKU 必须为明确整卷、整本、整盒或整包");
+ const a=canonicalQuantity(s.packTotal,s.unit),b=canonicalQuantity(s.saleQuantity,s.unit);
+ if(!physicalEqual(a,b))bad("完整包装售卖量必须等于包装总量；先核实商品规格");
+ return a;
+}
+function sampleQty(s){
+ if(s.pack!=="分装")bad("目标 SKU 必须为分装");
+ return {total:canonicalQuantity(s.packTotal,s.unit),each:canonicalQuantity(s.saleQuantity,s.unit)};
+}
+export function currentOption(s,products,skus){
+ const parent=products.find(p=>p.id===s.parent);if(!parent)return false;
+ let opts;
+ try{const d=parseMainOptions(parent.style,parent.spec,skus.filter(x=>x.parent===s.parent&&!x.customSplitSourceId));if(d.blocked)return false;opts=plannedOptions(d)}catch{return false}
+ if(s.customSplitSourceId){
+  const src=skus.find(x=>x.id===s.customSplitSourceId);
+  if(!src||src.customSplitSourceId||src.parent!==s.parent||norm(src.style)!==norm(s.style)||s.pack!=="分装"||!currentOption(src,products,skus))return false;
+  try{const a=fullQty(src),b=sampleQty(s);return physicalEqual(a,b.total)&&a.family===b.each.family&&b.each.ticks<a.ticks&&
+   skus.filter(x=>x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack==="分装").filter(x=>{try{return physicalEqual(sampleQty(x).each,b.each)}catch{return clean(x.spec)===clean(s.spec)}}).length===1;}catch{return false}
+ }
+ const same=o=>norm(o.style)===norm(s.style)&&o.pack===s.pack&&clean(o.spec)===clean(s.spec);
+ return opts.filter(same).length===1&&skus.filter(x=>!x.customSplitSourceId&&x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack===s.pack&&clean(x.spec)===clean(s.spec)).length===1;
+}
+export function splitPreview(source,target,sourceCount,outputCount){
+ const full=fullQty(source),part=sampleQty(target);
+ if(source.id===target.id||source.parent!==target.parent||norm(source.style)!==norm(target.style))bad("只能将同一系列、同一二级款式的整件转换为分装");
+ if(target.customSplitSourceId&&target.customSplitSourceId!==source.id)bad("该自定义分装绑定了其他整件 SKU");
+ if(!physicalEqual(full,part.total)||full.family!==part.each.family||part.each.ticks>full.ticks)bad("整件总量与目标分装原包装不一致，或单位不同；请先核实");
+ if(!integer(sourceCount,1))bad("拆分整件数量必须为正整数");
+ if(!stock(source.stock)||!stock(target.stock))bad("源或目标库存尚未盘点，请先录入实际库存（空值不是 0）");
+ if(sourceCount>source.stock)bad("整件库存不足");
+ const per=Math.floor(full.ticks/part.each.ticks), max=per*sourceCount;
+ if(!integer(max,1))bad("可分装总数超出范围，或每件不足一份");
+ const output=outputCount===null||outputCount===undefined?max:outputCount;
+ if(!integer(output,1)||output>max)bad("分装数量需为 1 到 "+max+" 的整数，不能跨卷拼接余料");
+ if(!stock(target.stock+output))bad("分装库存超出范围");
+ const remain=full.ticks*sourceCount-part.each.ticks*output;if(!Number.isSafeInteger(remain)||remain<0)bad("余料计算超出安全范围");
+ return {sourceBefore:source.stock,sourceAfter:source.stock-sourceCount,targetBefore:target.stock,targetAfter:target.stock+output,sourceCount,outputCount:output,max,per,leftover:quantityIn(remain,full),leftoverUnit:full.unit};
+}
+export function scanCode(raw,skus){
+ let v=clean(raw);if(!v)return [];
+ try{const u=new URL(v);v=u.searchParams.get("sku")||v}catch{}
+ if(/^\d{1,3}$/.test(v))v="Molinta_"+v.padStart(3,"0");
+ const exact=skus.filter(x=>x.id.toLowerCase()===v.toLowerCase());
+ if(exact.length)return exact;
+ return skus.filter(x=>x.parent.toLowerCase()===v.toLowerCase());
+}
+export function customPreview(source,quantity,unit,priceOverride,skus){
+ const f=fullQty(source), q=canonicalQuantity(quantity,unit);
+ if(f.family!==q.family||q.ticks>=f.ticks)bad("自定义分装量须短于/少于完整包装且计量单位一致");
+ const sibling=skus.find(x=>x.parent===source.parent&&norm(x.style)===norm(source.style)&&x.pack==="分装"&&(()=>{try{return physicalEqual(sampleQty(x).each,q)}catch{return clean(x.spec)===String(quantity)+clean(unit)}})());
+ if(sibling)bad("相同分装量已存在："+sibling.id+"，请使用原 SKU");
+ if(priceOverride!==""&&(!finiteQty(priceOverride)||Math.abs(priceOverride*100-Math.round(priceOverride*100))>1e-6))bad("自定义售价需为正数，最多两位小数");
+ const purchase=finiteQty(source.purchaseRmb)?source.purchaseRmb:"";
+ if(priceOverride===""&&purchase==="")bad("整件采购价未核实，请为新分装填写手动售价，或先录入采购价");
+ const total=quantityIn(f.ticks,q);
+ if(!physicalEqual(canonicalQuantity(total,q.unit),f))bad("无法准确转换包装单位，请选择与整件相同单位");
+ return {spec:String(quantity)+q.unit,packTotal:total,saleQuantity:quantity,unit:q.unit,purchaseRmb:purchase,priceOverride};
+}
+export function planInventory({products,skus},body){
+ const kind=body?.kind, expected=body?.expected, updates=[], events=[];let created=null,summary;
+ const requireSku=id=>{if(!idMatch(id))bad("SKU 编号无效");const x=skus.find(s=>s.id===id);if(!x)conflict("SKU 已不存在，重新读取");if(!expected||expected[id]!==skuSignature(x))conflict("SKU "+id+" 已变化，请刷新并重新核对");return x};
+ const requireParent=x=>{const p=products.find(p=>p.id===x.parent);if(!p||body.parentExpected!==parentSignature(p))conflict("主商品已变化，请刷新确认");return p};
+ const event=(sku,type,before,after,note)=>events.push({skuId:sku.id,type,before,after,delta:stock(before)&&stock(after)?after-before:"",note});
+ if(kind==="adjust"){
+  if(!Array.isArray(body.items)||!body.items.length||body.items.length>100)bad("请选择 1–100 个唯一 SKU");
+  const ids=new Set();for(const item of body.items){
+   const s=requireSku(item.id);if(ids.has(s.id))bad("同一 SKU 请合并数量后提交");ids.add(s.id);
+   const mode=item.mode,q=item.quantity;if(!["add","remove","count"].includes(mode)||!integer(q,mode==="count"?0:1))bad("库存调整数量必须为非负整数；增减必须大于零");
+   if(!stock(s.stock)&&mode!=="count")bad("未盘点 SKU 必须先使用实际盘点功能："+s.id);
+   const after=mode==="count"?q:mode==="add"?s.stock+q:s.stock-q;
+   if(!stock(after))bad("库存不足或超出上限："+s.id);
+   updates.push({sku:s,fields:{stock:after}});event(s,mode==="count"?"stock_count":mode==="add"?"stock_receive":"stock_reduce",s.stock,after,{mode,quantity:q});
+  }summary={kind,items:events.map(e=>({id:e.skuId,before:e.before,after:e.after}))};
+ }else if(kind==="convert"){
+  const source=requireSku(body.sourceId),target=requireSku(body.targetId);requireParent(source);
+  if(!currentOption(source,products,skus)||!currentOption(target,products,skus))bad("源或目标不是当前有效的主商品规格，先审核并同步 SKU");
+  const p=splitPreview(source,target,body.sourceCount,body.outputCount);
+  updates.push({sku:source,fields:{stock:p.sourceAfter}},{sku:target,fields:{stock:p.targetAfter}});
+  const note={source:source.id,target:target.id,sourceCount:p.sourceCount,outputCount:p.outputCount,leftover:p.leftover,leftoverUnit:p.leftoverUnit,notSaleableRemainder:true};
+  event(source,"split_source",source.stock,p.sourceAfter,note);event(target,"split_target",target.stock,p.targetAfter,note);summary={kind,...p,sourceId:source.id,targetId:target.id};
+ }else if(kind==="status"){
+  const s=requireSku(body.id),p=requireParent(s);const status=body.status;
+  if(!["Draft","Active","Hidden"].includes(status))bad("库存显示状态无效");
+  if(status==="Active"&&(!currentOption(s,products,skus)||!stock(s.stock)||!finiteQty(s.price)))bad("上架前需要已同步的当前规格、有效售价、已盘点库存；0 库存显示售罄");
+  if(status===s.status)bad("状态未改变");
+  updates.push({sku:s,fields:{status}});event(s,"sku_status",s.stock,s.stock,{from:s.status,to:status,parentStatus:p.status});summary={kind,id:s.id,from:s.status,to:status,parentStatus:p.status};
+ }else if(kind==="custom"){
+  const source=requireSku(body.sourceId),p=requireParent(source);
+  if(!currentOption(source,products,skus))bad("先完成整件规格和 SKU 同步");
+  const d=customPreview(source,body.quantity,body.unit,body.priceOverride,skus);
+  const id=source.parent+"-C"+String(body.operationId).replace(/-/g,"").slice(0,16).toUpperCase();
+  if(!idMatch(id)||skus.some(s=>s.id===id))conflict("新 SKU 唯一编号冲突，请核对流水");
+  created={id,parent:source.parent,name:p.name,style:source.style,pack:"分装",spec:d.spec,stock:0,status:"Draft",customSplitSourceId:source.id,...d,template:source};
+  event(created,"custom_split_create",0,0,{source:source.id,spec:d.spec,draft:true});summary={kind,id,spec:d.spec,stock:0,status:"Draft"};
+ }else bad("未知库存操作");
+ return {updates,events,created,summary};
+}
