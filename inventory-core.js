@@ -11,7 +11,7 @@ const finiteQty=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=LIMIT;
 const integer=(v,min=0)=>Number.isSafeInteger(v)&&v>=min&&v<=LIMIT;
 const stock=v=>integer(v);
 const idMatch=(s)=>typeof s==="string"&&s.length>0&&s.length<=200;
-export const skuSignature=s=>JSON.stringify([s.id,s.parent,s.style,s.pack,s.spec,s.stock,s.status,s.price,s.priceOverride,s.purchaseRmb,s.packTotal,s.saleQuantity,s.unit,s.customSplitSourceId||""]);
+export const skuSignature=s=>JSON.stringify([s.id,s.parent,s.style,s.pack,s.spec,s.stock,s.status,s.price,s.priceOverride,s.purchaseRmb,s.packTotal,s.saleQuantity,s.unit,s.weight??"",s.weightSource||"",s.customSplitSourceId||""]);
 export const parentSignature=p=>p?JSON.stringify([p.id,p.name,p.style,p.spec,p.status]):"";
 export function canonicalQuantity(n,u){
  u=clean(u).toLowerCase();if(!finiteQty(n))bad("包装数量、分装数量必须为已核实的正数");
@@ -107,11 +107,33 @@ export function customPreview(source,quantity,unit,priceOverride,skus){
  if(!physicalEqual(canonicalQuantity(total,q.unit),f))bad("无法准确转换包装单位，请选择与整件相同单位");
  return {spec:String(quantity)+q.unit,packTotal:total,saleQuantity:quantity,unit:q.unit,purchaseRmb:purchase,priceOverride};
 }
+// One publication rule for inventory and public catalogue. A verified sale quantity
+// can describe a sellable unit even when its physical artwork dimensions are unknown.
+export function saleSpecification(s,products,skus){
+ if(!currentOption(s,products,skus)||!(s.pack==="分装"||FULL.has(s.pack)))return null;
+ const raw=clean(s.spec),uncertain=!raw||/待确认|待核实|未能|未知|pending|unknown|尺寸见图|对应款式见图/i.test(raw);
+ if(!uncertain)return {text:raw,source:"recorded"};
+ // No guessed dimension/length. A recorded O/P/Q must establish an unambiguous
+ // independently sold quantity. Never replace an explicitly different/uncertain
+ // count appearing in the original spec with a possibly conflicting value.
+ try{
+  const total=canonicalQuantity(s.packTotal,s.unit),each=canonicalQuantity(s.saleQuantity,s.unit);
+  if(total.family!==each.family||each.ticks>total.ticks||s.pack!=="分装"&&!physicalEqual(total,each))return null;
+  const quantities=[...raw.matchAll(/(\d+(?:\.\d+)?)\s*(厘米|毫米|cm|mm|米|m|枚|张|页|个|片|套|本|盒|包|pcs)(?![A-Za-z])/gi)];
+  if(quantities.length){
+   // A suffix about dimensions is not a missing sale amount; where an explicit
+   // sale amount exists, it must exactly match P/Q and not be separately uncertain.
+   if(!/尺寸|宽度|dimensions|width/i.test(raw)||quantities.length!==1||!physicalEqual(canonicalQuantity(Number(quantities[0][1]),quantities[0][2]),each))return null;
+  }
+  return {text:String(s.saleQuantity)+each.unit,source:"quantity",rawSpec:raw};
+ }catch{return null;}
+}
 // A SKU may be activated only from a current parent and an actual confirmed stock number.
 export function activationIssues(s,products,skus,proposedStock=s.stock){
  const items=[],parent=products.find(p=>p.id===s.parent);
  if(!parent)items.push("主链接不存在");else if(parent.status!=="Active")items.push("主链接未上架");
  if(!currentOption(s,products,skus))items.push(inventorySkuState(s,products,skus)==="history"?"历史 SKU 不参与当前上架":"规格待确认／同步");
+ else if(!saleSpecification(s,products,skus))items.push("售卖规格或数量待确认");
  if(!stock(proposedStock))items.push(proposedStock===""||proposedStock==null?"库存未盘点":"库存数量无效");
  if(!finiteQty(s.price))items.push("售价待确认");
  return items;
