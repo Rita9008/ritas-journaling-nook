@@ -52,7 +52,7 @@ function customerOptions(p,skus,review){
   // use research only for blank/unknown values, never undo a manual edit.
   const current=new Map();
   for(const group of String(p.spec||"").split(/[|｜]/)){const m=group.trim().match(/^([^：:]+)[：:](.+)$/);if(!m)continue;let key=norm(m[1]);if(baseline.flat&&wholeLabels.has(key))key="__whole__";const values=m[2].split("、").map(v=>v.trim().match(/^([^@]+)@(.+)$/)).filter(Boolean);current.set(key,{sample:values.find(v=>v[1].trim()==="分装"),full:values.find(v=>v[1].trim()!=="分装")});}
-  const known=v=>v&&!/待核实|待确认|未能成功识别/.test(v);
+  const known=v=>!["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(String(v??"").trim());
   candidates=candidates.map(r=>{const key=baseline.flat&&wholeLabels.has(r.style)?"__whole__":norm(r.style),saved=current.get(key);if(!saved)return r;const sample=saved.sample?.[2]?.trim(),full=saved.full?.[2]?.trim(),pack=saved.full?.[1]?.trim();return {...r,sampleSpec:known(sample)?sample:r.sampleSpec,fullPackage:pack&&pack!=="完整包装（待确认）"?pack:r.fullPackage,fullSpec:known(full)?full:r.fullSpec,fromMain:!!(known(sample)&&known(full))};});
   for(const r of candidates){
    if(baseline.flat&&wholeLabels.has(r.style)){add("__whole__",r.fullPackage||"整包",r.fullSpec,r.fromMain?"recorded":"review");continue}
