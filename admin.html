@@ -113,22 +113,23 @@ main .row>input.grow{width:auto;min-width:120px}
 /* Product list only: compact, readable long catalogue titles, no split action labels. */
 #results.catalog-results{max-height:none;overflow:visible;min-width:0;font-size:13px}
 .catalog-list-table{table-layout:fixed;width:100%;font-size:13px;line-height:1.4}
-.catalog-list-table col.catalog-col-id{width:98px}
-.catalog-list-table col.catalog-col-name{width:36%}
+.catalog-list-table col.catalog-col-status{width:62px}
+.catalog-list-table col.catalog-col-id{width:112px}
+.catalog-list-table col.catalog-col-name{width:34%}
 .catalog-list-table col.catalog-col-spec{width:auto}
-.catalog-list-table col.catalog-col-overview{width:172px}
-.catalog-list-table col.catalog-col-actions{width:130px}
+.catalog-list-table col.catalog-col-overview{width:156px}
+.catalog-list-table col.catalog-col-actions{width:136px}
 .catalog-list-table th,.catalog-list-table td{min-width:0;padding:8px 9px;vertical-align:top;text-align:left;overflow-wrap:normal}
 .catalog-list-table th{position:static;white-space:normal;font-size:12px;font-weight:650;line-height:1.25}
 .catalog-list-table td{border-bottom:1px solid #e8e0ee}
 .catalog-list-table tbody tr:hover{background:#f9f5fd}
 .catalog-id-label{font-weight:650;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;line-height:1.35}
 .catalog-name-text{display:block;font-weight:550;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;white-space:normal}
-.catalog-list-table .catalog-status{font-size:11px;line-height:1.2;padding:3px 7px;margin-top:5px;display:inline-block;color:#59476e;background:#f1eaf9;border-radius:7px;white-space:nowrap}
+.catalog-list-table .catalog-status{font-size:11px;line-height:1.2;padding:3px 5px;margin:0;display:inline-block;color:#59476e;background:#f1eaf9;border-radius:7px;white-space:nowrap}
 .catalog-list-table .catalog-status[data-status=Active]{background:#e3f5ee;color:#365c54}
 .catalog-list-table .catalog-status[data-status=Pending],.catalog-list-table .catalog-status[data-status=Draft]{background:#fff2d8;color:#76634b}
-.catalog-small-links{display:flex;gap:5px 10px;flex-wrap:wrap;margin-top:5px;font-size:11px;line-height:1.4}
-.catalog-small-links a{white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+.catalog-list-table .catalog-cell-status{text-align:center;vertical-align:top}
+.catalog-list-table th:first-child{text-align:center}
 .catalog-spec{margin:0;min-width:0;max-width:100%;font-size:12px;line-height:1.45}
 .catalog-spec summary{display:flex;align-items:flex-start;gap:4px;cursor:pointer;list-style:none;min-width:0;max-width:100%;color:var(--ink)}
 .catalog-spec summary::-webkit-details-marker{display:none}
@@ -143,9 +144,10 @@ main .row>input.grow{width:auto;min-width:120px}
 .catalog-overview .catalog-ref{color:#716284}
 .catalog-overview .catalog-stock{font-weight:650;color:#59436f}
 .catalog-overview small{font-size:10px;line-height:1.3}
-.catalog-row-actions{display:grid;gap:5px;justify-items:stretch;min-width:0}
-.catalog-row-actions button{min-width:0;width:100%;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;padding:6px 8px;height:auto;min-height:29px;line-height:1.2;font-size:12px;font-weight:600;border-radius:7px}
-.catalog-row-actions a{font-size:11px;white-space:nowrap;text-align:center;line-height:1.35}
+.catalog-row-actions{display:grid;gap:3px;min-width:0}
+.catalog-action-line{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.catalog-row-actions button{min-width:0;flex:0 0 auto;width:auto;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;padding:4px 7px;height:auto;min-height:26px;line-height:1.2;font-size:12px;font-weight:600;border-radius:7px}
+.catalog-row-actions a{font-size:11px;white-space:nowrap;text-align:left;line-height:1.35;text-decoration:underline;text-underline-offset:2px}
 .catalog-pager{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:4px 0 8px;font-size:12px;color:var(--muted)}
 .catalog-pager:last-child{padding:9px 0 0}
 .catalog-pager .catalog-page-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -157,11 +159,12 @@ main .row>input.grow{width:auto;min-width:120px}
 @media(max-width:1179px){
  .catalog-list-table,.catalog-list-table tbody{display:block;width:100%}
  .catalog-list-table colgroup,.catalog-list-table thead{display:none}
- .catalog-list-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) 126px;gap:0 10px;padding:9px 4px;border-bottom:1px solid #e8e0ee}
+ .catalog-list-table tbody tr{display:grid;grid-template-columns:54px minmax(0,1fr) 126px;gap:0 8px;padding:9px 4px;border-bottom:1px solid #e8e0ee}
  .catalog-list-table td{display:block;padding:3px 0;border:0;width:auto;min-width:0}
- .catalog-list-table .catalog-cell-id{grid-column:1;grid-row:1}
- .catalog-list-table .catalog-cell-actions{grid-column:2;grid-row:1/3;align-self:start}
- .catalog-list-table .catalog-cell-name{grid-column:1;grid-row:2;min-width:0}
+ .catalog-list-table .catalog-cell-status{grid-column:1;grid-row:1;text-align:left}
+ .catalog-list-table .catalog-cell-id{grid-column:2;grid-row:1}
+ .catalog-list-table .catalog-cell-actions{grid-column:3;grid-row:1/3;align-self:start}
+ .catalog-list-table .catalog-cell-name{grid-column:1/3;grid-row:2;min-width:0}
  .catalog-list-table .catalog-cell-spec{grid-column:1/-1;grid-row:3;padding:5px 0 4px}
  .catalog-list-table .catalog-cell-overview{grid-column:1/-1;grid-row:4;padding-top:5px;border-top:1px dashed #e8e0ee}
  .catalog-list-table .catalog-cell-spec::before{content:"规格 · ";font-size:11px;color:var(--muted);display:block;margin:0 0 2px}
@@ -169,8 +172,8 @@ main .row>input.grow{width:auto;min-width:120px}
  .catalog-overview small{display:block;width:100%}
 }
 @media(max-width:480px){
- .catalog-list-table tbody tr{grid-template-columns:minmax(0,1fr) 108px;gap:0 8px;padding:10px 0}
- .catalog-row-actions button{font-size:12px;padding:7px 7px;min-height:34px}
+ .catalog-list-table tbody tr{grid-template-columns:49px minmax(0,1fr) 108px;gap:0 5px;padding:10px 0}
+ .catalog-row-actions button{font-size:12px;padding:5px 5px;min-height:30px}.catalog-action-line{gap:3px}
  .catalog-pager{font-size:11px;gap:6px}.catalog-pager .catalog-page-controls{gap:5px}
  .catalog-website-links{gap:5px}.catalog-website-links a{padding:6px;font-size:11px}
 }
@@ -460,7 +463,14 @@ if(active==="products"){
    return '<div class="catalog-overview"><span class="catalog-stock">'+esc(summary.stock)+'</span>'+(summary.states?'<span>'+esc(summary.states)+'</span>':'')+'</div>';
   }
   $("editPanel").hidden=true;
-  $("results").innerHTML=pager(rows.length,start+1,end,sku,false)+'<table class="catalog-list-table"><colgroup><col class="catalog-col-id"><col class="catalog-col-name"><col class="catalog-col-spec"><col class="catalog-col-overview"><col class="catalog-col-actions"></colgroup><thead><tr><th scope="col">编号</th><th scope="col">'+(sku?'款式 / 单位':'商品名称')+'</th><th scope="col">规格</th><th scope="col">'+(sku?'售价 / 实际库存':'实际库存 / 上架')+'</th><th scope="col">操作</th></tr></thead><tbody>'+rows.slice(start,end).map(x=>'<tr data-catalog-id="'+esc(x.id)+'"'+(x.id===lastEditedRow?' class="catalog-last-edited"':'')+'><td class="catalog-cell-id"><span class="catalog-id-label" title="'+esc(x.id)+'">'+esc(x.id)+'</span>'+editedTime(x,sku)+'<span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+base+'#gid='+(sku?'929633936':'0')+'&range=A'+Number(x.row)+'">表格 ↗</a></span></td><td class="catalog-cell-name"><span class="catalog-name-text">'+esc(sku?((x.style||"默认款")+" / "+x.pack):x.name)+'</span><span class="catalog-status" data-status="'+esc(x.status||"")+'">'+esc(statusNames[x.status]||x.status||"待审核")+'</span>'+(!sku?'<span class="catalog-small-links"><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("live",x.id))+'">商城图片／价格核对 ↗</a><a target="_blank" rel="noopener noreferrer" href="'+esc(productUrl("audit",x.id))+'">数据审计 ↗</a></span>':'')+'</td><td class="catalog-cell-spec">'+specCell(x.spec)+'</td><td class="catalog-cell-overview">'+overview(x)+'</td><td class="catalog-cell-actions"><div class="catalog-row-actions">'+(catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button>'+(!sku?'<button data-sync="'+esc(x.id)+'">补同步</button>':''):'')+'</div></td></tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">暂无符合条件的记录。</div>':'')+(rows.length>pageSize?pager(rows.length,start+1,end,sku,true):"");
+   function rowActions(x,sku){
+    const edit=catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button>':'';
+    const sync=catalogLive&&!sku?'<button data-sync="'+esc(x.id)+'">补同步</button>':'';
+    const live=!sku?'<a target="_blank" rel="noopener noreferrer" title="商城图片／价格核对" aria-label="商城图片／价格核对" href="'+esc(productUrl("live",x.id))+'">商城 ↗</a>':'';
+    const audit=!sku?'<a target="_blank" rel="noopener noreferrer" title="店主数据审计" aria-label="店主数据审计" href="'+esc(productUrl("audit",x.id))+'">审计 ↗</a>':'';
+    return (edit||live?'<div class="catalog-action-line">'+edit+live+'</div>':'')+(sync||audit?'<div class="catalog-action-line">'+sync+audit+'</div>':'');
+   }
+  $("results").innerHTML=pager(rows.length,start+1,end,sku,false)+'<table class="catalog-list-table"><colgroup><col class="catalog-col-status"><col class="catalog-col-id"><col class="catalog-col-name"><col class="catalog-col-spec"><col class="catalog-col-overview"><col class="catalog-col-actions"></colgroup><thead><tr><th scope="col">状态</th><th scope="col">编号</th><th scope="col">'+(sku?'款式 / 单位':'商品名称')+'</th><th scope="col">规格</th><th scope="col">'+(sku?'售价 / 实际库存':'实际库存 / 上架')+'</th><th scope="col">操作</th></tr></thead><tbody>'+rows.slice(start,end).map(x=>'<tr data-catalog-id="'+esc(x.id)+'"'+(x.id===lastEditedRow?' class="catalog-last-edited"':'')+'><td class="catalog-cell-status"><span class="catalog-status" data-status="'+esc(x.status||"")+'">'+esc(statusNames[x.status]||x.status||"待审核")+'</span></td><td class="catalog-cell-id"><span class="catalog-id-label" title="'+esc(x.id)+'">'+esc(x.id)+'</span>'+editedTime(x,sku)+'</td><td class="catalog-cell-name"><span class="catalog-name-text">'+esc(sku?((x.style||"默认款")+" / "+x.pack):x.name)+'</span></td><td class="catalog-cell-spec">'+specCell(x.spec)+'</td><td class="catalog-cell-overview">'+overview(x)+'</td><td class="catalog-cell-actions"><div class="catalog-row-actions">'+rowActions(x,sku)+'</div></td></tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">暂无符合条件的记录。</div>':'')+(rows.length>pageSize?pager(rows.length,start+1,end,sku,true):"");
    if(anchor)restore(anchor);remember(anchor&&rows.some(r=>r.id===anchor.id)?anchor:visibleAnchor());
    if(returnFrom&&anchor)requestAnimationFrame(()=>{if(productResults.isConnected&&!catalogEditorOpen()){restore(anchor);remember(anchor);}});
  };
