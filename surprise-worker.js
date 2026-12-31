@@ -1,11 +1,18 @@
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog, storeCatalogDetails } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails, inventoryRoute } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export class SurpriseQuota extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS quota (id INTEGER PRIMARY KEY CHECK(id=1), used INTEGER NOT NULL, reset_at INTEGER NOT NULL)");}
  async fetch(request){
+  const url=new URL(request.url);
+  // A dedicated namespace ID shares this existing class, but never shares quota state with IP counters.
+  // Serialize catalog PATCH and inventory POST through one owner writer; direct Sheet editors remain external.
+  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
+   const run=()=>url.pathname==="/api/admin/catalog"?studioCatalog(request,this.env,url):inventoryRoute(request,this.env,url);
+   const task=(this.writerTail||Promise.resolve()).then(run,run);this.writerTail=task.catch(()=>{});return task;
+  }
   if(new URL(request.url).pathname.startsWith("/campaign/"))return campaignStorage(this.ctx,request);
   const now=Date.now(), consume=request.method==="POST";
   const result=this.ctx.storage.transactionSync(()=>{
@@ -51,7 +58,11 @@ async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
  if(url.pathname==="/api/admin/homepage")return campaignRoute(request,env,url,true);
- if(url.pathname==="/api/admin/catalog")return studioCatalog(request,env,url);
+ if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
+  if(request.method==="GET")return url.pathname==="/api/admin/catalog"?studioCatalog(request,env,url):inventoryRoute(request,env,url);
+  if((url.pathname==="/api/admin/catalog"&&request.method!=="PATCH")||(url.pathname==="/api/admin/inventory"&&request.method!=="POST"))return json({error:"Method not allowed"},405);
+  const writer=env.SURPRISE_QUOTA.get(env.SURPRISE_QUOTA.idFromName("owner-catalog-inventory-writer-v1"));return writer.fetch(request);
+ }
  if(request.method!=="GET"&&request.method!=="HEAD")return json({error:"Method not allowed"},405);
  if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
  if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
