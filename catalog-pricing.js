@@ -71,9 +71,10 @@ export function serializePending(rows){
 }
 export function pendingCanApply(pending,sku){
  for(const [k,v] of Object.entries(pending.changes)){
-  if(!has(sku[k])||sku[k]===v)continue;
-  if(pending.previousId===sku.id&&Object.hasOwn(pending.expected,k)&&pending.expected[k]===sku[k])continue;
-  return false;
+  if(sku[k]===v)continue;
+  // A saved edit tied to an existing SKU may replace only the exact expected value.
+  if(pending.previousId){if(pending.previousId===sku.id&&Object.hasOwn(pending.expected,k)&&pending.expected[k]===sku[k])continue;return false;}
+  if(!has(sku[k]))continue;return false;
  }
  return true;
 }
