@@ -1,5 +1,6 @@
 // Pure validated inventory rules. No spreadsheet or network writes here.
 import {parseMainOptions,plannedOptions} from "./catalog-options.js";
+import {sameSpecIdentity} from "./catalog-pricing.js";
 const clean=v=>String(v??"").trim(), norm=v=>clean(v)==="默认款"?"":clean(v);
 const FULL=new Set(["整卷","整本","整盒","整包"]), LENGTH={mm:1,cm:10,m:1000,"毫米":1,"厘米":10,"米":1000};
 const COUNT=new Set(["枚","张","页","个","片","套","本","盒","包","pcs"]);
@@ -40,10 +41,10 @@ export function currentOption(s,products,skus){
   const src=skus.find(x=>x.id===s.customSplitSourceId);
   if(!src||src.customSplitSourceId||src.parent!==s.parent||norm(src.style)!==norm(s.style)||s.pack!=="分装"||!currentOption(src,products,skus))return false;
   try{const a=fullQty(src),b=sampleQty(s);return physicalEqual(a,b.total)&&a.family===b.each.family&&b.each.ticks<a.ticks&&
-   skus.filter(x=>x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack==="分装").filter(x=>{try{return physicalEqual(sampleQty(x).each,b.each)}catch{return clean(x.spec)===clean(s.spec)}}).length===1;}catch{return false}
+   skus.filter(x=>x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack==="分装").filter(x=>{try{return physicalEqual(sampleQty(x).each,b.each)}catch{return sameSpecIdentity(x.spec,s.spec)}}).length===1;}catch{return false}
  }
- const same=o=>norm(o.style)===norm(s.style)&&o.pack===s.pack&&clean(o.spec)===clean(s.spec);
- return opts.filter(same).length===1&&skus.filter(x=>!x.customSplitSourceId&&x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack===s.pack&&clean(x.spec)===clean(s.spec)).length===1;
+ const same=o=>norm(o.style)===norm(s.style)&&o.pack===s.pack&&sameSpecIdentity(o.spec,s.spec);
+ return opts.filter(same).length===1&&skus.filter(x=>!x.customSplitSourceId&&x.parent===s.parent&&norm(x.style)===norm(s.style)&&x.pack===s.pack&&sameSpecIdentity(x.spec,s.spec)).length===1;
 }
 export function splitPreview(source,target,sourceCount,outputCount){
  const full=fullQty(source),part=sampleQty(target);
@@ -72,7 +73,7 @@ export function scanCode(raw,skus){
 export function customPreview(source,quantity,unit,priceOverride,skus){
  const f=fullQty(source), q=canonicalQuantity(quantity,unit);
  if(f.family!==q.family||q.ticks>=f.ticks)bad("自定义分装量须短于/少于完整包装且计量单位一致");
- const sibling=skus.find(x=>x.parent===source.parent&&norm(x.style)===norm(source.style)&&x.pack==="分装"&&(()=>{try{return physicalEqual(sampleQty(x).each,q)}catch{return clean(x.spec)===String(quantity)+clean(unit)}})());
+ const sibling=skus.find(x=>x.parent===source.parent&&norm(x.style)===norm(source.style)&&x.pack==="分装"&&(()=>{try{return physicalEqual(sampleQty(x).each,q)}catch{return sameSpecIdentity(x.spec,String(quantity)+clean(unit))}})());
  if(sibling)bad("相同分装量已存在："+sibling.id+"，请使用原 SKU");
  if(priceOverride!==""&&(!finiteQty(priceOverride)||Math.abs(priceOverride*100-Math.round(priceOverride*100))>1e-6))bad("自定义售价需为正数，最多两位小数");
  const purchase=finiteQty(source.purchaseRmb)?source.purchaseRmb:"";
