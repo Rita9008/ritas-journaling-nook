@@ -1,3 +1,4 @@
+import {validDiscountPercent,discountPercent,priceForDiscount,planDiscountBatch} from "./catalog-discount.js";
 import {validEnglishTitle} from "./catalog-localization.js";
 import {buildLiveCatalog} from "./live-catalog.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
@@ -51,7 +52,7 @@ function parseGrid(values,kind){
  const [headers=[],...rows]=values||[];
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
- {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):""}:
+ {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):"",lastEditedAt:headers[30]==="last_edited_at"?str(r[30]):"",discountPercent:headers[29]==="discount_percent"?discountPercent(r[29]):0,discountInvalid:headers[29]==="discount_percent"&&r[29]!==undefined&&r[29]!==""&&!validDiscountPercent(r[29])}:
  {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:effectiveSkuPrice(r[4],r[5]),priceFormulaValue:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
@@ -83,11 +84,12 @@ async function getPricingConfig(env){
  }catch{return {pricingConfig:null,boxWeightG:250};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:AC");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AE");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
  const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
- for(const s of skus)if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);
- return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ const byId=new Map(products.map(p=>[p.id,p]));
+ for(const s of skus){if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);const priced=priceForDiscount(s.price,byId.get(s.parent)?.discountPercent);s.salePrice=priced.price;s.originalPrice=priced.originalPrice;s.discountPercent=priced.discountPercent;}
+ return {date:new Date().toISOString(),discountReady:data.valueRanges?.[0]?.values?.[0]?.[29]==="discount_percent",lastEditedReady:data.valueRanges?.[0]?.values?.[0]?.[30]==="last_edited_at",detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000&&Math.abs(v*10-Math.round(v*10))<1e-6],weightSource:["Z",v=>v===""||["manual","estimated"].includes(v)]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],displayNameEn:["AB",validEnglishTitle],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
@@ -122,11 +124,26 @@ const syncCatalogAction=createCatalogSyncApi({
  applyBatch:(env,requests)=>sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests})}),
  readCatalog:getCatalog,sortCatalog:orderSkuRows,respond:out
 });
+async function batchDiscount(b,env,url){
+ const catalog=await getCatalog(env);if(!catalog.discountReady)throw fail(409,"折扣列尚未就绪，请刷新后再试");
+ const writes=planDiscountBatch(catalog.products,b.targets,b.percent);
+ if(writes.length){
+  const next=await getCatalog(env);
+  if(!next.discountReady)throw fail(409,"折扣列已变化，请刷新");
+  const latest=planDiscountBatch(next.products,b.targets,b.percent);
+  if(JSON.stringify(writes)!==JSON.stringify(latest))throw fail(409,"商品行或折扣已变化，请刷新");
+  await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:writes.map(w=>({range:"MAIN!AD"+w.row,values:[[w.percent]]}))})});
+ }
+ const verified=await getCatalog(env,url.searchParams.get("review")==="1"),byId=new Map(verified.products.map(p=>[p.id,p]));
+ if(!verified.discountReady||b.targets.some(t=>!byId.has(t.id)||byId.get(t.id).discountPercent!==b.percent||byId.get(t.id).discountInvalid))throw fail(409,"折扣回读不一致，请刷新核实，原价与库存未修改");
+ return out({ok:true,changed:writes.length,catalog:verified});
+}
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
  const raw=await request.text();if(raw.length>180000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
+ if(b?.action==="discount_batch")return batchDiscount(b,env,url);
  if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair")return syncCatalogAction(b,env,url);
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
@@ -184,26 +201,36 @@ async function editCatalog(request,env,url){
   if(next.status==="Active"&&(!(typeof next.stock==="number"&&Number.isSafeInteger(next.stock)&&next.stock>=0)||!(typeof (next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?null:next.price):next.priceOverride)==="number")||(next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?0:next.price):next.priceOverride)<=0))throw fail(400,"Active 需要已确认库存及有效售价；清除手动价后请先保存为 Draft，再核实自动价");
  }
  const sheet=kind==="sku"?"SKU":"MAIN";
- const data=keys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
- for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
- if(kind==="main"&&keys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；自动同步中"]]});
+ const changedKeys=keys.filter(k=>!equal(row[k],changes[k]));
+ const data=changedKeys.map(k=>({range:sheet+"!"+rules[k][0]+row.row,values:[[changes[k]]]}));
+ for(const {sku,fields} of pricingWrites)for(const [k,v] of Object.entries(fields))if(!equal(sku[k],v))data.push({range:"SKU!"+PRICE_FIELDS[k]+sku.row,values:[[v]]});
+ // Only a meaningful product-editor write gets an edit timestamp. Sync-only, no-op
+ // saves, stock actions, and historical migration never fabricate editing history.
+ const editedParent=data.length?(kind==="main"?row:catalog.products.find(p=>p.id===row.parent)):null;
+ const editedAt=editedParent&&catalog.lastEditedReady?new Date().toISOString():null;
+ if(data.length&&(!editedParent||!catalog.lastEditedReady))throw fail(409,"商品最近编辑时间列 MAIN AE 尚未就绪，或 SKU 主商品不存在；请刷新核实后保存");
+ if(editedAt)data.push({range:"MAIN!AE"+editedParent.row,values:[[editedAt]]});
+ if(kind==="main"&&changedKeys.some(k=>["name","style","spec"].includes(k)))data.push({range:"MAIN!T"+row.row,values:[["后台修改；自动同步中"]]});
  // Pricing config and planning take time: immediately re-check all owner-provided
  // expectations and row identities before the batch. Sheets has no CAS, so the
  // subsequent external-write race cannot be eliminated, only minimized/detected.
  if(kind==="main"){
   const latest=await getCatalog(env),freshMain=latest.products.find(p=>p.id===id);
-  if(((pricingWrites.length||Object.hasOwn(changes,"pendingPricing"))&&!latest.pricingReady)||!freshMain||freshMain.row!==row.row||Object.keys(expected).some(k=>!equal(freshMain[k],expected[k])))throw fail(409,"商品位置或内容在定价期间已变化，请刷新核实后保存");
+  if(((pricingWrites.length||Object.hasOwn(changes,"pendingPricing"))&&!latest.pricingReady)||!freshMain||freshMain.row!==row.row||(editedAt&&(!latest.lastEditedReady||!equal(freshMain.lastEditedAt,editedParent.lastEditedAt)))||Object.keys(expected).some(k=>!equal(freshMain[k],expected[k])))throw fail(409,"商品位置或内容在定价期间已变化，请刷新核实后保存");
   for(const {sku} of pricingWrites){
    const latestSku=latest.skus.find(s=>s.id===sku.id);
    if(!latestSku||latestSku.row!==sku.row||["parent","style","pack","spec","status",...Object.keys(PRICE_FIELDS)].some(k=>!equal(latestSku[k],sku[k])))throw fail(409,"SKU 位置、规格或原价格在保存期间变化，请刷新核实："+sku.id);
   }
+ }else if(editedAt){
+  const latest=await getCatalog(env),freshSku=latest.skus.find(s=>s.id===id),freshParent=latest.products.find(p=>p.id===editedParent.id);
+  if(!latest.lastEditedReady||!freshSku||freshSku.row!==row.row||freshSku.parent!==row.parent||!freshParent||freshParent.row!==editedParent.row||!equal(freshParent.lastEditedAt,editedParent.lastEditedAt)||[...keys,"status","stock","price","priceOverride","weight","weightSource"].some(k=>!equal(freshSku[k],row[k])))throw fail(409,"SKU 或主商品在保存期间变化，请刷新核实："+id);
  }
  // Update only changed, whitelisted cells. RAW preserves text and prevents formula injection.
  if(data.length)await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
  // This is an owner edit, not an atomic inventory transaction. Verify after write; never auto-retry writes.
  const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
- if(!saved||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
+ if(!saved||(editedAt&&!equal(fresh.products.find(p=>p.id===editedParent.id)?.lastEditedAt,editedAt))||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
  if(kind==="main"){
   // Saving the MAIN editor is explicit authorization to synchronize its uniquely
   // identified sale options. No additional preview/confirmation is needed.
