@@ -3,7 +3,7 @@ import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
 import { validateCanonicalOptions,parseMainOptions,plannedOptions } from "./catalog-options.js";
-import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply} from "./catalog-pricing.js";
+import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply,isManualWeight} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 import {serializeDetails,parseDetails,publicDetails} from "./style-details.js";
 // Server-side Sheets adapter. Credentials must be a Worker secret, never a static asset.
@@ -48,7 +48,7 @@ function parseGrid(values,kind){
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
  {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11])}:
- {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
+ {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
  return data;
@@ -74,17 +74,18 @@ async function getPricingConfig(env){
   const [head,...rows]=result.values||[];if(head?.[0]!=="parameter"||head?.[1]!=="value")throw Error("header");
   const m=new Map(rows),rate=m.get("exchange_rate"),sample=m.get("sample_multiplier"),full=m.get("full_multiplier");
   if(![rate,sample,full].every(n=>typeof n==="number"&&n>0&&Number.isFinite(n))||m.get("rounding")!=="UP 0 / 0.5 / 0.8")throw Error("config");
-  return {pricingConfig:{rate,sample,full}};
- }catch{return {pricingConfig:null};}
+  const rawBox=m.get("box_weight_g"),boxWeightG=typeof rawBox==="number"&&Number.isFinite(rawBox)&&rawBox>0?rawBox:250;
+  return {pricingConfig:{rate,sample,full,boxWeightG},boxWeightG};
+ }catch{return {pricingConfig:null,boxWeightG:250};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:Y");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
  const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
  for(const s of skus)if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);
- return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
-const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000]};
+const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000&&Math.abs(v*10-Math.round(v*10))<1e-6],weightSource:["Z",v=>v===""||["manual","estimated"].includes(v)]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
 
@@ -155,7 +156,7 @@ async function editCatalog(request,env,url){
    try{const nextPending=parsePending(changes.pendingPricing);if(serializePending(nextPending)!==changes.pendingPricing)throw Error("待同步价格结构无效");
     // Preserve old pending entries not deliberately applied; no silent deletion or remapping.
     for(const old of oldPending){if(!nextPending.some(n=>priceKey(n)===priceKey(old))&&!pricingEdits.some(e=>e.pendingKey===priceKey(old))&&!discardPendingKeys.includes(priceKey(old)))throw Error("原待同步定价不能静默删除，请先应用或核实");}
-    for(const pending of nextPending){if(!opts.has(priceKey(pending))&&!oldPending.some(o=>priceKey(o)===priceKey(pending)&&JSON.stringify(o)===JSON.stringify(pending)))throw Error("待同步价格与当前规格不一致");validatePriceTuple(pending.changes,pending.pack);}
+    for(const pending of nextPending){if(Object.keys(pending.changes).some(k=>k==="weight"||k==="weightSource")&&!catalog.weightReady)throw Error("重量来源列未就绪");if(!opts.has(priceKey(pending))&&!oldPending.some(o=>priceKey(o)===priceKey(pending)&&JSON.stringify(o)===JSON.stringify(pending)))throw Error("待同步价格与当前规格不一致");validatePriceTuple(pending.changes,pending.pack);}
    }catch(e){throw fail(400,e.message);}
   }
   const seen=new Set();
@@ -166,13 +167,14 @@ async function editCatalog(request,env,url){
    // Compare all price inputs, not just changed fields; prevents overwriting newer spreadsheet edits.
    for(const k of Object.keys(PRICE_FIELDS))if(!Object.hasOwn(edit.expected,k)||!equal(sku[k],edit.expected[k]))throw fail(409,"SKU 定价已变化，请刷新核实："+sku.id);
    if(edit.pendingKey){const pending=oldPending.find(p=>priceKey(p)===edit.pendingKey);if(!pending||!pendingCanApply(pending,sku))throw fail(409,"待同步定价与现有手动值冲突，已保留原值："+sku.id);}
-   let fields;try{fields=checkedPriceChanges(edit.changes);if(!Object.keys(fields).length)throw Error("未提供定价修改");validatePriceTuple({...sku,...fields},sku.pack);}catch(e){throw fail(400,e.message);}
+   let fields;try{fields=checkedPriceChanges(edit.changes);if(Object.keys(fields).some(k=>k==="weight"||k==="weightSource")&&!catalog.weightReady)throw Error("重量来源列未就绪");if(fields.weightSource==="estimated"&&isManualWeight(sku)&&edit.allowWeightEstimate!==true)throw Error("已有手动重量必须明确确认才可替换为推算");if(!Object.keys(fields).length)throw Error("未提供定价修改");validatePriceTuple({...sku,...fields},sku.pack);}catch(e){throw fail(400,e.message);}
    const next={...sku,...fields};
    if(sku.status==="Active"&&!next.priceOverride&&autoPrice(next,sku.pack,cfg)===null)throw fail(400,"此 SKU 已上架；自动售价所需成本/数量不完整，请保留手动价或先核实");
    pricingWrites.push({sku,fields});
   }
  }
  if(kind==="sku"){
+  if(keys.some(k=>k==="weight"||k==="weightSource")){if(!catalog.weightReady||!Object.hasOwn(changes,"weight")||!Object.hasOwn(changes,"weightSource")||changes.weightSource!==(changes.weight===""?"":"manual"))throw fail(400,"单独修改重量必须同时标记为手动录入");}
   const next={...row,...changes};
   if(next.status==="Active"&&(!(typeof next.stock==="number"&&Number.isSafeInteger(next.stock)&&next.stock>=0)||!(typeof (next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?null:next.price):next.priceOverride)==="number")||(next.priceOverride===""?(Object.hasOwn(changes,"priceOverride")?0:next.price):next.priceOverride)<=0))throw fail(400,"Active 需要已确认库存及有效售价；清除手动价后请先保存为 Draft，再核实自动价");
  }
