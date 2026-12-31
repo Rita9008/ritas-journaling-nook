@@ -78,7 +78,15 @@ function gallery(id,primary,others=[],options=[]){
  const keys=new Set();return list.filter(v=>{const k=driveId(v)||v;if(keys.has(k))return false;keys.add(k);return true});
 }
 function packEnglish(o){const pack=o?.pack||"";if(pack==="分装"){const spec=String(o.specEn||"")+" "+String(o.spec||"");const isLength=/\d(?:\.\d+)?\s*(?:mm|cm|m|毫米|厘米|米)(?![a-z])/i.test(spec)&&!/[×x]\s*\d/i.test(spec);return isLength?"Loop":"Small Pack"}return {"整卷":"Full Roll","整本":"Full Book","整盒":"Full Box","整包":"Full Pack"}[pack]||"Package"}
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish};
+// Portion disclosure is based on the inventory package type, never on price or title.
+const PORTION_NOTICE="Please note: you are selecting a repackaged portion, not a new, unopened full retail package. Official product images are for reference only.";
+const PORTION_CONSENT="I understand that any Loop or Small Pack items in my order are repackaged portions, not new, unopened full retail packages. Packaging varies by item. For the original full packaging, please choose the corresponding Full Roll, Full Book, Full Box or Full Pack option.";
+function isPortion(o){const type=String(o?.packType||o?.pack||"").trim().toLowerCase();return ["分装","loop","small pack","sample"].includes(type)}
+function requiresPortionConsent(lines){return Array.isArray(lines)&&lines.some(isPortion)}
+function portionNoticeMarkup(option){return isPortion(option)?'<p class="rjn-portion-notice" role="status">'+PORTION_NOTICE+'</p>':""}
+function portionConsentMarkup(lines){return requiresPortionConsent(lines)?'<label class="rjn-portion-consent" for="rjnPortionConsent"><input type="checkbox" id="rjnPortionConsent" name="portionAcknowledged" required><span>'+PORTION_CONSENT+'</span></label>':""}
+function portionConsentValid(lines,checkbox){return !requiresPortionConsent(lines)||checkbox?.checked===true}
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid};
 const css=document.createElement("style");
 css.textContent=`
 .rjn-customer-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:8px 0 14px}
@@ -101,6 +109,10 @@ css.textContent=`
 .rjn-customer-gallery{display:flex;gap:6px;overflow-x:auto;padding:5px 0;margin:4px 0 8px;scrollbar-width:thin}
 .rjn-customer-gallery button{flex:0 0 53px;padding:2px!important;min-width:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important}
 .rjn-customer-gallery button.selected{border-color:currentColor!important}.rjn-customer-gallery img{width:49px;height:49px;object-fit:contain;border-radius:4px}
+.rjn-portion-notice{color:#a12e3c!important;font-size:11px!important;line-height:1.4!important;margin:6px 0 2px!important;font-weight:500!important;max-width:100%;overflow-wrap:anywhere}
+.rjn-portion-consent{display:flex!important;align-items:flex-start!important;gap:9px!important;padding:10px 11px!important;border:1px solid #d9a3a8!important;background:#fff8f8!important;border-radius:8px!important;margin:12px 0!important;color:#8b2635!important;font-size:12px!important;line-height:1.45!important;font-weight:500!important;cursor:pointer!important}
+.rjn-portion-consent input[type=checkbox]{margin:2px 0 0!important;flex:0 0 18px!important;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;accent-color:#a12e3c;appearance:auto!important}
+.rjn-portion-consent span{min-width:0;overflow-wrap:anywhere}
 .rjn-customer-hero{--rjn-hero-height:clamp(235px,40vh,340px);display:flex;align-items:center;justify-content:center;min-width:0;width:100%;height:var(--rjn-hero-height);min-height:var(--rjn-hero-height);max-height:var(--rjn-hero-height);overflow:hidden;position:relative}
 .rjn-customer-hero>img{position:absolute!important;inset:0!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;margin:0!important;transform:none!important}
 .rjn-customer-hero .rjn-style-crop{width:min(100%,calc(var(--rjn-hero-height)*var(--rjn-crop-ratio,1)));height:auto;max-height:100%;margin:0;aspect-ratio:var(--rjn-crop-ratio,1)}
