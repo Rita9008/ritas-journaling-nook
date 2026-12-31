@@ -44,6 +44,7 @@ function skuDraftRows(skus,styles,flat=false){
  return rows;
 }
 export function parseMainOptions(style,spec,skus=[]){
+ skus=skus.filter(s=>!s.customSplitSourceId);
  const h=splitStyles(style),i=clean(spec),flat=h.some(x=>WHOLE.has(x))&&h.some(x=>!WHOLE.has(x)&&!isPackAlias(x)&&x!==DEFAULT_STYLE);
  if(flat&&!i.includes("@")){
   const rows=skuDraftRows(skus,h.filter(x=>!WHOLE.has(x)),true);
