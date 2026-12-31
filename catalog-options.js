@@ -9,6 +9,14 @@ const styleLabel=v=>clean(v)||DEFAULT_STYLE;
 const normalStyle=v=>styleLabel(v)===DEFAULT_STYLE?"":styleLabel(v);
 const specText=v=>clean(v)||UNKNOWN_SPEC;
 const splitStyles=v=>clean(v).split(/[|｜]/).map(clean).filter(Boolean);
+export const knownResearchValue=v=>!["","待核实","待确认","未能成功识别，需手动核实","未能成功识别","规格待核实","规格待确认"].includes(clean(v));
+export function protectedDefaultResearch({existing=[],confirmed=[],detailKeys=[],detailError=false,hasPending=false}={}){
+ if(detailError||hasPending||confirmed.some(r=>detailKeys.some(k=>knownResearchValue(r[k]))))return true;
+ const supplied=v=>v!==""&&v!==null&&v!==undefined;
+ // A legacy, unallocated stock count is NOT a named variant or manually confirmed specification.
+ // Keep the original SKU/history and quantity; never distribute it to the named research drafts.
+ return existing.some(s=>s.customSplitSourceId||(s.status==="Active"&&knownResearchValue(s.spec))||supplied(s.priceOverride)||supplied(s.purchaseRmb)||supplied(s.weight));
+}
 const blankRow=()=>({style:DEFAULT_STYLE,sampleSpec:"",fullPackage:"完整包装（待确认）",fullSpec:""});
 function fail(message){throw Error(message);}
 function isPackAlias(v){return v==="分装"||FULL.has(v);}
