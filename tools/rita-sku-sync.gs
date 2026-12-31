@@ -1,0 +1,150 @@
+/**
+ * Rita SKU sync v1.0. Add as a NEW bound script file; keep existing doGet/onOpen.
+ * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
+ * Does NOT publish the website, alter order records or overwrite manual prices.
+ */
+function installRitaSkuMenu(){
+ const ss=SpreadsheetApp.getActiveSpreadsheet();
+ ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='ritaSkuMenuOnOpen').forEach(t=>ScriptApp.deleteTrigger(t));
+ ScriptApp.newTrigger('ritaSkuMenuOnOpen').forSpreadsheet(ss).onOpen().create();
+ ritaSkuMenuOnOpen();
+}
+function ritaSkuMenuOnOpen(){
+ SpreadsheetApp.getUi().createMenu('更新 SKU').addItem('同步当前商品','ritaSyncSelectedSku').addItem('同步全部商品','ritaSyncAllSku').addToUi();
+}
+function ritaSyncSelectedSku(){ritaSkuRun_(false);}
+function ritaSyncAllSku(){ritaSkuRun_(true);}
+function ritaParseOptions_(p){
+ const clean=x=>String(x==null?'':x).trim(), norm=x=>clean(x)==='默认款'?'':clean(x);
+ const styles=clean(p.variant).split(/[|｜]/).map(clean).filter(Boolean);
+ const spec=clean(p.specs);
+ const unknown='未能成功识别，需手动核实';
+ const full=/^(整卷|整本|整盒|整包|完整包装（待确认）)$/;
+ let out=[];
+ // Flat assortment: individual styles plus ONE whole assortment, not a full pack per style.
+ if(!spec.includes('@') && styles.includes('整包') && /见图|未能成功识别/.test(spec)){
+  out=styles.filter(x=>x!=='整包').map(style=>({style,pack:'分装',spec:spec+'；'+unknown}));
+  out.push({style:'',pack:'整包',spec:unknown});
+ }else{
+  for(const group of spec.split(/[|｜]/)){
+   const m=group.trim().match(/^([^：:]+)[：:](.+)$/);
+   if(!m)throw Error('规格格式不正确：'+group);
+   let style=norm(m[1]);
+   if(style&&!styles.includes(style))throw Error('H/I款式不一致：'+style);
+   const local=[];
+   for(const item of m[2].split('、')){
+    const v=item.trim().match(/^([^@]+)@(.+)$/);
+    if(!v)throw Error('缺少单位@规格：'+item);
+    const pack=clean(v[1]);if(pack!=='分装'&&!full.test(pack))throw Error('未知售卖单位：'+pack);
+    local.push({style,pack,spec:clean(v[2])});
+   }
+   if(!local.some(x=>x.pack==='分装')||!local.some(x=>full.test(x.pack)))throw Error('每个款式须有分装及完整包装：'+(style||'默认款'));
+   out.push(...local);
+  }
+  for(const style of styles.map(norm))if(!out.some(x=>x.style===style))throw Error('I列缺款式：'+style);
+ }
+ const key=x=>JSON.stringify([x.style,x.pack,x.spec]);
+ if(!out.length||new Set(out.map(key)).size!==out.length)throw Error('空白或重复规格');
+ return out;
+}
+function ritaQuantity_(spec){
+ const m=String(spec).trim().match(/^(\d+(?:\.\d+)?)\s*(cm|mm|m|厘米|毫米|米|枚|张|个|片|页)(?![a-z])/i);
+ if(!m)return null;
+ let n=Number(m[1]),u=m[2].toLowerCase();
+ if(u==='m'||u==='米'){n*=100;u='cm';}else if(u==='mm'||u==='毫米'){n/=10;u='cm';}else if(u==='厘米')u='cm';
+ return n>0?{n,u}:null;
+}
+function ritaSkuPlan_(parents,rows){
+ const ids=new Set(), byParent=new Map();
+ rows.forEach(r=>{if(!r.sku_id)return;if(ids.has(r.sku_id))throw Error('重复SKU：'+r.sku_id);ids.add(r.sku_id);if(!byParent.has(r.parent_id))byParent.set(r.parent_id,[]);byParent.get(r.parent_id).push(r);});
+ const plans=[],errors=[];
+ for(const p of parents){
+  try{
+   const opts=ritaParseOptions_(p),old=byParent.get(p.id)||[],used=new Set(),updates=[],adds=[],retire=[];
+   const norm=s=>String(s||'').trim()==='默认款'?'':String(s||'').trim();
+   const pairs=o=>JSON.stringify([norm(o.style),o.pack||o.package]);
+   for(const o of opts){
+    let candidates=old.filter(r=>!used.has(r.row)&&pairs(r)===pairs(o));
+    let exact=candidates.filter(r=>String(r.specs).trim()===o.spec);
+    // Preserve IDs; never guess if two same-style/package sizes could be confused.
+    let match=exact.length===1?exact[0]:candidates.length===1&&opts.filter(x=>pairs(x)===pairs(o)).length===1?candidates[0]:null;
+    if(exact.length>1||(!match&&candidates.length))throw Error('重复或歧义的规格，先人工核实：'+o.style+'/'+o.pack);
+    let q=ritaQuantity_(o.spec);
+    const full=opts.filter(x=>x.style===o.style&&x.pack!=='分装');
+    const fq=o.pack!=='分装'?q:full.length===1?ritaQuantity_(full[0].spec):null;
+    const qty=q&&fq&&q.u===fq.u&&q.n<=fq.n?{total:fq.n,sale:q.n,unit:q.u}:{total:'',sale:'',unit:''};
+    const record={name:p.name,style:o.style,pack:o.pack,spec:o.spec,...qty};
+    if(match){
+     used.add(match.row);
+     updates.push({row:match.row,record,changed:String(match.specs)!==o.spec||String(match.product_name)!==p.name});
+    }else{
+     // New immutable random suffix, not based on style display order.
+     let id;do{id=p.id+'-N'+Utilities.getUuid().replace(/-/g,'').slice(0,12).toUpperCase();}while(ids.has(id));ids.add(id);
+     adds.push({id,record});
+    }
+   }
+   for(const r of old)if(!used.has(r.row)&&r.status!=='Hidden')retire.push(r.row);
+   plans.push({p,updates,adds,retire});
+  }catch(e){errors.push(p.id+'：'+e.message);}
+ }
+ return {plans,errors};
+}
+function ritaSkuRun_(all){
+ const ss=SpreadsheetApp.getActiveSpreadsheet(), ui=SpreadsheetApp.getUi();
+ const main=ss.getSheetByName('MAIN'), sku=ss.getSheetByName('SKU');
+ if(!main||!sku)throw Error('缺少 MAIN 或 SKU');
+ if(!all&&(ss.getActiveSheet().getName()!=='MAIN'||ss.getActiveRange().getRow()<2)){ui.alert('请先在 MAIN 选中商品所在行。');return;}
+ const row=all?0:ss.getActiveRange().getRow();
+ function read(sh){
+  const grid=sh.getDataRange().getValues(), headers=grid[0].map(String);
+  return {headers,rows:grid.slice(1).map((v,i)=>Object.assign({row:i+2},Object.fromEntries(headers.map((h,j)=>[h,v[j]]))))};
+ }
+ function plan(){
+  const m=read(main),s=read(sku);
+  for(const h of ['id','name','variant','specs','sku_sync_check'])if(!m.headers.includes(h))throw Error('MAIN缺列 '+h);
+  for(const h of ['product_name','style','package','specs','price_cad','price_override','stock','weight_g','status','notes','sku_id','parent_id','pricing_check','purchase_rmb','pack_total','sale_quantity','unit','auto_price_cad','unit_cost_cad','source'])if(!s.headers.includes(h))throw Error('SKU缺列 '+h);
+  const parents=m.rows.filter(p=>/^Molinta_\d{3}$/i.test(String(p.id))&&(all||p.row===row));
+  if(!parents.length)throw Error('未选中支持的商品编号');
+  if(new Set(parents.map(p=>p.id)).size!==parents.length)throw Error('MAIN主商品编号重复');
+  return {m,s,...ritaSkuPlan_(parents,s.rows)};
+ }
+ let initial;try{initial=plan();}catch(e){ui.alert(e.message);return;}
+ const summary=x=>x.plans.reduce((a,p)=>[a[0]+p.adds.length,a[1]+p.updates.filter(u=>u.changed).length,a[2]+p.retire.length],[0,0,0]);
+ const counts=summary(initial);
+ const msg='新增 '+counts[0]+'；规格/名称变更 '+counts[1]+'；停用旧选项 '+counts[2]+'。\n保留已有售价、库存、重量、采购价和编号。新整包/整卷等库存0且Hidden，新分装Draft。\n'+(initial.errors.length?'以下商品跳过：\n'+initial.errors.join('\n'):'无格式错误。');
+ if(ui.alert('确认更新 SKU',msg,ui.ButtonSet.OK_CANCEL)!==ui.Button.OK)return;
+ const lock=LockService.getDocumentLock();if(!lock.tryLock(10000)){ui.alert('同步繁忙，请稍后重试');return;}
+ let result='';
+ try{
+  const now=plan();
+  // Detect source or SKU edits made during the confirmation dialog.
+  const signature=x=>JSON.stringify([x.m.rows,x.s.rows]);
+  if(signature(now)!==signature(initial)){result='表格在确认期间已变化，请重新运行。';return;}
+  const col=(h)=>now.s.headers.indexOf(h)+1, mc=now.m.headers.indexOf('sku_sync_check')+1;
+  const set=(r,h,v)=>sku.getRange(r,col(h)).setValue(v);
+  let end=sku.getLastRow();
+  const record=(r,v,isNew)=>{
+   set(r,'product_name',v.name);set(r,'style',v.style);set(r,'package',v.pack);set(r,'specs',v.spec);
+   set(r,'pack_total',v.total);set(r,'sale_quantity',v.sale);set(r,'unit',v.unit);
+   if(isNew||v.total===''||v.sale==='')set(r,'notes',isNew?'新SKU；库存、价格待核实':'参数缺失，需手动核实；原库存/售价保留');
+  };
+  for(const p of now.plans){
+   for(const u of p.updates)record(u.row,u.record,false);
+   for(const a of p.adds){
+    const r=++end;if(r>sku.getMaxRows())sku.insertRowsAfter(sku.getMaxRows(),100);
+    sku.getRange(2,1,1,now.s.headers.length).copyTo(sku.getRange(r,1,1,now.s.headers.length),SpreadsheetApp.CopyPasteType.PASTE_FORMAT,false);
+    sku.getRange(2,1,1,now.s.headers.length).copyTo(sku.getRange(r,1,1,now.s.headers.length),SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION,false);
+    sku.getRange(r,1,1,now.s.headers.length).clearContent();
+    for(const h of ['price_cad','pricing_check','auto_price_cad','unit_cost_cad'])sku.getRange(2,col(h)).copyTo(sku.getRange(r,col(h)),SpreadsheetApp.CopyPasteType.PASTE_FORMULA,false);
+    record(r,a.record,true);set(r,'sku_id',a.id);set(r,'parent_id',p.p.id);
+    set(r,'status',a.record.pack==='分装'?'Draft':'Hidden');if(a.record.pack!=='分装')set(r,'stock',0);
+    set(r,'source','MAIN 手动菜单同步');
+   }
+   for(const r of p.retire)set(r,'status','Hidden');
+   main.getRange(p.p.row,mc).setValue('已同步 '+Utilities.formatDate(new Date(),ss.getSpreadsheetTimeZone(),'yyyy-MM-dd HH:mm')+'；'+(p.updates.length+p.adds.length)+' 个当前选项');
+  }
+  for(const err of now.errors){const id=err.split('：')[0],p=now.m.rows.find(x=>x.id===id);if(p)main.getRange(p.row,mc).setValue('未同步：'+err);}
+  SpreadsheetApp.flush();result='同步完成。'+msg;
+ }catch(e){result='同步未完整完成：'+e.message+'。请检查SKU后再执行。';}
+ finally{lock.releaseLock();if(result)ui.alert(result);}
+}
