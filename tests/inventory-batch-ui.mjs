@@ -11,9 +11,9 @@ products.push({id:"NO_SKU",name:"no SKU group",style:"默认款",spec:"",status:
 state={date:new Date().toISOString(),products,skus,recentLogs:[],pricingConfig:{rate:4.6,sample:3,full:2.2}};
 const root=new El("root");await mountInventory(root);
 const assert=(x,m)=>{if(!x)throw Error(m)};const e=id=>map.get(id);assert(!e("invAudit").innerHTML.includes("旧网站参考")&&!e("invAudit").innerHTML.includes("旧总库存")&&!e("invAudit").innerHTML.includes("旧系列价")&&e("invAudit").innerHTML.includes("NO_SKU")&&e("invAudit").innerHTML.includes("暂无当前 SKU"),"main groups displayed without legacy series price/stock");
-assert(!e("invAudit").innerHTML.includes(old.id)&&e("invHistory").innerHTML.includes(old.id)&&e("invAudit").innerHTML.includes("历史 1")&&e("invMain").innerHTML.includes("历史 SKU · 1 条")&&e("invMain").innerHTML.includes("SKU <b>22</b>"),"historical isolation and exact current/history counts");
+assert(!e("invAudit").innerHTML.includes(old.id)&&e("invHistory").innerHTML.includes(old.id)&&e("invAudit").innerHTML.includes("历史 1")&&e("invMain").innerHTML.includes("历史 SKU · 1 条")&&e("invSelectedSummary").textContent==="选中 0 / 22","historical isolation and exact current/history counts");
 assert(!e("invMain").innerHTML.includes("value=\""+old.id+"\""),"historical SKU excluded from current scan/convert/custom selects");
-e("invSelect20").click();assert(e("invSelectedSummary").textContent.includes("已选 20"),"select 20");
+e("invSelect20").click();assert(e("invSelectedSummary").textContent==="选中 20 / 22","select 20");
 for(const s of skus.slice(0,20))e("invAudit").oninput({target:{dataset:{reviewStock:s.id},value:"3",closest:()=>null}});
 e("invBulkActive").click();assert(e("invBulkNotice").textContent.includes("1 条未满足")&&e("invAudit").innerHTML.includes("售价待确认"),"invalid skipped");
 assert(e("invReviewDiff").textContent.includes("待保存 20"),"20 count drafts");
