@@ -1,4 +1,5 @@
 {
-  "release": "20261231-compact-product-list",
-  "adminLayout": "compact-status-before-id"
+  "release": "20261231-publish-once",
+  "adminLayout": "compact-status-before-id",
+  "inventory": "publish-once-actual-status"
 }
