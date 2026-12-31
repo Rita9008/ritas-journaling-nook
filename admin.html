@@ -136,10 +136,18 @@ async function editProduct(x,sku,render){
 async function editMainOptions(x,render){
  const root=$("editPanel");root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model;try{model=await import("/catalog-options.js?v=20261231-options1");}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel;try{[model,detailModel]=await Promise.all([import("/catalog-options.js?v=20261231-options1"),import("/style-details.js?v=20261231-details1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.parseMainOptions(x.style,x.spec,existing);
  let draft=copyDraft(initial);
+ let confirmed=[],detailError="";try{confirmed=detailModel.parseDetails(x.styleDetails||"")}catch(e){detailError=e.message;}
+ const detailKeys=Object.keys(detailModel.DETAIL_FIELDS);
+ const styleKey=detailModel.detailStyle;
+ const detailsOf=(r)=>Object.fromEntries(detailKeys.map(k=>[k,r?.[k]||""]));
+ function attachDetails(rows,prior=confirmed,research=[]){return rows.map(r=>{const old=prior.find(d=>styleKey(d.style)===styleKey(r.style)),candidate=research.find(d=>styleKey(d.style)===styleKey(r.style));return {...r,...Object.fromEntries(detailKeys.map(k=>[k,old?.[k]||candidate?.[k]||""])),manualCost:old?.manualCost||"",manualSample:old?.manualSample||"",manualTotal:old?.manualTotal||""};});}
+ draft.rows=attachDetails(draft.rows);
+ const detailFingerprint=()=>JSON.stringify(draft.rows.map(r=>({style:styleKey(r.style),...detailsOf(r)})).filter(r=>detailKeys.some(k=>r[k])));
+ const initialDetailFingerprint=detailFingerprint();
  const reviews=(SNAP.reviewSuggestions||[]).filter(r=>r.parentId===x.id);
  const statusChoices=["Active","Pending","Hidden"];
  const fullLabel=p=>p==="完整包装（待确认）"?"整件类型待确认":p;
@@ -155,7 +163,8 @@ async function editMainOptions(x,render){
   '<section class="option-editor"><div class="row"><h3 style="flex:1;margin:0">二级款式和三级售卖规格</h3><span class="tag" id="optionCount"></span></div>'+
   '<p class="muted">例如同一系列 A、B 两款各有 PET、和纸材质，直接建立 A · PET、A · 和纸、B · PET、B · 和纸四个款式。只有一个款式可使用默认款。</p>'+
   (initial.warning?'<div class="note">'+esc(initial.warning)+'</div>':'')+
-  (reviews.length?'<details class="option-research" open><summary>资料研究建议 · '+reviews.length+' 条（未核实）</summary><p class="muted">载入只改变当前表单草稿，不写表格。来源可能包括未购入的款式，删除不需要的行再保存。</p><div class="actions"><button id="loadReview" type="button">载入待核实建议</button></div><div class="option-research-list">'+reviews.map(r=>'<article class="option-evidence"><b>'+esc(r.style||"默认款")+'</b> <span class="tag pending">'+esc(r.reviewStatus||"待核实")+'</span><p>分装：'+esc(r.sampleSpec||"待核实")+' · '+esc(r.fullPackage||"整件")+'：'+esc(r.fullSpec||"待核实")+'</p><p>'+sourceText(r.evidence)+'</p><small>'+esc(r.reviewNote||"")+'</small></article>').join("")+'</div></details>':
+  (detailError?'<div class="note">'+esc(detailError)+'；本次不覆盖详情。</div>':!SNAP.detailsReady?'<div class="note">详情列未就绪，暂不支持保存二级详情。</div>':'')+
+  (reviews.length?'<details class="option-research" open><summary>资料研究建议 · '+reviews.length+' 条（未核实）</summary><p class="muted">载入只改变当前表单草稿，不写表格。来源可能包括未购入的款式，删除不需要的行再保存。</p><div class="actions"><button id="loadReview" type="button">载入待核实建议</button></div><div class="option-research-list">'+reviews.map(r=>'<article class="option-evidence"><b>'+esc(r.style||"默认款")+'</b> <span class="tag pending">'+esc(r.reviewStatus||"待核实")+'</span><p>分装：'+esc(r.sampleSpec||"待核实")+' · '+esc(r.fullPackage||"整件")+'：'+esc(r.fullSpec||"待核实")+'</p><p>'+sourceText(r.evidence)+'</p><small>'+esc(r.reviewNote||"")+'</small><p>'+detailKeys.filter(k=>r[k]).map(k=>esc(detailModel.DETAIL_FIELDS[k]+": "+r[k])).join(" · ")+'</p>'+(r.detailEvidence?'<p>详情来源：'+sourceText(r.detailEvidence)+'</p>':"")+(r.priceRmb?'<p>人民币价格：'+esc(r.priceRmb)+' 元 · '+esc(r.priceKind==="purchase"?"采购证据待人工核对":"参考价（不用于自动计算售价）")+' · '+sourceText(r.priceEvidence)+'</p>':"")+'</article>').join("")+'</div></details>':
    '<p class="muted">'+esc(SNAP.reviewAvailable?"该商品暂无待核实研究建议。":(SNAP.reviewMessage||"研究建议暂未读取；可直接手动填写。"))+'</p>')+
   '<div id="optionRows"></div><div id="sharedWhole" hidden></div><div class="actions"><button id="addOption" type="button">＋ 添加二级款式</button><button id="undoOptions" type="button">撤销草稿 / 恢复原始规格</button></div>'+
   '<p class="muted">留空的规格将记录为待核实，不会填入虚构的数量。例如 100cm、8枚、6枚、1枚、5m、30枚；可在规格中附加尺寸或数量说明。</p>'+
@@ -168,21 +177,25 @@ async function editMainOptions(x,render){
   if(nodes.length!==draft.rows.length)return;
   draft.rows=nodes.map((node,i)=>({style:node.querySelector("[data-style]").value,
    sampleSpec:node.querySelector("[data-sample]").value,fullPackage:node.querySelector("[data-full-package]")?.value||draft.rows[i].fullPackage,
-   fullSpec:node.querySelector("[data-full]")?.value??draft.rows[i].fullSpec}));
+   fullSpec:node.querySelector("[data-full]")?.value??draft.rows[i].fullSpec,
+   ...Object.fromEntries(detailKeys.map(k=>[k,node.querySelector("[data-detail-field=\""+k+"\"]")?.value||""])),
+   manualCost:node.querySelector("[data-cost]")?.value||"",manualSample:node.querySelector("[data-manual-sample]")?.value||"",manualTotal:node.querySelector("[data-manual-total]")?.value||""}));
   if(draft.mode==="shared"&&$("sharedSpec"))draft.sharedSpec=$("sharedSpec").value;
  }
  function renderRows(){
   $("optionRows").innerHTML=draft.rows.map((r,i)=>'<article class="option-card" data-option-row="'+i+'"><div class="option-card-head"><strong>款式 '+(i+1)+'</strong><button type="button" data-remove-option="'+i+'"'+(draft.rows.length===1?" disabled":"")+'>删除此款式</button></div>'+
    '<label class="block">二级 · 款式／材质／颜色（合并成一项）<input data-style maxlength="120" placeholder="默认款、和纸、红色 PET …" value="'+esc(r.style||"")+'"></label>'+
+   '<div class="option-size-box"><h3>二级 · 商品详情（保存后顾客可查看）</h3><div class="fields">'+detailKeys.map(k=>'<label>'+esc(detailModel.DETAIL_FIELDS[k])+'<input data-detail-field="'+k+'" maxlength="'+(k==="detailSummary"?500:150)+'" value="'+esc(r[k]||"")+'" '+(!SNAP.detailsReady||detailError?"disabled":"")+'></label>').join("")+'</div></div>'+
    '<div class="option-size-fields"><div class="option-size-box"><h3>三级 · 分装</h3><label>分装规格 / 单售数量<input data-sample maxlength="300" placeholder="100cm / 8枚 / 1枚" value="'+esc(specVal(r.sampleSpec)||"")+'"></label></div>'+
     (draft.mode==="standard"?'<div class="option-size-box"><h3>三级 · 全新整件</h3><label>整件类型<select data-full-package>'+packSelect(r.fullPackage)+'</select></label><label>整件规格 / 总数量<input data-full maxlength="300" placeholder="5m / 90枚 / 30张" value="'+esc(specVal(r.fullSpec)||"")+'"></label></div>':
-     '<div class="option-size-box"><h3>整件与其他款式共用</h3><p class="muted">本款只建立单独分装链接，共用下方一个整包链接。</p></div>')+'</div></article>').join("");
+     '<div class="option-size-box"><h3>整件与其他款式共用</h3><p class="muted">本款只建立单独分装链接，共用下方一个整包链接。</p></div>')+'</div><details class="option-size-box"><summary>采购价格及临时售价建议（仅店主可见，不保存）</summary><p class="muted" data-price-research></p><div class="fields"><label>已核实实际整件采购价 RMB<input data-cost type="number" min="0.01" step="0.01" placeholder="核实后手动填写" value="'+esc(r.manualCost||"")+'"></label><label>分装量（与整件同单位，可选）<input data-manual-sample type="number" min="0.01" step="any" value="'+esc(r.manualSample||"")+'"></label><label>整件总量（同单位，可选）<input data-manual-total type="number" min="0.01" step="any" value="'+esc(r.manualTotal||"")+'"></label></div><p data-price-result class="muted"></p></details></article>').join("");
   $("sharedWhole").hidden=draft.mode!=="shared";
   $("sharedWhole").innerHTML=draft.mode==="shared"?'<article class="option-card"><h3>特殊整套商品 · 唯一全新整包</h3><p class="muted">保留现有整包 SKU，不为每款复制整包库存。完成保存后需使用新版 v1.2 SKU 同步宏才能识别逐款规格；不要直接运行旧版宏。</p><label class="block">整套规格 / 共多少枚<input id="sharedSpec" maxlength="300" placeholder="例如 10枚（10款各1枚）" value="'+esc(specVal(draft.sharedSpec)||"")+'"></label></article>':"";
   updatePreview();
  }
  function updatePreview(){
   readForm();
+  [...root.querySelectorAll("[data-option-row]")].forEach((node,i)=>{const r=draft.rows[i],candidate=reviews.find(v=>styleKey(v.style)===styleKey(r.style));const label=node.querySelector("[data-price-research]"),out=node.querySelector("[data-price-result]");if(!label||!out)return;label.textContent=candidate?.priceRmb?"研究价 ¥"+candidate.priceRmb+" · "+(candidate.priceKind==="purchase"?"明确采购证据（待核实）":"零售／参考价，不能自动用于定价")+(candidate.priceEvidence?" · 来源："+candidate.priceEvidence:""):"无可核实的研究价格";const config=SNAP.pricingConfig;if(!config){out.textContent="PricingConfig 未能读取，暂不计算售价。";return;}const manual=Number(r.manualCost)>0?{priceRmb:r.manualCost,priceKind:"purchase",priceEvidence:"店主手动核实（临时）"}:null;const ratio=r.manualSample||r.manualTotal?(Number(r.manualSample)>0&&Number(r.manualTotal)>0?Number(r.manualSample)/Number(r.manualTotal):NaN):null;const result=detailModel.suggestedPricing(manual||candidate,r.sampleSpec,r.fullSpec,config,ratio);out.textContent=result?.purchase?"建议（不写入）：整件 "+money(result.full)+(result.sample!==null?"；分装 "+money(result.sample):"；分装数量待核实，暂不计算")+" · 汇率 "+config.rate+"，分装 "+config.sample+" 倍，整件 "+config.full+" 倍": "未确认采购价，暂不计算售价。";});
   $("optionCount").textContent=draft.rows.length+" 个二级款式";
   const p=$("optionPreview");
   try{
@@ -202,10 +215,10 @@ async function editMainOptions(x,render){
  $("optionRows").oninput=updatePreview;$("optionRows").onchange=updatePreview;$("sharedWhole").oninput=updatePreview;
  $("optionRows").onclick=e=>{const b=e.target.closest("[data-remove-option]");if(!b||draft.rows.length===1)return;readForm();draft.rows.splice(Number(b.dataset.removeOption),1);renderRows();};
  $("addOption").onclick=()=>{readForm();if(draft.rows.length>=100){$("editStatus").textContent="最多100个款式";return;}const last=draft.rows[draft.rows.length-1];draft.rows.push({style:"",sampleSpec:"",fullPackage:last?.fullPackage||"完整包装（待确认）",fullSpec:""});renderRows();$("optionRows").lastElementChild.querySelector("[data-style]").focus();};
- $("undoOptions").onclick=()=>{draft=copyDraft(initial);if($("confirmRebuild"))$("confirmRebuild").checked=false;if($("normalizeLegacy"))$("normalizeLegacy").checked=false;renderRows();$("editStatus").textContent="已恢复原 MAIN 规格草稿。";};
+ $("undoOptions").onclick=()=>{draft=copyDraft(initial);draft.rows=attachDetails(draft.rows);if($("confirmRebuild"))$("confirmRebuild").checked=false;if($("normalizeLegacy"))$("normalizeLegacy").checked=false;renderRows();$("editStatus").textContent="已恢复原 MAIN 规格草稿。";};
  if($("loadReview"))$("loadReview").onclick=()=>{
-  if(fingerprint(draft)!==baseFingerprint&&!confirm("载入研究建议会替换同款式的当前草稿值。继续？"))return;
-  try{readForm();draft=model.importReviewRows(draft,reviews);renderRows();$("editStatus").textContent="已载入待核实建议（尚未保存）。请核实所有规格并删除未进货款式。";}
+  readForm();if((fingerprint(draft)!==baseFingerprint||detailFingerprint()!==initialDetailFingerprint)&&!confirm("载入研究建议会替换规格草稿，已有详情不会覆盖，空白字段将补充建议。继续？"))return;
+  try{readForm();const prior=draft.rows;draft=model.importReviewRows(draft,reviews);draft.rows=attachDetails(draft.rows,prior,reviews);renderRows();$("editStatus").textContent="已载入待核实建议（尚未保存）。请核实所有规格并删除未进货款式。";}
   catch(e){$("editStatus").textContent="未能载入建议："+e.message;}
  };
  $("cancelEdit").onclick=()=>{root.hidden=true;root.optionEditorToken=null;};
@@ -218,8 +231,9 @@ async function editMainOptions(x,render){
    try{const next=model.serializeOptions(draft);changes.style=next.style;changes.spec=next.spec;expected.style=x.style;expected.spec=x.spec;}
    catch(e){msg.textContent=e.message;return;}
   }
+  if(detailFingerprint()!==initialDetailFingerprint){if(!SNAP.detailsReady||detailError){msg.textContent="详情列或原数据异常，暂不保存详情。";return;}try{changes.styleDetails=detailModel.serializeDetails(draft.rows.map(r=>({style:styleKey(r.style),...detailsOf(r)})),changes.style??x.style);expected.styleDetails=x.styleDetails||"";expected.style=x.style;}catch(e){msg.textContent=e.message;return;}}
   if(!Object.keys(changes).length){msg.textContent="没有更改";return;}
-  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次只写 MAIN，不改变独立 SKU 库存、售价或编号。"+(changed&&draft.mode==="shared"?"\n整套结构后续需使用新版 v1.2 SKU 同步宏。":"")))return;
+  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次只写 MAIN，不改变独立 SKU 库存、售价或编号。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续需使用新版 v1.2 SKU 同步宏。":"")))return;
   catalogBusy=true;const save=$("saveEdit");save.disabled=true;msg.textContent="正在保存并回读核实…";
   try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();}}
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
