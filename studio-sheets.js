@@ -4,7 +4,7 @@ import {buildLiveCatalog} from "./live-catalog.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
-import { validateCanonicalOptions,parseMainOptions,plannedOptions } from "./catalog-options.js";
+import { validateCanonicalOptions,parseMainOptions,plannedOptions,reconcileMainOptions,serializeOptions } from "./catalog-options.js";
 import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply,isManualWeight} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
 import {serializeDetails,parseDetails,publicDetails} from "./style-details.js";
@@ -88,6 +88,8 @@ async function getCatalog(env,includeReview=false){
  const data=await sheets(env,"/values:batchGet?"+p.toString());
  const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
  const byId=new Map(products.map(p=>[p.id,p]));
+ const groups=new Map();for(const s of skus){if(!groups.has(s.parent))groups.set(s.parent,[]);groups.get(s.parent).push(s);}
+ for(const p of products){try{const resolved=serializeOptions(reconcileMainOptions(p,groups.get(p.id)||[]));p.resolvedStyle=resolved.style;p.resolvedSpec=resolved.spec;}catch{p.resolvedStyle=p.style;p.resolvedSpec=p.spec;}}
  for(const s of skus){if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);const priced=priceForDiscount(s.price,byId.get(s.parent)?.discountPercent);s.salePrice=priced.price;s.originalPrice=priced.originalPrice;s.discountPercent=priced.discountPercent;}
  return {date:new Date().toISOString(),discountReady:data.valueRanges?.[0]?.values?.[0]?.[29]==="discount_percent",lastEditedReady:data.valueRanges?.[0]?.values?.[0]?.[30]==="last_edited_at",detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
@@ -160,7 +162,7 @@ async function editCatalog(request,env,url){
  if(kind==="main"&&Object.hasOwn(changes,"styleDetails")){
   if(!catalog.detailsReady)throw fail(409,"详情列尚未建立，请先检查 MAIN Z1");
   if(!Object.hasOwn(expected,"style")||!equal(row.style,expected.style))throw fail(409,"款式已变化，请刷新后编辑详情");
-  try{const canonical=serializeDetails(parseDetails(changes.styleDetails),changes.style??row.style);
+  try{const canonical=serializeDetails(parseDetails(changes.styleDetails),changes.style??row.resolvedStyle??row.style);
    if(canonical!==changes.styleDetails)throw Error("详情数据不规范，请在后台重新保存");}catch(e){throw fail(400,e.message)}
  }
  const pricingWrites=[];
@@ -168,7 +170,7 @@ async function editCatalog(request,env,url){
   if(!catalog.pricingReady)throw fail(409,"采购定价字段未就绪，请核实 MAIN AA 与 SKU N:Q");
   if(!Object.hasOwn(expected,"style")||!Object.hasOwn(expected,"spec")||!equal(row.style,expected.style)||!equal(row.spec,expected.spec))throw fail(409,"款式或规格已变化，请刷新");
   const parentSkus=catalog.skus.filter(s=>s.parent===id&&!s.customSplitSourceId),nextMain={...row,...changes};
-  let options;try{options=plannedOptions(parseMainOptions(nextMain.style,nextMain.spec,parentSkus));}catch(e){throw fail(400,"暂不能关联价格："+e.message);}
+  let options;try{options=plannedOptions(Object.hasOwn(changes,"style")?parseMainOptions(nextMain.style,nextMain.spec,parentSkus):reconcileMainOptions(nextMain,parentSkus));}catch(e){throw fail(400,"暂不能关联价格："+e.message);}
   const opts=new Map(options.map(o=>[priceKey(o),o]));
   if(opts.size!==options.length)throw fail(409,"当前规格存在格式等价的重复选项，请先核实");
   if(discardPendingKeys.some(k=>typeof k!=="string"||!opts.has(k)||!pricingMatch(opts.get(k),options,parentSkus).exact))throw fail(400,"只能明确放弃已匹配 SKU 的待同步定价");
@@ -235,7 +237,16 @@ async function editCatalog(request,env,url){
   // Saving the MAIN editor is explicit authorization to synchronize its uniquely
   // identified sale options. No additional preview/confirmation is needed.
   const explicit=Object.fromEntries(pricingWrites.map(({sku,fields})=>[sku.id,fields]));
-  const result=await syncCatalogAction.syncSaved(env,id,fresh,explicit);
+  const applySavedSpecs=changedKeys.some(k=>k==="style"||k==="spec");
+  let approvedSpecKeys=null;
+  if(applySavedSpecs){try{
+   const prior=plannedOptions(reconcileMainOptions(row,catalog.skus.filter(s=>s.parent===id)));
+   const next=plannedOptions(parseMainOptions(saved.style,saved.spec));
+   const key=o=>JSON.stringify([String(o.style||"").trim()==="默认款"?"":String(o.style||"").trim(),String(o.pack||"").trim()]);
+   const map=new Map(prior.map(o=>[key(o),o.spec]));
+   approvedSpecKeys=next.filter(o=>map.get(key(o))!==o.spec).map(key);
+  }catch{approvedSpecKeys=[];}}
+  const result=await syncCatalogAction.syncSaved(env,id,fresh,explicit,{applySavedSpecs,approvedSpecKeys});
   const {catalog:syncCatalog,...syncResult}=result;
   return out({ok:true,catalog:syncCatalog||fresh,syncResult,...(result.skuOrdering?{skuOrdering:result.skuOrdering}:{})});
  }
