@@ -87,7 +87,7 @@ const panel=(h,body)=>'<section class="panel"><h2>'+esc(h)+'</h2>'+body+'</secti
 const number=(id,label,v,step="any")=>'<label>'+esc(label)+'<input type="number" min="0" step="'+step+'" id="'+id+'" value="'+v+'"></label>';
 const metric=(name,value,desc="")=>'<div class="metric"><small>'+esc(name)+'</small><strong>'+esc(value)+'</strong><small>'+esc(desc)+'</small></div>';
 function page(id){active=sections[id]?id:"overview";location.hash=active;$("crumb").textContent=sections[active];$("side").classList.remove("open");document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===active));const root=$("page");let html="";
-if(active==="overview"){const missing=SNAP.skus.filter(x=>x.status!=="Hidden"&&/未能成功识别|待确认/.test(String(x.spec))).length;html=`<section class="welcome"><div><div class="eyebrow">Wisteria Atelier · Owner workspace</div><h1>Welcome back, Rita.</h1><p class="muted">你的文具店工作台 · ${esc(catalogLabel())}</p></div></section>`+'<div class="grid">'+metric("商品主链接",SNAP.products.length,catalogLive?"MAIN 实时读取":"MAIN 非实时数据")+metric("SKU 总记录",SNAP.skus.length,"含隐藏及历史记录")+metric("待核实规格",missing,"非隐藏 SKU")+metric("实时交易","未接通","不显示虚构营业额")+'</div>'+panel("快捷操作",'<div class="actions">'+link("维护 MAIN",base+"#gid=0")+link("独立售价与库存",base+"#gid=929633936")+link("商城规格预览","/?preview=sku")+link("顾客视角 · 模拟结账","/wisteria.html?preview=customer")+'</div><p class="muted">修改 MAIN 后，请使用表格中的「更新 SKU」宏；工作台可刷新实时数据；MAIN 规格修改后仍需在表格运行同步宏。</p>')+panel("工作台状态",'<p>已启用：安全登录、商品查询、定价计算、库存与分装事务（仅后台实际库存）、基础图片处理、CSV 账目预览。</p><p>待接通：正式订单、订单扣库存、账目云端存储。</p>');}
+if(active==="overview"){const missing=SNAP.skus.filter(x=>x.status!=="Hidden"&&/未能成功识别|待确认/.test(String(x.spec))).length;html=`<section class="welcome"><div><div class="eyebrow">Wisteria Atelier · Owner workspace</div><h1>Welcome back, Rita.</h1><p class="muted">你的文具店工作台 · ${esc(catalogLabel())}</p></div></section>`+'<div class="grid">'+metric("商品主链接",SNAP.products.length,catalogLive?"MAIN 实时读取":"MAIN 非实时数据")+metric("SKU 总记录",SNAP.skus.length,"含隐藏及历史记录")+metric("待核实规格",missing,"非隐藏 SKU")+metric("实时交易","未接通","不显示虚构营业额")+'</div>'+panel("快捷操作",'<div class="actions">'+link("维护 MAIN",base+"#gid=0")+link("独立售价与库存",base+"#gid=929633936")+link("商城规格预览","/?preview=sku")+link("顾客视角 · 模拟结账","/wisteria.html?preview=customer")+'</div><p class="muted">修改商品后在商品管理点击「预检并同步当前商品 SKU」，无需安装或运行表格宏。新增 SKU 默认草稿，库存与分装中盘点、审核后才可上架。</p>')+panel("工作台状态",'<p>已启用：安全登录、商品查询、定价计算、库存与分装事务（仅后台实际库存）、基础图片处理、CSV 账目预览。</p><p>待接通：正式订单、订单扣库存、账目云端存储。</p>');}
 if(active==="products"){html=title("商品管理","直接查询 MAIN 和 SKU，安全编辑款式、规格、价格、重量及商品资料。库存及 SKU 上下架请在库存与分装中维护。")+'<div class="note" id="catalogState">'+esc(catalogLabel())+(catalogLive?' · 库存与上下架请到「库存与分装」。':' · 当前仅供查看，禁止写入。')+'</div><div class="row toolbar"><input class="grow" id="query" placeholder="搜索编号、商品名称、款式或规格"><select id="view" style="width:auto"><option value="main">主商品</option><option value="sku">独立 SKU</option></select><button id="refreshCatalog">刷新实时数据</button>'+link("MAIN",base+"#gid=0")+link("SKU",base+"#gid=929633936")+'</div><section class="panel" id="editPanel" hidden></section><section class="panel"><div id="results" class="scroll"></div></section>';}
 if(active==="stock"){html=title("库存与分装","独立 SKU 盘点 · 真实库存转换 · 自定义分装 · 上架审核")+'<div id="inventoryWorkspace"></div>';}
 if(active==="price"){html=title("定价工作室","按实际采购金额、汇率及运费计算建议售价。")+panel("单位成本与建议售价",'<div class="fields">'+number("cost","采购金额（RMB）",30)+number("rate","每 CAD 对应 RMB",4.6)+number("ship","整包装运费（CAD）",0)+number("qty","整包装总量",500)+number("saleqty","本 SKU 销售量",100)+number("multiple","定价倍率",3)+'<label>定价类型<select id="ptype"><option value="3">分装 · 3倍</option><option value="2.2">完整包装 · 2.2倍</option><option value="custom">自定义</option></select></label></div><div id="priceResult" class="grid" style="margin-top:15px"></div><p class="muted">按 0、0.5、0.8 向上取价。此工具可计入运费，与当前表格未计运费的自动价可能不同。最终售价可填入 SKU F 列。</p><div class="actions"><button id="copyPrice">复制建议售价</button>'+link("定价配置表",base+"#gid=839460122")+'</div>');}
@@ -106,12 +106,12 @@ if(active==="products"){
  const render=()=>{
  const q=$("query").value.trim().toLowerCase(),sku=$("view").value==="sku",rows=(sku?SNAP.skus:SNAP.products).filter(x=>Object.values(x).join(" ").toLowerCase().includes(q));
  $("editPanel").hidden=true;
- $("results").innerHTML='<p class="muted">'+rows.length+' 条记录</p><table><thead><tr><th>编号</th><th>'+(sku?'款式 / 单位':'商品名称')+'</th><th>规格</th>'+(sku?'<th>售价 CAD</th><th>库存</th>':'')+'<th>操作</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.id)+'</td><td>'+esc(sku?x.style+' / '+x.pack:x.name)+'<br><span class="tag">'+esc(x.status||"")+'</span></td><td>'+esc(x.spec)+'</td>'+(sku?'<td>'+esc(x.price===""||x.price==null?"—":x.price)+'</td><td>'+esc(x.stock===""||x.stock==null?"待盘点":x.stock)+'</td>':'')+'<td>'+(catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button> ':'')+'<a target="_blank" rel="noopener" href="'+base+'#gid='+(sku?'929633936':'0')+'&range=A'+Number(x.row)+'">表格 ↗</a></td></tr>').join('')+'</tbody></table>';
+ $("results").innerHTML='<p class="muted">'+rows.length+' 条记录</p><table><thead><tr><th>编号</th><th>'+(sku?'款式 / 单位':'商品名称')+'</th><th>规格</th>'+(sku?'<th>售价 CAD</th><th>库存</th>':'')+'<th>操作</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.id)+'</td><td>'+esc(sku?x.style+' / '+x.pack:x.name)+'<br><span class="tag">'+esc(x.status||"")+'</span></td><td>'+esc(x.spec)+'</td>'+(sku?'<td>'+esc(x.price===""||x.price==null?"—":x.price)+'</td><td>'+esc(x.stock===""||x.stock==null?"待盘点":x.stock)+'</td>':'')+'<td>'+(catalogLive?'<button data-edit="'+esc(x.id)+'">编辑</button> '+(!sku?'<button data-sync="'+esc(x.id)+'">预检同步 SKU</button> ':''):'')+'<a target="_blank" rel="noopener" href="'+base+'#gid='+(sku?'929633936':'0')+'&range=A'+Number(x.row)+'">表格 ↗</a></td></tr>').join('')+'</tbody></table>';
  };
  $("query").oninput=render;$("view").onchange=render;$("refreshCatalog").onclick=reloadCatalog;
- $("results").onclick=e=>{const b=e.target.closest("[data-edit]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",x=(sku?SNAP.skus:SNAP.products).find(r=>r.id===b.dataset.edit);if(x)editProduct(x,sku,render);};render();
+ $("results").onclick=e=>{const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",x=(sku?SNAP.skus:SNAP.products).find(r=>r.id===(b.dataset.edit||b.dataset.sync));if(!x)return;if(b.dataset.sync){const root=$("editPanel");if(!root.hidden&&!confirm("切换到 SKU 预检？当前窗口尚未保存的编辑不会写入。"))return;openSkuSyncPanel(x,render);}else editProduct(x,sku,render);};render();
  }
-if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20261231-inventory1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
+if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20261231-inventory2").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){let price=null;const calc=()=>{const c=+$("cost").value,r=+$("rate").value,s=+$("ship").value,n=+$("qty").value,q=+$("saleqty").value,m=+$("multiple").value;if(![c,r,s,n,q,m].every(Number.isFinite)||c<0||s<0||r<=0||n<=0||q<=0||q>n||m<=0){$("priceResult").textContent="请核实数量、汇率及倍率";price=null;return}const unit=(c/r+s)*q/n,raw=unit*m,b=Math.floor(raw+1e-9),f=raw-b;price=b+(f<=1e-8?0:f<=.50000001?.5:f<=.80000001?.8:1);$("priceResult").innerHTML=metric("本 SKU 成本",money(unit))+metric("建议售价",money(price))+metric("单份毛利（未计其他费用）",money(price-unit))+metric("毛利率",price>0?((price-unit)/price*100).toFixed(1)+"%":"—");};["cost","rate","ship","qty","saleqty","multiple"].forEach(k=>$(k).oninput=calc);$("ptype").onchange=()=>{if($("ptype").value!=="custom")$("multiple").value=$("ptype").value;calc()};$("copyPrice").onclick=async()=>{if(price===null)return;try{await navigator.clipboard.writeText(price.toFixed(2));$("copyPrice").textContent="已复制"}catch{alert(price.toFixed(2))}};calc();}
 if(active==="images"){imageBitmap=null;const input=$("imgFile");input.onchange=async()=>{const f=input.files[0];if(!f)return;if(f.size>40*1024*1024){$("imgStatus").textContent="文件超过40MB，请先缩小";return}try{if(imageURL)URL.revokeObjectURL(imageURL);imageURL=URL.createObjectURL(f);const im=new Image();im.src=imageURL;await im.decode();imageBitmap=im;drawImage();}catch{$("imgStatus").textContent="无法读取此图片格式";}};$("draw").onclick=drawImage;$("downloadImg").onclick=()=>{const cv=$("canvas"),fmt=$("format").value,q=Math.max(.01,Math.min(1,+$("quality").value/100));cv.toBlob(blob=>{if(blob)download(blob,"rita-product."+({"image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[blob.type]||"png"))},fmt,q);};}
 if(active==="finance"){$("csv").onchange=async()=>{const f=$("csv").files[0];if(!f)return;if(f.size>15*1024*1024){$("ledgerStatus").textContent="文件超过15MB，请先拆分";return}try{const txt=await f.text();if(txt.includes("\uFFFD"))throw Error("请使用 UTF-8 编码 CSV");const parsed=parseCSV(txt, /\.tsv$/i.test(f.name)?"\t":",");if(!parsed.length)throw Error("文件为空");ledgerRows=parsed;ledgerName=f.name;renderLedger();}catch(e){$("ledgerStatus").textContent="导入失败："+e.message;}};$("clearLedger").onclick=()=>{ledgerRows=[];ledgerName="";$("csv").value="";renderLedger()};$("exportLedger").onclick=()=>{if(!ledgerRows.length)return;const safe=v=>{let x=String(v??"");if(/^\s*[=+@-]/.test(x)&&!/^[-+]?\d+(?:\.\d+)?$/.test(x.trim()))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};download(new Blob(["\uFEFF"+ledgerRows.map(r=>r.map(safe).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"rita-ledger-preview.csv")};renderLedger();}
@@ -121,7 +121,7 @@ async function editProduct(x,sku,render){
  $("editPanel").optionEditorToken=null;
  const root=$("editPanel"), fields=sku?[["priceOverride","手动售价 CAD","number"],["weight","重量 g","number"]]:[["name","商品名称","text"],["style","款式","text"],["spec","售卖规格","textarea"],["status","状态","select"]];
  const choices=sku?["Draft","Active","Hidden"]:["Active","Pending","Hidden"];
- root.innerHTML='<h2>编辑 '+esc(x.id)+'</h2><p class="muted">'+(sku?'最终售价优先使用手动价；实际库存与上架审核须通过库存工具。':'修改款式或规格后请在 MAIN 对应行运行 SKU 同步宏。不会自动覆盖独立库存。')+'</p><div class="fields">'+fields.map(([k,label,type])=>'<label>'+esc(label)+(type==="select"?'<select id="edit-'+k+'">'+(choices.includes(x[k])?'':'<option value="">未设置</option>')+choices.map(v=>'<option'+(v===x[k]?' selected':'')+'>'+v+'</option>').join('')+'</select>':type==="textarea"?'<textarea id="edit-'+k+'" rows="4">'+esc(x[k])+'</textarea>':'<input id="edit-'+k+'" type="'+type+'" '+(type==="number"?'min="0" step="'+(k==="stock"?'1':'any')+'"':'')+' value="'+esc(x[k])+'">')+'</label>').join('')+'</div><div class="actions"><button id="saveEdit" class="primary">保存到 Google Sheets</button><button id="editGoInventory" type="button">库存 / 上下架</button><button id="cancelEdit">取消</button></div><p id="editStatus" class="muted" role="status"></p>';
+ root.innerHTML='<h2>编辑 '+esc(x.id)+'</h2><p class="muted">'+(sku?'最终售价优先使用手动价；实际库存与上架审核须通过库存工具。':'修改款式或规格后请在商品管理预检并同步当前商品 SKU。不会自动覆盖独立库存。')+'</p><div class="fields">'+fields.map(([k,label,type])=>'<label>'+esc(label)+(type==="select"?'<select id="edit-'+k+'">'+(choices.includes(x[k])?'':'<option value="">未设置</option>')+choices.map(v=>'<option'+(v===x[k]?' selected':'')+'>'+v+'</option>').join('')+'</select>':type==="textarea"?'<textarea id="edit-'+k+'" rows="4">'+esc(x[k])+'</textarea>':'<input id="edit-'+k+'" type="'+type+'" '+(type==="number"?'min="0" step="'+(k==="stock"?'1':'any')+'"':'')+' value="'+esc(x[k])+'">')+'</label>').join('')+'</div><div class="actions"><button id="saveEdit" class="primary">保存到 Google Sheets</button><button id="editGoInventory" type="button">库存 / 上下架</button><button id="cancelEdit">取消</button></div><p id="editStatus" class="muted" role="status"></p>';
  root.hidden=false;root.scrollIntoView({block:"nearest"});$("editGoInventory").onclick=()=>{inventoryFocus=x.id;page("stock")};$("cancelEdit").onclick=()=>{root.hidden=true;};
  $("saveEdit").onclick=async()=>{
   if(!catalogLive||catalogBusy)return;const changes={},expected={};
@@ -133,6 +133,74 @@ async function editProduct(x,sku,render){
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
   finally{catalogBusy=false;}
  };
+}
+
+
+function openSkuSyncPanel(product,render){
+ const root=$("editPanel");if(!root||!catalogLive)return;
+ const token=Symbol("skuSync");root.optionEditorToken=token;root.hidden=false;
+ let preview=null,resolutions=[];
+ const current=()=>active==="products"&&$("editPanel")===root&&root.optionEditorToken===token&&!root.hidden;
+ root.innerHTML='<h2>预检并同步当前商品 SKU</h2><p><b>'+esc(product.id+" · "+product.name)+'</b></p><p class="muted">只同步此商品。新增独立 SKU 先为 Draft，库存未盘点；不会自动停用历史记录、自定义分装、覆盖人工价格或数量。已有不同规格仅在您明确勾选并重新预检后修改。</p><div id="skuSyncResult" role="status">正在读取预检…</div><div class="actions"><button id="skuSyncBack" type="button">返回编辑商品</button><button id="skuSyncClose" type="button">关闭</button></div>';
+ const back=()=>{const p=SNAP.products.find(r=>r.id===product.id)||product;editMainOptions(p,render);};
+ $("skuSyncBack").onclick=back;$("skuSyncClose").onclick=()=>{root.hidden=true;root.optionEditorToken=null;};
+ function line(s){return '<li>'+esc(s)+'</li>'}
+ function drawPlan(d){
+  if(!current())return;
+  preview=d;const p=d.plan,summary=p.summary;
+  const fmt={style:"款式改名",spec:"明确规格修改",priceOverride:"手动价 CAD",purchaseRmb:"采购价 RMB",packTotal:"总量",saleQuantity:"售卖量",unit:"单位"};
+  const updates=p.updates.map(v=>line(v.id+" · "+Object.entries(v.fields).map(([k,x])=>(fmt[k]||k)+": "+x).join("；"))).join("");
+  const additions=p.adds.map(v=>line((v.style||"默认款")+" · "+v.pack+" ("+v.spec+") · Draft / 未盘点"+(Object.keys(v.values||{}).length?" · "+Object.entries(v.values).map(([k,x])=>(fmt[k]||k)+": "+x).join("；"):""))).join("");
+  const conflicts=p.conflicts.map((c,i)=>'<div class="option-size-box"><b>'+esc([c.id||"",c.style||"",c.pack||""].filter(Boolean).join(" · "))+'</b><p>'+esc(c.message)+'</p>'+(c.type==="specDifference"?'<p>现有规格：'+esc(c.oldSpec)+'<br>MAIN 规格：'+esc(c.newSpec)+'</p><label><input type="checkbox" data-resolve-spec="'+i+'">明确改为 MAIN 规格（保留原数量、价格及库存）</label>':"")+'</div>').join("");
+  const warnings=p.warnings.map(w=>line(w.message+(w.id?" · "+w.id:""))).join("");
+  const history=p.history.map(h=>line(h.id+" · "+(h.style||"默认款")+" / "+h.pack+" · "+h.status+" · 库存 "+(h.stock===""?"未盘点":h.stock))).join("");
+  $("skuSyncResult").innerHTML='<div class="note"><b>预检结果（尚未写入）</b> · 新增 '+summary.added+' · 更新 '+summary.updated+' · 冲突 '+summary.conflicts+' · 保留历史 '+summary.historyRetained+' · 自定义分装 '+summary.customRetained+' · 应用待价 '+summary.appliedPending+' · 剩余待价 '+summary.pendingRemaining+'</div>'+
+   (additions?'<h3>新增选项</h3><ul>'+additions+'</ul>':'<p class="muted">没有需要新增的独立 SKU。</p>')+
+   (updates?'<h3>将修改的现有 SKU（不改未列出的字段）</h3><ul>'+updates+'</ul>':"")+
+   (conflicts?'<h3>冲突：默认保留人工原值</h3>'+conflicts:"")+
+   (warnings?'<h3>审核提示</h3><ul>'+warnings+'</ul>':"")+
+   (history?'<details><summary>历史记录全部保留 · '+summary.historyRetained+'</summary><ul>'+history+'</ul></details>':"")+
+   (p.customRetained.length?'<details><summary>自定义分装全部保留 · '+p.customRetained.length+'</summary><ul>'+p.customRetained.map(line).join("")+'</ul></details>':"")+
+   (summary.pendingRemaining?'<p class="note">待同步价格 '+summary.pendingRemaining+' 条仍保留，冲突时请返回商品管理核实，不会自动覆盖。</p>':"")+
+   '<div class="actions">'+(p.conflicts.some(c=>c.type==="specDifference")?'<button id="skuSyncResolve" type="button" disabled>按勾选重新预检</button>':"")+(resolutions.length?'<button id="skuSyncReset" type="button">重新预检（不改原规格）</button>':"")+'<button id="skuSyncApply" class="primary" type="button">确认同步本商品并归位</button></div><p id="skuSyncStatus" class="muted" role="status"></p>';
+  const apply=$("skuSyncApply"),resolve=$("skuSyncResolve");
+  if(resolve){
+   root.querySelectorAll("[data-resolve-spec]").forEach(el=>el.onchange=()=>{
+    const checked=[...root.querySelectorAll("[data-resolve-spec]:checked")];resolve.disabled=!checked.length;apply.disabled=checked.length>0;$("skuSyncStatus").textContent=checked.length?"有新增规格修改选择；请先重新预检。":"";
+   });
+   resolve.onclick=()=>{const selected=[...root.querySelectorAll("[data-resolve-spec]:checked")].map(el=>p.conflicts[+el.dataset.resolveSpec]).map(c=>({skuId:c.id,fromSpec:c.oldSpec,toSpec:c.newSpec}));preflight([...resolutions,...selected]);};
+  }
+  if($("skuSyncReset"))$("skuSyncReset").onclick=()=>preflight([]);
+  apply.onclick=async()=>{
+   if(!current()||catalogBusy||!preview)return;
+   if(!confirm("确认同步 "+product.id+"？\n新增 "+summary.added+" 个草稿 SKU；更新 "+summary.updated+" 个已列出的选项；冲突和历史保留。\n库存、未明确修改的价格与数量均保留。"))return;
+   catalogBusy=true;apply.disabled=true;$("skuSyncStatus").textContent="正在同步并回读核对…";
+   try{
+    const d=await catalogRequest("PATCH",{action:"sync_apply",id:product.id,resolveSpecChanges:resolutions,previewDigest:preview.previewDigest,confirmed:true});
+    if(!d.ok||!d.catalog)throw Error("同步结果不明确");
+    SNAP=d.catalog;catalogLive=true;catalogError="";
+    if(!current())return;
+    render();root.hidden=false;root.optionEditorToken=token;
+    const msg="同步并回读完成 · 新增 "+d.summary.added+" · 更新 "+d.summary.updated+" · 待价应用 "+d.summary.appliedPending;
+    $("catalogState").textContent=msg+" · "+(d.skuOrdering?.message||"");
+    $("skuSyncResult").innerHTML='<div class="note"><b>'+esc(msg)+'</b><p>'+esc(d.skuOrdering?.message||"")+'</p><p>'+esc(d.needsReview?"仍有冲突、待核实规格或待价保留；请继续审核。":"当前 SKU 已完成安全同步。")+'</p></div>'+
+     (d.createdIds.length?'<p>新建草稿编号（库存未盘点）：</p><ul>'+d.createdIds.map(line).join("")+'</ul>':"")+
+     (d.conflicts.length?'<p>保留冲突：</p><ul>'+d.conflicts.map(c=>line((c.id||c.style||"")+" · "+c.message)).join("")+'</ul>':"")+
+     '<div class="actions"><button id="skuSyncAgain" type="button">重新预检</button><button id="skuSyncInventory" class="primary" type="button">库存与分装 · 盘点 / 上架审核</button></div>';
+    $("skuSyncAgain").onclick=()=>preflight([]);$("skuSyncInventory").onclick=()=>{inventoryFocus=product.id;page("stock");};
+   }catch(e){if(current()){$("skuSyncStatus").textContent="同步未确认："+e.message+"。请先刷新实时数据或重新预检，不要直接重复提交。";preview=null;}}
+   finally{catalogBusy=false;}
+  };
+ }
+ async function preflight(next=[]){
+  if(!current()||catalogBusy)return;
+  catalogBusy=true;preview=null;resolutions=next;
+  $("skuSyncResult").textContent="正在预检当前 SKU（不写表格）…";
+  try{const d=await catalogRequest("PATCH",{action:"sync_preview",id:product.id,resolveSpecChanges:resolutions});if(!d.ok||!d.plan||!d.previewDigest)throw Error("预检结果不明确");drawPlan(d);}
+  catch(e){if(current()){$("skuSyncResult").innerHTML='<div class="note">'+esc(e.message)+'</div><button id="retrySkuSync" type="button">重新预检</button>';$("retrySkuSync").onclick=()=>preflight([]);}}
+  finally{catalogBusy=false;}
+ }
+ root.scrollIntoView({block:"nearest"});void preflight();
 }
 
 async function editMainOptions(x,render){
@@ -173,7 +241,7 @@ async function editMainOptions(x,render){
   (initial.legacy&&!initial.blocked?'<label class="option-review-checkbox"><input id="normalizeLegacy" type="checkbox">即使规格内容不变，也确认将历史记录规范成当前后台结构。</label>':'')+
   (initial.blocked?'<label class="option-review-checkbox"><input id="confirmRebuild" type="checkbox">我已核实下方草稿，确认用结构化规格替代无法解析的历史 MAIN 记录。</label><details><summary>查看原始历史记录（仅供对照）</summary><p>'+esc(x.style)+'</p><p>'+esc(x.spec)+'</p></details>':'')+
   '<div class="option-preview" id="optionPreview" role="status" aria-live="polite"></div></section><section class="option-editor"><h3>采购价、数量与售价（同商品保存）</h3><p class="muted">已有采购价和自定义价默认保留。每个售卖选项独立设置；完整包装售卖量等于包装总量。默认自动计算，仅需要自定义时选择手动。成本仅管理员可见。</p><p class="muted" id="legacyPriceRef"></p><div id="priceRows"></div><p id="priceState" class="muted"></p><button type="button" id="discardUnboundPrice" hidden>清除未绑定的临时价格输入</button></section>'+
-  '<div class="option-save-row"><p class="muted">保存商品资料及明确修改的采购定价输入；SKU 库存、编号及计算公式不变。保存款式／规格后会自动整行排序现有 SKU（不覆盖价格、库存或公式）。新 SKU 仍需先运行「更新 SKU → 预检当前商品（不写入）」并检查，再使用 v1.4 同步宏生成并排序。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存商品资料</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
+  '<div class="option-save-row"><p class="muted">保存商品资料及明确修改的采购定价输入；SKU 库存、编号及计算公式不变。保存款式／规格后会自动整行排序现有 SKU（不覆盖价格、库存或公式）。新规格保存后可点击「预检并同步当前商品 SKU」，先查看预检、再确认同步新增草稿行，无需表格宏。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存商品资料</button><button id="preflightSku" type="button">预检并同步当前商品 SKU</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
  function readForm(){
   const nodes=[...root.querySelectorAll("[data-option-row]")];
   if(nodes.length!==draft.rows.length)return;
@@ -192,7 +260,7 @@ async function editMainOptions(x,render){
     (draft.mode==="standard"?'<div class="option-size-box"><h3>三级 · 全新整件</h3><label>整件类型<select data-full-package>'+packSelect(r.fullPackage)+'</select></label><label>整件规格 / 总数量<input data-full maxlength="300" placeholder="5m / 90枚 / 30张" value="'+esc(specVal(r.fullSpec)||"")+'"></label></div>':
      '<div class="option-size-box"><h3>整件与其他款式共用</h3><p class="muted">本款只建立单独分装链接，共用下方一个整包链接。</p></div>')+'</div></article>').join("");
   $("sharedWhole").hidden=draft.mode!=="shared";
-  $("sharedWhole").innerHTML=draft.mode==="shared"?'<article class="option-card"><h3>特殊整套商品 · 唯一全新整包</h3><p class="muted">保留现有整包 SKU，不为每款复制整包库存。完成保存后需使用新版 v1.4 SKU 同步宏才能识别逐款规格；不要直接运行旧版宏。</p><label class="block">整套规格 / 共多少枚<input id="sharedSpec" maxlength="300" placeholder="例如 10枚（10款各1枚）" value="'+esc(specVal(draft.sharedSpec)||"")+'"></label></article>':"";
+  $("sharedWhole").innerHTML=draft.mode==="shared"?'<article class="option-card"><h3>特殊整套商品 · 唯一全新整包</h3><p class="muted">保留现有整包 SKU，不为每款复制整包库存。保存后使用本后台预检并同步；仍保留唯一整包 SKU，不创建重复整包。</p><label class="block">整套规格 / 共多少枚<input id="sharedSpec" maxlength="300" placeholder="例如 10枚（10款各1枚）" value="'+esc(specVal(draft.sharedSpec)||"")+'"></label></article>':"";
   updatePreview();renderPricing();
  }
 
@@ -305,6 +373,7 @@ async function editMainOptions(x,render){
   catch(e){$("editStatus").textContent="未能载入建议："+e.message;}
  };
  if($("appendReview"))$("appendReview").onclick=()=>{if(!confirm("添加研究中的新款式（可能尚未进货）？已录入的款式和规格不变。"))return;try{readForm();const prior=draft.rows;draft=model.importReviewRows(draft,reviews,{append:true});draft.rows=attachDetails(draft.rows,prior,reviews);renderRows();$("editStatus").textContent="新款式已添加到草稿，原值保留。请核实后保存。";}catch(e){$("editStatus").textContent=e.message;}};
+ $("preflightSku").onclick=()=>{readForm();const stale=[$("edit-name").value!==x.name,$("edit-status").value!==x.status,fingerprint(draft)!==baseFingerprint,detailFingerprint()!==initialDetailFingerprint,[...states.values()].some(dirty),!!$("confirmRebuild")?.checked,!!$("normalizeLegacy")?.checked].some(Boolean);if(stale){$("editStatus").textContent="请先保存当前商品资料与价格，再开始 SKU 预检。";return;}openSkuSyncPanel(x,render);};
  $("cancelEdit").onclick=()=>{root.hidden=true;root.optionEditorToken=null;};
  $("saveEdit").onclick=async()=>{
   if(!catalogLive||catalogBusy)return;readForm();const changes={},expected={},msg=$("editStatus");
@@ -318,9 +387,9 @@ async function editMainOptions(x,render){
   if(detailFingerprint()!==initialDetailFingerprint){if(!SNAP.detailsReady||detailError){msg.textContent="详情列或原数据异常，暂不保存详情。";return;}try{changes.styleDetails=detailModel.serializeDetails(draft.rows.map(r=>({style:styleKey(r.style),...detailsOf(r)})),changes.style??x.style);expected.styleDetails=x.styleDetails||"";expected.style=x.style;}catch(e){msg.textContent=e.message;return;}}
   let pricingEdits,discardPendingKeys;try{({pricingEdits,discardPendingKeys}=collectPricing(changes,expected));}catch(e){msg.textContent=e.message;return;}
   if(!Object.keys(changes).length&&!pricingEdits.length){msg.textContent="没有更改";return;}
-  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次保存商品资料和所选定价输入；不改变库存、SKU编号或计算公式。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续需使用新版 v1.4 SKU 同步宏。":"")))return;
+  if(!confirm("确认保存 "+x.id+" 的商品资料？\n本次保存商品资料和所选定价输入；不改变库存、SKU编号或计算公式。已填写的二级详情将作为确认资料显示给顾客。"+(changed&&draft.mode==="shared"?"\n整套结构后续使用本后台预检同步。":"")))return;
   catalogBusy=true;const save=$("saveEdit");save.disabled=true;msg.textContent="正在保存并回读核实…";
-  try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected,pricingEdits,discardPendingKeys});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();}}
+  try{const d=await catalogRequest("PATCH",{kind:"main",id:x.id,changes,expected,pricingEdits,discardPendingKeys});if(!d.ok||!d.catalog)throw Error("写入结果不明确");SNAP=d.catalog;catalogLive=true;catalogError="";if(active==="products"&&$("editPanel")===root){render();$("catalogState").textContent="保存并回读成功 · "+x.id+(changed?" · 规格已保存，待 SKU 预检":"")+" · "+catalogLabel();if(changed||Object.hasOwn(changes,"pendingPricing"))setTimeout(()=>{if(active==="products"&&$("editPanel")===root){const p=SNAP.products.find(r=>r.id===x.id);if(p)openSkuSyncPanel(p,render);}},0);}}
   catch(e){catalogLive=false;catalogError=e.message;if(active==="products"&&$("editPanel")===root){$("catalogState").textContent="编辑暂停："+e.message;msg.textContent="保存未确认。请先刷新并核实表格，不要重复提交。";}}
   finally{catalogBusy=false;}
  };
