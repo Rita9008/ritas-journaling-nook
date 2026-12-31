@@ -3,7 +3,7 @@ import {parseSyncSnapshot,planCatalogSync,syncPlanDescriptor,buildSyncBatch,veri
 // Private catalog PATCH handler. The caller has already validated Access owner JWT,
 // Origin, request body and entered the shared catalog/inventory Durable Object queue.
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,"0")).join("");
-const signatureRows=c=>JSON.stringify(c.skus.map(s=>[s.id,s.parent,s.style,s.pack,s.spec,s.status,s.stock,s.priceOverride,s.purchaseRmb,s.packTotal,s.saleQuantity,s.unit,s.customSplitSourceId]).sort((a,b)=>a[0].localeCompare(b[0])));
+const signatureRows=c=>JSON.stringify(c.skus.map(s=>[s.id,s.parent,s.style,s.pack,s.spec,s.status,s.stock,s.priceOverride,s.purchaseRmb,s.packTotal,s.saleQuantity,s.unit,s.weight,s.weightSource,s.customSplitSourceId]).sort((a,b)=>a[0].localeCompare(b[0])));
 export function createCatalogSyncApi({readRaw,applyBatch,readCatalog,sortCatalog,respond,digestText=digest,makeId=()=>crypto.randomUUID()}){
  const reply=(error,status=400,extra={})=>respond({error,...extra},status);
  const fail=(message,writeUncertain=false)=>Object.assign(Error(message),{writeUncertain});
@@ -43,7 +43,7 @@ export function createCatalogSyncApi({readRaw,applyBatch,readCatalog,sortCatalog
   const main=catalog.products.find(p=>p.id===id),actual=snapshot.products.find(p=>p.id===id);
   if(!main||!actual||main.row!==actual.row||["name","style","spec","status","pendingPricing"].some(k=>!same(main[k],actual[k])))throw fail("商品在保存后又被修改；已保留已保存记录，暂停自动同步。");
   const before=catalog.skus.filter(s=>s.parent===id),now=snapshot.skus.filter(s=>s.parent===id);
-  if(before.length!==now.length||before.some(s=>{const r=now.find(x=>x.id===s.id);return !r||s.row!==r.row||["style","pack","spec","status","stock","priceOverride","purchaseRmb","packTotal","saleQuantity","unit","customSplitSourceId"].some(k=>!same(s[k],r[k]));}))throw fail("此商品的 SKU 在保存后发生变化；为保护手动数据已暂停自动同步。");
+  if(before.length!==now.length||before.some(s=>{const r=now.find(x=>x.id===s.id);return !r||s.row!==r.row||["style","pack","spec","status","stock","priceOverride","purchaseRmb","packTotal","saleQuantity","unit","weight","weightSource","customSplitSourceId"].some(k=>!same(s[k],r[k]));}))throw fail("此商品的 SKU 在保存后发生变化；为保护手动数据已暂停自动同步。");
  }
  async function syncSaved(env,id,savedCatalog,explicitPricingById={}){
   try{
