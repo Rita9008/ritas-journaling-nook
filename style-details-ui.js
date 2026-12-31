@@ -16,7 +16,8 @@ function paint(box,confirmed,suggestion){
 }
 function match(rows,style){return Array.isArray(rows)?rows.find(r=>key(r.style)===key(style)):null;}
 function parse(raw){try{const r=JSON.parse(raw||"[]");return Array.isArray(r)?r:[]}catch{return []}}
-window.RitaStyleDetails={paint,match,parse};
+function matchResearch(rows,style,styles){const names=[...new Set(styles.map(key))];return match(rows,style)||(Array.isArray(rows)&&rows.length===1&&key(rows[0].style)==="默认款"&&names.length===1&&names[0]===key(style)?rows[0]:null);}
+window.RitaStyleDetails={paint,match,matchResearch,parse};
 const css=document.createElement("style");css.textContent=".rjn-style-details{margin:9px 0 14px;padding:11px 13px;border:1px solid #aca2b254;border-radius:10px;text-align:left;line-height:1.5}.rjn-style-details[hidden]{display:none!important}.rjn-style-details h3{font:600 14px/1.4 system-ui;margin:0 0 6px}.rjn-style-details dl{display:grid;grid-template-columns:minmax(80px,auto) minmax(0,1fr);gap:4px 10px;margin:0;font-size:13px}.rjn-style-details dt{opacity:.73}.rjn-style-details dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.rjn-detail-draft{color:inherit;opacity:.65}.customer-preview-active #skuPreviewInfo[hidden]{display:none!important}";
 document.head.append(css);
 if(preview==="customer"||preview==="sku")return; // private preview uses authenticated catalog response.
