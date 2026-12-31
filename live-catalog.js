@@ -1,26 +1,19 @@
 // Read-only storefront projection. Never return supplier, pricing inputs, notes or review evidence.
-import {currentOption} from "./inventory-core.js";
-import {parseMainOptions} from "./catalog-options.js";
+import {currentOption,activationIssues,saleSpecification} from "./inventory-core.js";
 import {publicDetails,parseDetails,validDetailStyles} from "./style-details.js";
 import {createProductLocalizer} from "./catalog-localization.js";
 const clean=v=>String(v??"").trim();
 const price=v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000?v:null;
 const stock=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:null;
-const knownSpec=v=>!!clean(v)&&!/待确认|待核实|未能|未知|pending|unknown/i.test(clean(v));
-const packs=new Set(["分装","整卷","整本","整盒","整包"]);
+
 function image(v){
  try{const u=new URL(clean(v));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
 }
-function current(s,p,products,skus){
- // Shared legacy assortments were reconstructed from old SKUs, not an explicitly saved MAIN structure.
- try{const d=parseMainOptions(p.style,p.spec,skus.filter(x=>x.parent===p.id));if(d.blocked||(d.mode==="shared"&&d.legacy))return false;
- return currentOption(s,products,skus);
- }catch{return false}
-}
 function option(s,p,products,skus,owner,local){
- const linked=current(s,p,products,skus),valid=linked&&packs.has(clean(s.pack))&&knownSpec(s.spec)&&price(s.price)!==null&&stock(s.stock)!==null&&s.status==="Active"&&p.status==="Active";
+ const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=issues.length===0&&s.status==="Active";
  if(!owner&&!valid)return null;
- return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec:clean(s.spec),specEn:local.specEn(s.spec),price:price(s.price),stock:stock(s.stock),image:image(s.image),...(owner?{status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":p.status!=="Active"?"主商品未上架":s.status!=="Active"?"SKU 未上架":!linked?"未匹配当前规格":!knownSpec(s.spec)||!packs.has(clean(s.pack))?"规格待核实":price(s.price)===null?"售价待核实":"库存待盘点"}:{})};
+ const spec=sale?.text||clean(s.spec);
+ return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",price:price(s.price),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
 }
 export function buildLiveCatalog(catalog,{owner=false}={}){
  const products=catalog.products||[],skus=catalog.skus||[];
@@ -33,7 +26,7 @@ export function buildLiveCatalog(catalog,{owner=false}={}){
   const local=createProductLocalizer(p,[...rows.map(s=>s.style),...extra.map(d=>d.style)]);
   const options=rows.map(s=>option(s,p,products,skus,owner,local)).filter(Boolean);
   extra=extra.map(d=>({...d,...local.detail(d)}));
-  return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(p.image),legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),details:extra,options,...(owner?{rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
+  return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(p.image),details:extra,options,...(owner?{legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
  });
  const summary={series:items.length,verifiedOptions:items.reduce((n,p)=>n+p.options.filter(s=>!owner||s.publicVisible).length,0)};
  if(owner){summary.skuRows=skus.length;summary.unlinkedSkuRows=skus.filter(s=>!products.some(p=>p.id===s.parent)).length;summary.activeSeries=items.filter(p=>p.status==="Active").length;}
