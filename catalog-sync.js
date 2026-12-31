@@ -3,7 +3,7 @@ import {parseMainOptions,plannedOptions,UNKNOWN_SPEC} from "./catalog-options.js
 import {parsePending,serializePending,priceKey,checkedPriceChanges,validatePriceTuple,PRICE_FIELDS,normalizeSpecIdentity,pendingCanApply} from "./catalog-pricing.js";
 
 const MAIN_COLUMNS=["tab_key","sub_tab_key","kind_key","id","brand",null,"name","variant","specs",null,null,null,"status",null,null,null,null,null,null,"sku_sync_check",null,null,null,null,null,"style_details_json","pending_price_json"];
-const SKU_COLUMNS=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id"];
+const SKU_COLUMNS=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id","weight_source"];
 const FORMULA_COLUMNS=[4,12,19,20];
 function expectedFormula(col,r){
  if(col===4)return `=IF(F${r}<>"",F${r},IF(T${r}="","",T${r}))`;
@@ -59,7 +59,7 @@ export function parseSyncSnapshot(raw){
   // A nonempty row without an ID must be preserved, and cannot serve as a new row or template.
   if(blank(v[10]))continue;
   const id=clean(v[10]);if(ids.has(id))throw Error("重复 SKU 编号："+id);ids.add(id);
-  skus.push({row:i+1,id,parent:clean(v[11]),name:clean(v[0]),style:clean(v[1]),pack:clean(v[2]),spec:clean(v[3]),stock:v[6],status:clean(v[8]),priceOverride:v[5],purchaseRmb:v[13],packTotal:v[14],saleQuantity:v[15],unit:clean(v[16]),customSplitSourceId:clean(v[24]),cells:c});
+  skus.push({row:i+1,id,parent:clean(v[11]),name:clean(v[0]),style:clean(v[1]),pack:clean(v[2]),spec:clean(v[3]),stock:v[6],status:clean(v[8]),weight:v[7],weightSource:clean(v[25]),priceOverride:v[5],purchaseRmb:v[13],packTotal:v[14],saleQuantity:v[15],unit:clean(v[16]),customSplitSourceId:clean(v[24]),cells:c});
  }
  const template=skus.find(s=>!s.customSplitSourceId&&FORMULA_COLUMNS.every(j=>entered(s.cells[j]).formulaValue===expectedFormula(j,s.row)));
  return {main,sku,products,skus,templateRow:template?.row??null};
