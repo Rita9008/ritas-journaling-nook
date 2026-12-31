@@ -1,3 +1,4 @@
+import {validEnglishTitle} from "./catalog-localization.js";
 import {buildLiveCatalog} from "./live-catalog.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
@@ -47,7 +48,7 @@ function parseGrid(values,kind){
  const [headers=[],...rows]=values||[];
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
- {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11])}:
+ {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):""}:
  {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
@@ -79,14 +80,14 @@ async function getPricingConfig(env){
  }catch{return {pricingConfig:null,boxWeightG:250};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AC");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
  const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
  for(const s of skus)if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);
- return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000&&Math.abs(v*10-Math.round(v*10))<1e-6],weightSource:["Z",v=>v===""||["manual","estimated"].includes(v)]};
-const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
+const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],displayNameEn:["AB",validEnglishTitle],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
 
 // Whole-row ordering only. The second read detects row/identity changes before moving;
@@ -135,6 +136,7 @@ async function editCatalog(request,env,url){
   if(!Object.hasOwn(changes,"style")||!Object.hasOwn(changes,"spec"))throw fail(400,"款式及规格须由后台表单一起提交");
   try{validateCanonicalOptions(changes.style,changes.spec)}catch(e){throw fail(400,e.message);}
  }
+ if(kind==="main"&&Object.hasOwn(changes,"displayNameEn")&&!catalog.englishReady)throw fail(409,"English 商品名列尚未就绪，请刷新核实 MAIN AB");
  if(kind==="main"&&Object.hasOwn(changes,"styleDetails")){
   if(!catalog.detailsReady)throw fail(409,"详情列尚未建立，请先检查 MAIN Z1");
   if(!Object.hasOwn(expected,"style")||!equal(row.style,expected.style))throw fail(409,"款式已变化，请刷新后编辑详情");
