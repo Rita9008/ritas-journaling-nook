@@ -1,5 +1,5 @@
 /**
- * Rita SKU sync v1.4 (structured shared assortments + pricing drafts + whole-row order). Replace the earlier Rita SKU sync file; keep existing doGet/onOpen.
+ * Rita SKU sync v1.5 (structured shared assortments + pricing drafts + whole-row order). Replace the earlier Rita SKU sync file; keep existing doGet/onOpen.
  * Install once by running installRitaSkuMenu, then refresh the spreadsheet.
  * Does NOT publish the website, alter order records or overwrite manual prices.
  */
@@ -78,7 +78,9 @@ function ritaSkuPlan_(parents,rows){
  const plans=[],errors=[];
  for(const p of parents){
   try{
-   const opts=ritaParseOptions_(p),old=byParent.get(p.id)||[],used=new Set(),updates=[],adds=[],retire=[];
+   const opts=ritaParseOptions_(p),allOld=byParent.get(p.id)||[],old=allOld.filter(r=>!r.custom_split_source_id),used=new Set(),updates=[],adds=[],retire=[];
+   // Inventory-created custom sample IDs are never remapped or retired by standard sync.
+   const custom=allOld.filter(r=>r.custom_split_source_id);if(opts.some(o=>o.pack==="分装"&&custom.some(r=>String(r.style||"").trim().replace(/^默认款$/,"")===String(o.style||"").trim().replace(/^默认款$/,"")&&(String(r.specs).trim()===String(o.spec).trim()||(()=>{const a=ritaQuantity_(r.specs),b=ritaQuantity_(o.spec);return a&&b&&a.n===b.n&&a.u===b.u})()))))throw Error("标准分装与自定义分装重复；请在库存与分装核实后再同步");
    const norm=s=>String(s||'').trim()==='默认款'?'':String(s||'').trim();
    const pairs=o=>JSON.stringify([norm(o.style),o.pack||o.package]);
    const desiredStyles=[...new Set(opts.map(o=>norm(o.style)))];
@@ -159,12 +161,13 @@ function desiredSkuOrder(parents,skus){
  const parentOrder=new Map(),keys=new Map();
  for(const p of parents){if(parentOrder.has(p.id))throw Error("重复主商品编号");parentOrder.set(p.id,parentOrder.size);keys.set(p.id,skuOrderKeys(p))}
  const ids=new Set(),pairGroups=new Map(),singleRename=new Map();
- for(const p of parents){const k=keys.get(p.id),old=skus.filter(s=>s.parent===p.id);if(!k.shared&&k.order.size===1&&!k.order.has("")&&old.length&&old.every(s=>norm(s.style)==="")&&new Set(old.map(s=>s.pack)).size===old.length)singleRename.set(p.id,[...k.order.keys()][0]);}
- skus.forEach(s=>{if(!s.id||ids.has(s.id))throw Error("空白或重复 SKU 编号");ids.add(s.id);const key=JSON.stringify([s.parent,pair(s.style,s.pack)]);const g=pairGroups.get(key)||[];g.push(s);pairGroups.set(key,g)});
+ for(const p of parents){const k=keys.get(p.id),old=skus.filter(s=>s.parent===p.id&&!s.customSplitSourceId);if(!k.shared&&k.order.size===1&&!k.order.has("")&&old.length&&old.every(s=>norm(s.style)==="")&&new Set(old.map(s=>s.pack)).size===old.length)singleRename.set(p.id,[...k.order.keys()][0]);}
+ skus.forEach(s=>{if(!s.id||ids.has(s.id))throw Error("空白或重复 SKU 编号");ids.add(s.id);if(s.customSplitSourceId)return;const key=JSON.stringify([s.parent,pair(s.style,s.pack)]);const g=pairGroups.get(key)||[];g.push(s);pairGroups.set(key,g)});
  function rank(s,index){
   const parent=parentOrder.get(s.parent)??parentOrder.size,k=keys.get(s.parent);if(!k)return [parent,1,Infinity,Infinity,index];
   const actualStyle=norm(s.style),style=actualStyle||singleRename.get(s.parent)||"",p=clean(s.pack),identity=pair(style,p);
   let styleRank=k.shared&&style===""&&p==="整包"?k.order.size:k.order.get(style);
+  if(s.customSplitSourceId){const source=skus.find(x=>x.id===s.customSplitSourceId),sourceKey=source&&pair(source.style,source.pack);const valid=!!(source&&!source.customSplitSourceId&&source.parent===s.parent&&norm(source.style)===actualStyle&&p==="分装"&&styleRank!==undefined&&!k.shared&&packs.has(source.pack)&&source.pack!=="分装"&&(!k.canonical||k.expected.get(sourceKey)===clean(source.spec)));return [parent,valid?0:1,valid?styleRank:Infinity,valid?1:Infinity,index];}
   let current=styleRank!==undefined&&packs.has(p)&&(!k.shared||p==="分装"&&style!==""||p==="整包"&&style==="")&&(!k.canonical||k.expected.has(identity));
   const group=pairGroups.get(JSON.stringify([s.parent,pair(actualStyle,p)]));
   if(current&&group.length>1){
@@ -172,7 +175,7 @@ function desiredSkuOrder(parents,skus){
    // Only unique exact matches rank in the current list; ambiguity stays historical.
    current=exact.length===1&&exact[0].id===s.id;
   }
-  return [parent,current?0:1,current?styleRank:Infinity,current?(p==="分装"?0:1):Infinity,index];
+  return [parent,current?0:1,current?styleRank:Infinity,current?(p==="分装"?0:2):Infinity,index];
  }
  return skus.map((s,i)=>({id:s.id,rank:rank(s,i)})).sort((a,b)=>{for(let i=0;i<a.rank.length;i++){if(a.rank[i]<b.rank[i])return -1;if(a.rank[i]>b.rank[i])return 1}return 0}).map(x=>x.id);
 }
@@ -191,13 +194,13 @@ function planRowMoves(rows,desired,sheetId){
 }
 
  const p=parents.filter(r=>r.id).map(r=>({id:String(r.id),style:r.variant,spec:r.specs}));
- const s=rows.filter(r=>r.sku_id).map(r=>({id:String(r.sku_id),parent:String(r.parent_id),style:r.style,pack:r.package,spec:r.specs,row:r.row}));
+ const s=rows.filter(r=>r.sku_id).map(r=>({id:String(r.sku_id),parent:String(r.parent_id),style:r.style,pack:r.package,spec:r.specs,row:r.row,customSplitSourceId:r.custom_split_source_id||""}));
  const wanted=desiredSkuOrder(p,s);
  return {wanted,moves:planRowMoves(s,wanted,0)};
 }
 function ritaApplySkuOrder_(main,sku,read){
  const first=read(main),before=read(sku),plan=ritaOrderedSkuRows_(first.rows,before.rows);
- const signature=(m,s)=>JSON.stringify([m.rows.map(r=>[r.row,r.id,r.variant,r.specs]),s.rows.map(r=>[r.row,r.sku_id,r.parent_id,r.style,r.package,r.specs])]);
+ const signature=(m,s)=>JSON.stringify([m.rows.map(r=>[r.row,r.id,r.variant,r.specs]),s.rows.map(r=>[r.row,r.sku_id,r.parent_id,r.style,r.package,r.specs,r.custom_split_source_id])]);
  if(signature(first,before)!==signature(read(main),read(sku)))throw Error('排序前发现并发款式或 SKU 行变化，已暂停');
  for(const step of plan.moves){const m=step.moveDimension;sku.moveRows(sku.getRange(m.source.startIndex+1,1,1,sku.getMaxColumns()),m.destinationIndex+1);}
  SpreadsheetApp.flush();
@@ -221,7 +224,7 @@ function ritaApplyPendingPricing_(main,sku,read,parents,newIds){
   // If AA changed from the confirmed plan during sync, leave it alone.
   if(cell(source.pending_price_json)!==cell(p.p.pending_price_json)){warnings.push(p.p.id+' 待同步定价在同步期间变化，保留原值');left+=entries.length;continue;}
   for(const e of entries){
-   const matches=s.rows.filter(r=>r.parent_id===p.p.id&&norm(r.style)===norm(e?.style)&&text(r.package)===text(e?.pack)&&text(r.specs)===text(e?.spec));
+   const matches=s.rows.filter(r=>!r.custom_split_source_id&&r.parent_id===p.p.id&&norm(r.style)===norm(e?.style)&&text(r.package)===text(e?.pack)&&text(r.specs)===text(e?.spec));
    const fields=e?.changes,ks=fields&&typeof fields==='object'&&!Array.isArray(fields)?Object.keys(fields):[];
    if(matches.length!==1||!ks.length||ks.some(k=>!keys[k]||!valid(k,fields[k])||column(keys[k])<1)){remaining.push(e);continue;}
    const row=matches[0],fresh={};for(const k of Object.keys(keys))fresh[k]=cell(sku.getRange(row.row,column(keys[k])).getValue());
@@ -259,7 +262,7 @@ function ritaSkuRun_(all,preview=false){
  function plan(){
   const m=read(main),s=read(sku);
   for(const h of ['id','name','variant','specs','sku_sync_check'])if(!m.headers.includes(h))throw Error('MAIN缺列 '+h);
-  for(const h of ['product_name','style','package','specs','price_cad','price_override','stock','weight_g','status','notes','sku_id','parent_id','pricing_check','purchase_rmb','pack_total','sale_quantity','unit','auto_price_cad','unit_cost_cad','source'])if(!s.headers.includes(h))throw Error('SKU缺列 '+h);
+  for(const h of ['product_name','style','package','specs','price_cad','price_override','stock','weight_g','status','notes','sku_id','parent_id','pricing_check','purchase_rmb','pack_total','sale_quantity','unit','auto_price_cad','unit_cost_cad','source','custom_split_source_id'])if(!s.headers.includes(h))throw Error('SKU缺列 '+h);
   const parents=m.rows.filter(p=>/^Molinta_\d{3}$/i.test(String(p.id))&&(all||p.row===row));
   if(!parents.length)throw Error('未选中支持的商品编号');
   if(new Set(parents.map(p=>p.id)).size!==parents.length)throw Error('MAIN主商品编号重复');
