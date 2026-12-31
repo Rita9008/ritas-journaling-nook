@@ -1,6 +1,6 @@
 // Safe, owner-confirmed single-product SKU synchronization. No I/O in this module.
 import {parseMainOptions,plannedOptions,UNKNOWN_SPEC} from "./catalog-options.js";
-import {parsePending,serializePending,priceKey,checkedPriceChanges,validatePriceTuple,PRICE_FIELDS} from "./catalog-pricing.js";
+import {parsePending,serializePending,priceKey,checkedPriceChanges,validatePriceTuple,PRICE_FIELDS,normalizeSpecIdentity} from "./catalog-pricing.js";
 
 const MAIN_COLUMNS=["tab_key","sub_tab_key","kind_key","id","brand",null,"name","variant","specs",null,null,null,"status",null,null,null,null,null,null,"sku_sync_check",null,null,null,null,null,"style_details_json","pending_price_json"];
 const SKU_COLUMNS=["product_name","style","package","specs","price_cad","price_override","stock","weight_g","status","notes","sku_id","parent_id","pricing_check","purchase_rmb","pack_total","sale_quantity","unit","material","image_override","auto_price_cad","unit_cost_cad","source","legacy_price_ref","legacy_stock_ref","custom_split_source_id"];
@@ -17,7 +17,7 @@ const PRICE_COLUMNS=Object.fromEntries(Object.entries(PRICE_FIELDS).map(([k,col]
 const blank=v=>v===""||v==null;
 const clean=v=>String(v??"").trim();
 const norm=v=>clean(v)==="默认款"?"":clean(v);
-const normalized= v=>clean(v).normalize("NFKC").replace(/\s+/g,"");
+const normalized=normalizeSpecIdentity;
 const unknown=v=>["","待核实","待确认","规格待核实","规格待确认",UNKNOWN_SPEC,"未能成功识别"].includes(clean(v));
 const pair=(style,pack)=>JSON.stringify([norm(style),clean(pack)]);
 const cellValue=c=>{const v=c?.userEnteredValue??c?.effectiveValue??{};return v.stringValue??v.numberValue??v.boolValue??v.formulaValue??"";};
