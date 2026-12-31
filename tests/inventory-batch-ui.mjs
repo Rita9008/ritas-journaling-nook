@@ -13,6 +13,7 @@ state={date:new Date().toISOString(),products,skus,recentLogs:[],pricingConfig:{
 const root=new El("root");await mountInventory(root);
 const assert=(x,m)=>{if(!x)throw Error(m)};const e=id=>map.get(id);assert(!e("invAudit").innerHTML.includes("旧网站参考")&&!e("invAudit").innerHTML.includes("旧总库存")&&!e("invAudit").innerHTML.includes("旧系列价")&&e("invAudit").innerHTML.includes("NO_SKU")&&e("invAudit").innerHTML.includes("暂无当前 SKU"),"main groups displayed without legacy series price/stock");
 assert(!e("invAudit").innerHTML.includes(old.id)&&e("invHistory").innerHTML.includes(old.id)&&e("invAudit").innerHTML.includes("历史 1")&&e("invMain").innerHTML.includes("历史 SKU · 1 条")&&e("invSelectedSummary").textContent==="选中 0 / 22","historical isolation and exact current/history counts");
+assert(e("invAudit").innerHTML.includes("待上架 · 商城 0/2")&&!e("invAudit").innerHTML.includes("已上架 · SKU"),"group reports actual published count not MAIN Active");
 assert(!e("invMain").innerHTML.includes("value=\""+old.id+"\""),"historical SKU excluded from current scan/convert/custom selects");
 // Focus must clear only the visible input, not the live or draft inventory.
 const input={dataset:{reviewStock:skus[1].id},value:"5",placeholder:"未盘点",closest:()=>null,blur(){}};
@@ -25,12 +26,27 @@ focus();type("7");e("invAudit").onkeydown({target:input,key:"Escape",preventDefa
 focus();type("-2");blur();assert(input.value==="0"&&payloads.length===0,"invalid value never becomes stock");
 e("invReviewReset").click();e("invSelectClear").click();confirmations.length=0;
 assert(e("invAudit").innerHTML.includes('inputmode="numeric"')&&!e("invAudit").innerHTML.includes('inv-review-note "+" title='),"numeric replacement field and no audit tooltip");
-e("invSelect20").click();assert(e("invSelectedSummary").textContent==="选中 20 / 22","select 20");
+e("invSelect20").click();assert(e("invSelectedSummary").textContent.startsWith("选中 20 / 22"),"select 20");
 for(const s of skus.slice(0,20))e("invAudit").oninput({target:{dataset:{reviewStock:s.id},value:"3",closest:()=>null}});
-e("invBulkActive").click();assert(e("invBulkNotice").textContent.includes("1 条未满足")&&e("invAudit").innerHTML.includes("售价待确认"),"invalid skipped");
 assert(e("invReviewDiff").textContent.includes("待保存 20"),"20 count drafts");
-e("invReviewSaveTop").click();for(let i=0;i<15;i++)await Promise.resolve();
+e("invReviewSaveTop").click();assert(confirmations[0].includes("上架 19")&&confirmations[0].includes("1 条未满足"),"one save confirms activation and exact skipped count");for(let i=0;i<15;i++)await Promise.resolve();
 assert(confirmations.length===1&&payloads.length===1,"single confirm and post");
 const b=payloads[0];assert(b.kind==="batch_review"&&b.items.length===20&&b.items.filter(i=>i.status==="Active").length===19&&b.items.every(i=>i.stock===3)&&b.items[0].status===undefined,"only eligible activate while all stock changes saved");
 assert(state.skus.slice(20,22).every(s=>s.stock==="")&&state.skus.find(s=>s.id===old.id).stock===7&&state.skus.find(s=>s.id===old.id).status==="Hidden","unselected and historical never overwritten");
 console.log("PASS 20 selected SKU UI: one confirm, one atomic request, 19 eligible activations, pending-price row stock saved without activation, unselected stock untouched");
+
+assert(e("invState").textContent.includes("库存 20")&&e("invState").textContent.includes("上架 19")&&e("invState").textContent.includes("1 条仍待上架"),"receipt states exact committed counts");
+assert(e("invAudit").innerHTML.includes("部分上架 · 商城 1/2")&&e("invAudit").innerHTML.includes("已上架 · 商城 2/2"),"group status reflects actual public listing after receipt");
+state={...state,skus:state.skus.map((s,i)=>i===20?{...s,stock:3,status:"Draft"}:i===21?{...s,stock:0,status:"Hidden"}:s)};
+const freshRoot=new El("freshRoot");await mountInventory(freshRoot);payloads=[];confirmations=[];
+e("invFilter").oninput({target:{value:"Molinta_011-011"}});e("invStatus").onchange({target:{value:"ready"}});
+assert(e("invAudit").innerHTML.includes("Molinta_011-S")&&!e("invAudit").innerHTML.includes("Molinta_010-S"),"ID ranges restrict ready rows");
+e("invSelectAll").click();assert(!e("invReviewSaveTop").disabled&&e("invReviewSaveOnly").disabled,"already-counted eligible rows can publish without entering stock again");
+e("invReviewSaveTop").click();for(let i=0;i<15;i++)await Promise.resolve();
+assert(payloads.length===1&&payloads[0].items.length===2&&payloads[0].items.every(i=>i.status==="Active"&&!Object.hasOwn(i,"stock")),"recover ready current SKUs with a status-only batch");
+assert(state.skus[20].stock===3&&state.skus[21].stock===0,"existing stock preserved");
+console.log("PASS already-counted ready SKU recovery; range filter; true listing count and explicit status-only receipt");
+
+// An explicitly chosen hide/draft must stay hidden when another selected row is published.
+state={...state,skus:state.skus.map((s,i)=>i===20?{...s,status:"Draft"}:i===21?{...s,status:"Hidden"}:s)};const manualRoot=new El("manualRoot");await mountInventory(manualRoot);payloads=[];confirmations=[];e("invFilter").oninput({target:{value:"011-011"}});e("invSelectAll").click();e("invAudit").onchange({target:{dataset:{reviewStatus:state.skus[20].id},value:"Hidden",closest:()=>null}});
+globalThis.confirm=()=>false;e("invReviewSaveTop").click();assert(payloads.length===0&&e("invReviewDiff").textContent.includes("待保存 1"),"cancel publication never creates hidden activation drafts");globalThis.confirm=s=>{confirmations.push(s);return true};e("invReviewSaveTop").click();for(let i=0;i<15;i++)await Promise.resolve();assert(payloads[0].items.find(i=>i.id===state.skus[20].id).status==="Hidden"&&payloads[0].items.find(i=>i.id===state.skus[21].id).status==="Active","manual hide respected inside publish batch");console.log("PASS explicit hide and cancel safety");
