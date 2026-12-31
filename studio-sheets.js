@@ -1,3 +1,5 @@
+import {createInventoryApi} from "./inventory-api.js";
+import {currentOption} from "./inventory-core.js";
 import { validateCanonicalOptions,parseMainOptions,plannedOptions } from "./catalog-options.js";
 import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
@@ -44,7 +46,7 @@ function parseGrid(values,kind){
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
  {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10])}:
- {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22])}
+ {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
  return data;
@@ -74,11 +76,13 @@ async function getPricingConfig(env){
  }catch{return {pricingConfig:null};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:W");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AA");p.append("ranges","SKU!A1:Y");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
- return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
+ for(const s of skus)if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);
+ return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
-const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],stock:["G",v=>v===""||Number.isSafeInteger(v)&&v>=0&&v<=1000000],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000],status:["I",v=>["Draft","Active","Hidden"].includes(v)]};
+const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
 
@@ -126,7 +130,7 @@ async function editCatalog(request,env,url){
  if(kind==="main"&&(pricingEdits.length||Object.hasOwn(changes,"pendingPricing"))){
   if(!catalog.pricingReady)throw fail(409,"采购定价字段未就绪，请核实 MAIN AA 与 SKU N:Q");
   if(!Object.hasOwn(expected,"style")||!Object.hasOwn(expected,"spec")||!equal(row.style,expected.style)||!equal(row.spec,expected.spec))throw fail(409,"款式或规格已变化，请刷新");
-  const parentSkus=catalog.skus.filter(s=>s.parent===id),nextMain={...row,...changes};
+  const parentSkus=catalog.skus.filter(s=>s.parent===id&&!s.customSplitSourceId),nextMain={...row,...changes};
   let options;try{options=plannedOptions(parseMainOptions(nextMain.style,nextMain.spec,parentSkus));}catch(e){throw fail(400,"暂不能关联价格："+e.message);}
   const opts=new Map(options.map(o=>[priceKey(o),o]));
   if(discardPendingKeys.some(k=>typeof k!=="string"||!opts.has(k)||!pricingMatch(opts.get(k),options,parentSkus).exact))throw fail(400,"只能明确放弃已匹配 SKU 的待同步定价");
@@ -184,6 +188,7 @@ async function editCatalog(request,env,url){
  }
  return out({ok:true,catalog:fresh});
 }
+export const inventoryRoute=createInventoryApi({sheets,parseGrid,out});
 export async function studioCatalog(request,env,url){
  try{
   if(request.method==="GET")return out(await getCatalog(env,url.searchParams.get("review")==="1"));
