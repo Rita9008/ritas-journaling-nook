@@ -1,9 +1,9 @@
 // Homepage campaign configuration. Stored in an isolated Durable Object, not product sheets.
 const categories=["seasonal","new","featured","sale","custom"];
-const templates=["wisteria","paper","rose","midnight"];
+const templates=["follow","wisteria","paper","rose","midnight","snow","sakura","teddy"];
 const MAX_IMAGE=200000;
 const blank=type=>({type,enabled:false,template:type==="seasonal"?"wisteria":"paper",titleEn:type==="seasonal"?"Seasonal collection":"New arrivals",titleZh:type==="seasonal"?"季度限定":"新品上线",subtitleEn:"",subtitleZh:"",ctaEn:"Explore",ctaZh:"去看看",product:"",start:"",end:"",image:"",fit:"contain"});
-const defaults={transition:"gradient",strength:65,decor:"auto",motion:"float",targetMode:"all",ids:[],category:"",keywords:"",sort:"default"};
+const defaults={paletteMode:"follow",transition:"gradient",strength:65,decor:"auto",motion:"float",targetMode:"all",ids:[],category:"",keywords:"",sort:"default"};
 const migrate=x=>({...x,autoplay:x.autoplay!==false,seconds:[5,7,10].includes(x.seconds)?x.seconds:7,slides:x.slides.map((s,i)=>({...defaults,...s,id:s.id||"legacy-"+i,targetMode:s.targetMode||(s.product?"selected":"all"),ids:s.ids||(s.product?[s.product]:[])}))});
 export const initialCampaign=()=>migrate({revision:0,slides:categories.slice(0,2).map(blank)});
 const todayToronto=(now=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now).filter(x=>["year","month","day"].includes(x.type)).reduce((o,x)=>(o[x.type]=x.value,o),{});
@@ -15,7 +15,7 @@ export function validateCampaign(input){
  input=migrate(input);const seen=new Set();
  const slides=input.slides.map(x=>{
  const type=x.type;if(!categories.includes(type)||typeof x.id!=="string"||! /^[A-Za-z0-9_-]{1,80}$/.test(x.id)||seen.has(x.id))throw Error("活动编号或类型无效");seen.add(x.id);
- const result={type,id:x.id};
+ const result={type,id:x.id};if(!["follow","fixed"].includes(x.paletteMode))throw Error("配色模式无效");result.paletteMode=x.paletteMode;
  if(typeof x.enabled!=="boolean"||!templates.includes(x.template)||!["contain","cover"].includes(x.fit))throw Error("活动选项无效");
  Object.assign(result,{enabled:x.enabled,template:x.template,fit:x.fit});
  for(const [k,max] of Object.entries({titleEn:60,titleZh:35,subtitleEn:110,subtitleZh:65,ctaEn:25,ctaZh:14,product:100})){
@@ -35,22 +35,25 @@ export function validateCampaign(input){
  });
  return {revision:input.revision,autoplay:input.autoplay,seconds:input.seconds,slides};
 }
+export function campaignStatus(config,now=new Date()){
+ const d=dayKey(now);return {date:d,revision:config.revision,slides:config.slides.map(s=>({id:s.id,reason:!s.enabled?"disabled":s.start&&s.start>d?"scheduled":s.end&&s.end<d?"expired":"published"}))};
+}
 export function publicCampaign(config,now=new Date()){
  const d=dayKey(now);
- config=migrate(config);return {autoplay:config.autoplay,seconds:config.seconds,slides:config.slides.filter(s=>s.enabled&&(!s.start||s.start<=d)&&(!s.end||s.end>=d)).map(({enabled,start,end,...s})=>s)};
+ config=migrate(config);return {version:3,revision:config.revision,autoplay:config.autoplay,seconds:config.seconds,slides:config.slides.filter(s=>s.enabled&&(!s.start||s.start<=d)&&(!s.end||s.end>=d)).map(({enabled,start,end,...s})=>s)};
 }
 const response=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export async function campaignStorage(ctx,request){
  const url=new URL(request.url),sql=ctx.storage.sql;
  sql.exec("CREATE TABLE IF NOT EXISTS homepage_campaign (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)");
  const read=()=>{const row=sql.exec("SELECT payload FROM homepage_campaign WHERE id=1").toArray()[0];return row?migrate(JSON.parse(row.payload)):initialCampaign()};
- if(request.method==="GET")return response(url.pathname==="/campaign/public"?publicCampaign(read()):read());
+ if(request.method==="GET"){const current=read();return response(url.pathname==="/campaign/public"?publicCampaign(current):{...current,publication:campaignStatus(current)});}
  if(request.method!=="PUT"||url.pathname!=="/campaign/admin")return response({error:"Method not allowed"},405);
  try{
   const raw=await request.text();if(raw.length>1100000)return response({error:"图片或配置过大"},413);
   const next=validateCampaign(JSON.parse(raw));
   const saved=ctx.storage.transactionSync(()=>{const current=read();if(current.revision!==next.revision)return null;next.revision++;sql.exec("INSERT INTO homepage_campaign(id,payload) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",JSON.stringify(next));return next});
-  return saved?response(saved):response({error:"另一处已修改，请重新读取后编辑"},409);
+  return saved?response({...saved,publication:campaignStatus(saved)}):response({error:"另一处已修改，请重新读取后编辑"},409);
  }catch(e){return response({error:e instanceof SyntaxError?"配置 JSON 无效":e.message||"无法保存"},400)}
 }
 export async function campaignRoute(request,env,url,admin=false){
