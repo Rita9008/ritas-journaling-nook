@@ -8,6 +8,8 @@
     {path:'teddy.html', en:'Cozy Teddy Edition', zh:'小熊礼物铺', descriptionEn:'English vintage · navy · dusty rose', descriptionZh:'英式古董礼物店 · 海军蓝 · 暗玫瑰粉', color:'#e9d6dc', accent:'#243c59', symbol:'♡'}
 ,
     {path:'wisteria.html', en:'Wisteria Romance', zh:'紫藤花语', descriptionEn:'Icy mint · lavender · romantic stationery', descriptionZh:'清透水绿 · 浅紫藤 · 浪漫纸品', color:'#d8f5eb', accent:'#8768ae', symbol:'✧'}
+,
+    {path:'rose.html', en:'Le Jardin des Roses', zh:'玫瑰花房', descriptionEn:'French romance · forest green · rose pink', descriptionZh:'法式浪漫 · 墨绿 · 玫瑰粉', color:'#f2d8df', accent:'#234839', symbol:'❀'}
   ];
   const sheet=document.createElement('style');
   sheet.textContent=`
