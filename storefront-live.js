@@ -112,7 +112,7 @@ detail=function(id,keepImage=false){
  function drawPacks(){
   const area=$("rjnPackArea"),all=[...selected.rows,...model.shared];
   const heading='<div class="rjn-customer-label">'+t("Choose a size","选择售卖规格")+'</div>';
-  area.innerHTML=heading+(all.length?'<div class="rjn-customer-pack-grid">'+all.map((o,j)=>packButton(o,j)).join("")+'</div>':'<p class="rjn-public-note">'+t("Options coming soon.","规格即将上架。")+'</p>');
+  area.innerHTML=heading+(all.length?'<div class="rjn-customer-pack-grid">'+all.map((o,j)=>packButton(o,j)).join("")+'</div>':'<p class="rjn-public-note">'+t("Options coming soon.","规格即将上架。")+'</p>')+window.RitaCustomerPresentation.portionNoticeMarkup(picked);
   const price=$("rjnProductPrice");if(price)price.textContent=picked?fmt(picked.price):t("Coming soon","即将上架");const note=$("rjnPurchaseNote");if(note)note.textContent=picked?.stock===0?t("Sold out · Online ordering opens soon.","售罄 · 在线下单即将开放。"):t("Online ordering opens soon.","在线下单即将开放。");
   const kw=$("rjnProductKeywords");if(kw)kw.innerHTML=keywordMarkup(selected.d);
   area.querySelectorAll("[data-pack-index]").forEach(b=>b.onclick=()=>{picked=all[Number(b.dataset.packIndex)];chosenPack=picked?.id||"";if(picked?.image){const pos=photoIndex(picked.image);if(pos>=0)photo(pos)}drawPacks()});
