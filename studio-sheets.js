@@ -1,4 +1,5 @@
 import { validateCanonicalOptions } from "./catalog-options.js";
+import {serializeDetails,parseDetails,publicDetails} from "./style-details.js";
 // Server-side Sheets adapter. Credentials must be a Worker secret, never a static asset.
 const SHEETS_ID="1MxGWSOdbnT6L5rLwvb7tdm060kD3SUn9KkPxtTGiEPs";
 const API="https://sheets.googleapis.com/v4/spreadsheets/"+SHEETS_ID;
@@ -40,7 +41,7 @@ function parseGrid(values,kind){
  const [headers=[],...rows]=values||[];
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
- {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9])}:
+ {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):""}:
  {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),weight:cell(r[7]),status:str(r[8]),image:str(r[18])}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
@@ -49,28 +50,39 @@ function parseGrid(values,kind){
 // Research candidates are private, opt-in admin data, never part of public sort metadata.
 async function getReviewSuggestions(env){
  try{
-  const result=await sheets(env,"/values/"+encodeURIComponent("Spec_Review!A1:H")+"?valueRenderOption=UNFORMATTED_VALUE");
+  const result=await sheets(env,"/values/"+encodeURIComponent("Spec_Review!A1:Q")+"?valueRenderOption=UNFORMATTED_VALUE");
   const [header=[],...rows]=result.values||[];
   const expected=["parent_id","style","sample_spec","full_package","full_spec","evidence","review_note","review_status"];
+  const detailHeaders=["material","dimensions","texture","finish","detail_summary","price_rmb","price_kind","price_evidence","detail_evidence"];
+  const detailReady=detailHeaders.every((k,i)=>header[i+8]===k);
   if(expected.some((k,i)=>header[i]!==k))throw Error("headers");
   return {reviewAvailable:true,reviewSuggestions:rows.slice(0,5000).filter(r=>str(r[0]).trim()).map(r=>({
    parentId:str(r[0]).trim(),style:str(r[1]),sampleSpec:str(r[2]),fullPackage:str(r[3]),fullSpec:str(r[4]),
-   evidence:str(r[5]),reviewNote:str(r[6]),reviewStatus:str(r[7])
+   evidence:str(r[5]),reviewNote:str(r[6]),reviewStatus:str(r[7]),...(detailReady?{material:str(r[8]),dimensions:str(r[9]),texture:str(r[10]),finish:str(r[11]),detailSummary:str(r[12]),priceRmb:str(r[13]),priceKind:str(r[14]),priceEvidence:str(r[15]),detailEvidence:str(r[16])}:{})
   }))};
  }catch{return {reviewAvailable:false,reviewSuggestions:[],reviewMessage:"Spec_Review 暂未建立或无法读取；仍可手动维护 MAIN。"};}
 }
+async function getPricingConfig(env){
+ try{
+  const result=await sheets(env,"/values/"+encodeURIComponent("PricingConfig!A1:B10")+"?valueRenderOption=UNFORMATTED_VALUE");
+  const [head,...rows]=result.values||[];if(head?.[0]!=="parameter"||head?.[1]!=="value")throw Error("header");
+  const m=new Map(rows),rate=m.get("exchange_rate"),sample=m.get("sample_multiplier"),full=m.get("full_multiplier");
+  if(![rate,sample,full].every(n=>typeof n==="number"&&n>0&&Number.isFinite(n))||m.get("rounding")!=="UP 0 / 0.5 / 0.8")throw Error("config");
+  return {pricingConfig:{rate,sample,full}};
+ }catch{return {pricingConfig:null};}
+}
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:T");p.append("ranges","SKU!A1:S");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:Z");p.append("ranges","SKU!A1:S");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
- return {date:new Date().toISOString(),products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?await getReviewSuggestions(env):{})};
+ return {date:new Date().toISOString(),detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",products:parseGrid(data.valueRanges?.[0]?.values,"main"),skus:parseGrid(data.valueRanges?.[1]?.values,"sku"),...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],stock:["G",v=>v===""||Number.isSafeInteger(v)&&v>=0&&v<=1000000],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1000000],status:["I",v=>["Draft","Active","Hidden"].includes(v)]};
-const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)]};
+const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000]};
 const equal=(a,b)=>cell(a)===cell(b);
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
- const raw=await request.text();if(raw.length>20000)throw fail(413,"请求过大");
+ const raw=await request.text();if(raw.length>110000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected;
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
@@ -82,6 +94,12 @@ async function editCatalog(request,env,url){
  if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
   if(!Object.hasOwn(changes,"style")||!Object.hasOwn(changes,"spec"))throw fail(400,"款式及规格须由后台表单一起提交");
   try{validateCanonicalOptions(changes.style,changes.spec)}catch(e){throw fail(400,e.message);}
+ }
+ if(kind==="main"&&Object.hasOwn(changes,"styleDetails")){
+  if(!catalog.detailsReady)throw fail(409,"详情列尚未建立，请先检查 MAIN Z1");
+  if(!Object.hasOwn(expected,"style")||!equal(row.style,expected.style))throw fail(409,"款式已变化，请刷新后编辑详情");
+  try{const canonical=serializeDetails(parseDetails(changes.styleDetails),changes.style??row.style);
+   if(canonical!==changes.styleDetails)throw Error("详情数据不规范，请在后台重新保存");}catch(e){throw fail(400,e.message)}
  }
  if(kind==="sku"){
   const next={...row,...changes};
@@ -174,4 +192,14 @@ export async function storeSortCatalog(request,env){
  if(request.method!=="GET")return Response.json({error:"Method not allowed"},{status:405,headers:{"Cache-Control":"no-store"}});
  try{return Response.json(await readStoreSort(env),{headers:{"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff"}})}
  catch{return Response.json({error:"Sort metadata temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}})}
+}
+
+export async function storeCatalogDetails(request,env){
+ if(request.method!=="GET")return Response.json({error:"Method not allowed"},{status:405,headers:{"Cache-Control":"no-store"}});
+ try{
+  const p=new URLSearchParams();p.set("valueRenderOption","UNFORMATTED_VALUE");
+  const result=await sheets(env,"/values/"+encodeURIComponent("MAIN!A1:Z")+"?"+p);
+  const products=parseGrid(result.values,"main");
+  return Response.json({items:publicDetails(products)},{headers:{"Cache-Control":"public, max-age=30","X-Content-Type-Options":"nosniff"}});
+ }catch{return Response.json({error:"Details temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});}
 }
