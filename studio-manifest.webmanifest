@@ -1,12 +1,12 @@
 {
-  "name": "Rita’s Studio",
-  "short_name": "Rita Studio",
+  "name": "Rita's Journaling Nook",
+  "short_name": "Rita's Nook",
   "id": "/admin/",
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
-  "background_color": "#f5f6f1",
-  "theme_color": "#29483b",
+  "background_color": "#fcfaff",
+  "theme_color": "#6b5388",
   "icons": [
     {
       "src": "/studio-icon.svg",
