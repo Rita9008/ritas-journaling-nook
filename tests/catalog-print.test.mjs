@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {printRows,filterPrintRows,selectPrintVisual,renderPrintTable} from "../catalog-print.js";
+const urlA="https://drive.google.com/thumbnail?id=1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH&sz=w1200#rjnref=official",urlB="https://drive.google.com/thumbnail?id=11a-bkF4r1beoqPZdCTBjHwmNpdzta0el&sz=w1200#rjnref=official";
+const p={id:"Pack_01_Nature_02",name:"自然素材包",displayNameEn:"Nature Ephemera Packs · 02",brand:"RJN",tab:"craft_pack",sub:"nature",kind:"mixed",style:"020 · 柠檬微光1 | 021 · 柠檬微光2",spec:"020 · 柠檬微光1：整包@13枚 | 021 · 柠檬微光2：整包@25枚",status:"Active",styleDetails:JSON.stringify([{style:"020 · 柠檬微光1",dimensions:"40 mm",material:"混合纸材"},{style:"021 · 柠檬微光2",dimensions:"50 mm",material:"混合纸材"}]),discountPercent:0};
+const s=(id,style,spec,price,image,n)=>({id,parent:p.id,style,pack:"整包",spec,price,stock:6,status:"Active",image,packTotal:n,saleQuantity:n,unit:"枚"});
+const a=s("Nature-020","020 · 柠檬微光1","13枚",4.5,urlA,13),b=s("Nature-021","021 · 柠檬微光2","25枚",6,urlB,25);
+const rows=printRows({products:[p],skus:[a,b]});assert.equal(rows.length,2);
+assert.equal(filterPrintRows(rows,{tab:"craft_pack",sub:"nature",query:"Nature-021"}).length,1);assert.equal(filterPrintRows(rows,{tab:"jp"}).length,0);
+const media={imageURL:v=>v,photoCrop:()=>null,isReferencePhoto:v=>v.includes("rjnref"),styleVisual:()=>({url:urlB})};
+assert.equal(selectPrintVisual(rows[0],media).url,urlA);assert.equal(selectPrintVisual(rows[1],media).url,urlB);
+const html=renderPrintTable(rows,["photo","name","dimensions","pack","price","stock"],media);
+for(const value of ["Pack_01_Nature_02","Nature-020","Nature-021","40 mm","50 mm","$4.50","$6.00","官方参考图","data-print-src"])assert.ok(html.includes(value),value);
+const edition={...rows[0],s:{...a,image:"",pack:"整包（新款）"}};assert.equal(selectPrintVisual(edition,media),null);assert.match(renderPrintTable([edition],["photo"],media),/缺少对应图/);
+const history={...rows[0],classification:"history",s:{...a,image:""}};assert.equal(selectPrintVisual(history,media),null);assert.equal(filterPrintRows([history],{}).length,0);assert.equal(filterPrintRows([history],{history:true}).length,1);
+const discount=printRows({products:[{...p,discountPercent:10}],skus:[a,b]});assert.match(renderPrintTable(discount,["price"],media),/\$4\.05/);
+console.log("catalog print: exact SKU photos, row filters, dimensions, sale price, mandatory IDs, missing edition and history passed");
