@@ -383,9 +383,9 @@ export async function storeCatalogDetails(request,env){
  }catch{return Response.json({error:"Details temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});}
 }
 
-export async function storeCatalogLive(request,env,owner=false){
+export async function storeCatalogLive(request,env,owner=false,transform=null){
  if(request.method!=="GET")return out({error:"Method not allowed"},405);
- try{return out(buildLiveCatalog(await getCatalog(env),{owner}));}
+ try{const catalog=buildLiveCatalog(await getCatalog(env),{owner});return out(transform?await transform(catalog,env):catalog);}
  catch{return out({error:"Live catalog temporarily unavailable"},503);}
 }
 
