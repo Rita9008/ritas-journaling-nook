@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,activationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-sheetread1";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-oneclick";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -69,7 +69,7 @@ export async function mountInventory(root,focusId=""){
  function groupsShown(){
   const f=filter.trim().toLowerCase(),range=f.match(/^(?:(.+?)_)?(\d+)\s*[-–—~至]\s*(\d+)$/);
   const queryMatch=(s,p)=>{if(range){const id=String(p?.id||s.parent||"").toLowerCase().match(/^(.*)_(\d+)$/);if(!id||range[1]&&id[1]!==range[1])return false;const n=Number(id[2]),lo=Math.min(Number(range[2]),Number(range[3])),hi=Math.max(Number(range[2]),Number(range[3]));return n>=lo&&n<=hi;}return [p?.id,p?.name,s.id,s.name,s.style,s.spec,s.pack].join(" ").toLowerCase().includes(f);};
-  const match=(s,p)=> (!auditStatus||(auditStatus==="unreviewed"?(!Number.isSafeInteger(s.stock)||s.stock<0):auditStatus==="selected"?reviewSelection.has(s.id):auditStatus==="changed"?reviewEdits.has(s.id):auditStatus==="ready"?s.status!=="Active"&&!readiness(s).length:s.status===auditStatus))&&queryMatch(s,p);
+  const match=(s,p)=> (!auditStatus||(auditStatus==="unreviewed"?(!Number.isSafeInteger(s.stock)||s.stock<0):auditStatus==="selected"?reviewSelection.has(s.id):auditStatus==="changed"?reviewEdits.has(s.id):auditStatus==="ready"?!publicSkuIds.has(s.id)&&!readiness(s).length:s.status===auditStatus))&&queryMatch(s,p);
   const out=[];
   for(const p of state.products){
    const full=parentGroups.get(p.id)||[],all=full.filter(s=>!historical(s)),items=all.filter(s=>match(s,p));
@@ -120,10 +120,10 @@ export async function mountInventory(root,focusId=""){
   el.placeholder=session.placeholder;stockSessions.delete(el);if(activeStock===el)activeStock=null;
  }
  function desiredStatus(s){return reviewEdits.get(s.id)?.status??s.status}
- function readiness(s){return activationIssues(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[],proposed(s))}
+ function readiness(s){return listingActivationIssues(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[],proposed(s))}
  function cleanEdit(s,key,value){
   const e=reviewEdits.get(s.id)||{base:skuSignature(s)};if(key==="stockRaw"){if((s.stock===""||s.stock==null)&&value===""||String(s.stock)===value)delete e.stockRaw;else e.stockRaw=value;}
-  if(key==="status"){if(s.status===value)delete e.status;else e.status=value;}
+  if(key==="status"){if(s.status===value&&!(value==="Active"&&parent(s)?.status==="Pending"))delete e.status;else e.status=value;}
   if(!Object.hasOwn(e,"stockRaw")&&!Object.hasOwn(e,"status"))reviewEdits.delete(s.id);else reviewEdits.set(s.id,e);
  }
  function rowMeta(s){const e=reviewEdits.get(s.id),x=proposed(s),ready=readiness(s),status=desiredStatus(s),out=[];
@@ -137,12 +137,12 @@ export async function mountInventory(root,focusId=""){
  function changedItems({publish=false}={}){
   const items=[],invalid=[],blocked=[],desc=[],ss=[],parentExpected={},counts={stock:0,active:0,hidden:0,draft:0};
   for(const id of reviewSelection){const s=lookup(id),e=reviewEdits.get(id)||{};if(!s||historical(s))continue;let status=e.status;
-   const shouldPublish=publish&&!explicitNonActive.has(id)&&!["Hidden","Draft"].includes(status)&&desiredStatus(s)!=="Active";
+   const shouldPublish=publish&&!explicitNonActive.has(id)&&!["Hidden","Draft"].includes(status)&&(desiredStatus(s)!=="Active"||parent(s)?.status==="Pending");
    if(shouldPublish){const issues=readiness(s);if(issues.length)blocked.push(id+"："+issues.join("、"));else status="Active";}
    if(!Object.hasOwn(e,"stockRaw")&&!status)continue;
    const meta=rowMeta(s),p=proposed(s),item={id};if(meta.invalid){invalid.push(id+"："+meta.text);continue;}
    if(Object.hasOwn(e,"stockRaw")&&p!==s.stock){item.stock=p;counts.stock++;}
-   if(status&&status!==s.status){item.status=status;counts[status.toLowerCase()]++;parentExpected[s.parent]=parentSignature(parent(s));}
+   if(status&&(status!==s.status||status==="Active"&&parent(s)?.status==="Pending")){item.status=status;counts[status.toLowerCase()]++;parentExpected[s.parent]=parentSignature(parent(s));}
    if(Object.keys(item).length>1){items.push(item);ss.push(s);desc.push(id+"："+(Object.hasOwn(item,"stock")?"库存 "+amount(s.stock)+" → "+item.stock:"")+(item.status?" · "+(states[s.status]||s.status)+" → "+states[item.status]:""))}
   }
   return {items,invalid,blocked,desc,ss,parentExpected,counts};
@@ -152,7 +152,7 @@ export async function mountInventory(root,focusId=""){
   setText(q("invSelectedSummary"),"选中 "+reviewSelection.size+" / "+shown.length);
   const hiddenEdits=[...reviewEdits.keys()].filter(id=>!reviewSelection.has(id)).length;
   q("invReviewBottom").hidden=reviewEdits.size===0;setText(q("invReviewDiff"),"待保存 "+d.items.length+" 个 SKU"+(d.invalid.length?" · "+d.invalid.length+" 条需核实":"")+(hiddenEdits?" · "+hiddenEdits+" 条未选草稿":""));
-  const publishable=[...reviewSelection].filter(id=>{const s=lookup(id),edit=reviewEdits.get(id);return s&&!historical(s)&&desiredStatus(s)!=="Active"&&!explicitNonActive.has(id)&&!["Hidden","Draft"].includes(edit?.status)&&!readiness(s).length;}).length;
+  const publishable=[...reviewSelection].filter(id=>{const s=lookup(id),edit=reviewEdits.get(id);return s&&!historical(s)&&(desiredStatus(s)!=="Active"||parent(s)?.status==="Pending")&&!explicitNonActive.has(id)&&!["Hidden","Draft"].includes(edit?.status)&&!readiness(s).length;}).length;
   q("invReviewSave").disabled=q("invReviewSaveOnly").disabled=disabled()||!d.items.length||!!d.invalid.length||d.items.length>1000;
   q("invReviewSaveTop").disabled=disabled()||(!d.items.length&&!publishable)||!!d.invalid.length||reviewSelection.size>1000;
   q("invBulkHidden").disabled=q("invBulkDraft").disabled=disabled()||!reviewSelection.size;
@@ -186,7 +186,7 @@ export async function mountInventory(root,focusId=""){
  function selectShown(limit=null){if(activeStock)finishStockEdit(activeStock);const rows=groupsShown().flatMap(g=>g.items);for(const s of limit?rows.slice(0,limit):rows)reviewSelection.add(s.id);redrawSelections();}
  function bulkStatus(status,{preserveManual=false}={}){
   if(disabled())return;if(activeStock)finishStockEdit(activeStock);let ok=0,skipped=0;const all=[];
-  for(const id of reviewSelection){const s=lookup(id),edit=reviewEdits.get(id);if(!s||historical(s))continue;if(preserveManual&&(explicitNonActive.has(id)||["Hidden","Draft"].includes(edit?.status)))continue;if(status==="Hidden"||status==="Draft")explicitNonActive.add(id);else explicitNonActive.delete(id);if(status==="Active"&&desiredStatus(s)==="Active")continue;const issues=status==="Active"?readiness(s):[];
+  for(const id of reviewSelection){const s=lookup(id),edit=reviewEdits.get(id);if(!s||historical(s))continue;if(preserveManual&&(explicitNonActive.has(id)||["Hidden","Draft"].includes(edit?.status)))continue;if(status==="Hidden"||status==="Draft")explicitNonActive.add(id);else explicitNonActive.delete(id);if(status==="Active"&&desiredStatus(s)==="Active"&&parent(s)?.status!=="Pending")continue;const issues=status==="Active"?readiness(s):[];
    if(issues.length){skipped++;reviewNotes.set(id,"未自动上架："+issues.join("、"));all.push(id+"："+issues.join("、"));continue}
    reviewNotes.delete(id);if(desiredStatus(s)!==status){cleanEdit(s,"status",status);ok++;}
   }
@@ -280,7 +280,7 @@ export async function mountInventory(root,focusId=""){
    reviewNotes.delete(id);cleanEdit(s,"status",status);repaint(s,el.closest("[data-review-row]"));reviewSummary();
   };
   const saveReview=(publish)=>{if(activeStock)finishStockEdit(activeStock);const d=changedItems({publish});if(d.invalid.length){message("请先核实 "+d.invalid.length+" 条无法保存的改动："+d.invalid.slice(0,3).join("；"));return}if(!d.items.length)return message(d.blocked.length?"没有可上架的改动；"+d.blocked.length+" 条仍需核实":"所选 SKU 无实际变化");if(d.items.length>1000)return message("一次最多提交1000个SKU，请分组");
-   const count=d.counts,summary="确认 "+d.items.length+" 个 SKU 的改动：库存 "+count.stock+"；上架 "+count.active+"；下架 "+count.hidden+"；草稿 "+count.draft+"。\n"+d.desc.slice(0,12).join("\n")+(d.desc.length>12?"\n另 "+(d.desc.length-12)+" 条选中记录同时保存；未选择的改动不保存。":"")+(d.blocked.length?"\n"+d.blocked.length+" 条未满足上架条件，库存可保存；不会上架。\n"+d.blocked.slice(0,4).join("\n"):"");
+   const count=d.counts,enabledParents=new Set(d.items.filter(i=>i.status==="Active"&&parent(lookup(i.id))?.status==="Pending").map(i=>lookup(i.id).parent)),summary="确认 "+d.items.length+" 个 SKU 的改动：库存 "+count.stock+"；上架 "+count.active+"；下架 "+count.hidden+"；草稿 "+count.draft+"。"+(enabledParents.size?" 同时启用 "+enabledParents.size+" 个待审核主商品（仅选中且符合条件的 SKU）。":"")+"\n"+d.desc.slice(0,12).join("\n")+(d.desc.length>12?"\n另 "+(d.desc.length-12)+" 条选中记录同时保存；未选择的改动不保存。":"")+(d.blocked.length?"\n"+d.blocked.length+" 条未满足上架条件，库存可保存；不会上架。\n"+d.blocked.slice(0,4).join("\n"):"");
    submit({kind:"batch_review",items:d.items,expected:expected(...d.ss),parentExpected:d.parentExpected},summary,d.blocked.length);
   };
   q("invReviewSaveTop").onclick=()=>saveReview(true);
