@@ -53,6 +53,14 @@ for(const [name,id,H,left,right,y] of [
  ["烘焙甜品","1kTq6cq8eD_9L7VoAHzruEjCKj4SyxM4E",754,95,466,283]
 ]){known.Molinta_018[name+"（和纸）"]=crop(id,800,H,left,y,245,245);known.Molinta_018[name+"（书写纸）"]=crop(id,800,H,right,y,245,245);}
 const sameSource=(a,b)=>a===b||!!driveId(a)&&driveId(a)===driveId(b);
+const materialSuffix=/\s*\(\s*(?:和纸|书写纸|特油和纸|雾面PET|透明PET|PET|纸质|铜版纸|白牛皮纸|硫酸纸|棉浆纸|刚古纸)\s*\)\s*$/i;
+function baseStyleVisual(id,style){
+ const key=norm(style||"默认款");if(materialSuffix.test(key))return null;
+ const candidates=Object.entries(known[id]||{}).filter(([label])=>{const v=norm(label);return materialSuffix.test(v)&&v.replace(materialSuffix,"").trim()===key;}).map(([,v])=>v);
+ // Multiple cropped material views of the same original photo become one
+ // full, uncropped chart when the owner keeps only the base style.
+ return candidates.length&&candidates.every(v=>sameSource(v.url,candidates[0].url))?{url:candidates[0].url}:null;
+}
 function styleVisual(id,style,rows=[],explicit=""){
  const key=norm(style||"默认款"),specified=url(explicit);
  const match=Object.entries(known[id]||{}).find(([k])=>norm(k)===key)?.[1];
@@ -60,6 +68,7 @@ function styleVisual(id,style,rows=[],explicit=""){
  const recorded=[...new Set(rows.map(r=>url(r.image)).filter(Boolean))];
  if(recorded.length===1)return match?.crop&&sameSource(match.url,recorded[0])?match:{url:recorded[0]};
  if(match)return match;
+ const alias=baseStyleVisual(id,style);if(alias)return alias;
  // Only an exact normalized filename label, not substring, is accepted.
  const media=window.RITA_MEDIA?.[id]||[];
  const exact=media.filter(f=>{if(!Array.isArray(f)||!f[0].startsWith(id+"_"))return false;let x=f[0].slice(id.length+1).replace(/\.[^.]+$/,"");if(/^(main|detail)[-_]/i.test(x))return false;x=x.replace(/^SKU-\d+-/i,"").replace(/^\d+[-_]/,"").replace(/[0-9]+$/,"");return norm(x)===key});
