@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 const admin=readFileSync(new URL("../admin.html",import.meta.url),"utf8"),labelSource=readFileSync(new URL("../sku-labels.js",import.meta.url),"utf8");
 import assert from "node:assert/strict";
 import {skuQrMatrix,skuQrSvg} from "../sku-qr.js";
-import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes,normalizeFieldOrder,moveLabelField,normalizeFieldStyles,effectiveLabelFieldStyle} from "../sku-labels.js";
+import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes,normalizeFieldOrder,moveLabelField,normalizeFieldStyles,effectiveLabelFieldStyle,safeLabelBackground,backgroundAppearance} from "../sku-labels.js";
 import {scanCode} from "../inventory-core.js";
 const a={p:{id:"Molinta_003",name:"测试胶带"},s:{id:"Molinta_003-N75D13BC53EF9",parent:"Molinta_003",stock:2,style:"雾面PET",pack:"分装",price:2.8},detail:{material:"PET"},spec:"100cm",pricing:{price:2.8}},b={...a,s:{...a.s,id:"Molinta_003-NF84BF942215A",stock:0}},c={...a,s:{...a.s,id:"Molinta_003-NED100220E2E8",stock:""}};
 assert.equal(actualLabelCount(a),2);assert.equal(actualLabelCount(b),0);assert.equal(actualLabelCount(c),0);
@@ -85,3 +85,11 @@ const oldSaved={...automatic,fieldOrder:["shop","brand","sku","price"],fields:["
 const narrow={...automatic,outputMode:"roll",rollW:30,rollH:40,qrSize:12};const narrowH=renderLabelPages(planLabelPages([{row:a,qty:1}],narrow));assert.ok(narrowH.includes("label-stack"));assert.ok(narrowH.indexOf('data-label-element="shop"')<narrowH.indexOf('data-label-element="qr"'));
 assert.ok(labelSource.includes('class="label-element-options"')&&labelSource.includes('row.style.order=String')&&labelSource.includes('纸张与标签尺寸 · 可收起'));
 console.log("Automatic order beats old hidden placement; prefix above QR and suffix after QR for wide and narrow templates, compact field controls passed");
+
+const bg="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+assert.equal(safeLabelBackground(bg),bg);assert.equal(safeLabelBackground("https://example.com/a.png"),"");assert.equal(safeLabelBackground("data:image/svg+xml;base64,PHN2Zz4="),"");assert.equal(safeLabelBackground("data:image/png;base64,"+"a".repeat(160001)),"");
+const artT={...automatic,backgroundImage:bg,backgroundOpacity:35,backgroundFit:"contain",backgroundX:20,backgroundY:80};
+const artV=validateTemplate(artT),artHtml=renderLabelPages(planLabelPages([{row:a,qty:300}],artT));assert.equal(artV.appearance.backgroundArt.opacity,.35);assert.equal(artV.appearance.backgroundArt.fit,"contain");assert.equal(artHtml.split(bg).length-1,1);assert.equal((artHtml.match(/class="label-bg-art"/g)||[]).length,300);assert.ok(artHtml.includes("--label-bg-position:20% 80%")&&artHtml.includes("--label-bg-opacity:0.35"));
+const rollArt=validateTemplate({...artT,outputMode:"roll",rollW:40,rollH:50});assert.equal(rollArt.appearance.backgroundArt.image,"");assert.ok(!renderLabelPages(planLabelPages([{row:a,qty:2}],{...artT,outputMode:"roll",rollW:40,rollH:50})).includes(bg));
+assert.ok(labelSource.includes(".sku-label.has-label-bg .label-field")&&labelSource.includes("background:#fff")&&labelSource.includes('accept="image/png,image/jpeg,image/webp"')&&labelSource.includes("label-selection-panel .label-filters{display:flex"));
+console.log("Local raster background validation, shared 300-label image, opacity/position, opaque QR/text, thermal removal, and compact desktop controls passed");
