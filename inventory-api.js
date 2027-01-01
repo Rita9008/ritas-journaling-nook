@@ -37,13 +37,13 @@ export function assertStockOnlyRequests(requests,plan,meta){
  const expected=new Map();
  for(const u of plan.parentUpdates||[]){if(u.parent.status!=="Pending"||u.status!=="Active"||!Number.isInteger(u.parent.row)||u.parent.row<2||!Number.isInteger(meta.main?.sheetId))throw Error("非法主商品启用");expected.set(meta.main.sheetId+":"+(u.parent.row-1)+":12","Active");}
  for(const u of plan.updates)for(const [k,v] of Object.entries(u.fields)){
-  if(!["stock","status"].includes(k))throw Error("非法库存修改字段");
-  expected.set(meta.sku.sheetId+":"+(u.sku.row-1)+":"+(k==="stock"?6:8),v);
+  if(!["stock","status","notes"].includes(k))throw Error("非法库存修改字段");
+  expected.set(meta.sku.sheetId+":"+(u.sku.row-1)+":"+(k==="stock"?6:k==="status"?8:9),v);
  }
  for(const req of requests){
   const r=req.updateCells?.range;if(req.appendDimension?.sheetId===meta.log.sheetId&&req.appendDimension.dimension==="ROWS")continue;
   if(r?.sheetId===meta.log.sheetId&&r.startColumnIndex===0&&r.endColumnIndex===10)continue;
-  if(!r||!(r.sheetId===meta.sku.sheetId&&[6,8].includes(r.startColumnIndex)||r.sheetId===meta.main?.sheetId&&r.startColumnIndex===12)||r.endRowIndex!==r.startRowIndex+1||r.endColumnIndex!==r.startColumnIndex+1||req.updateCells.fields!=="userEnteredValue")throw Error("库存事务存在越界请求");
+  if(!r||!(r.sheetId===meta.sku.sheetId&&[6,8,9].includes(r.startColumnIndex)||r.sheetId===meta.main?.sheetId&&r.startColumnIndex===12)||r.endRowIndex!==r.startRowIndex+1||r.endColumnIndex!==r.startColumnIndex+1||req.updateCells.fields!=="userEnteredValue")throw Error("库存事务存在越界请求");
   const key=r.sheetId+":"+r.startRowIndex+":"+r.startColumnIndex,val=req.updateCells.rows?.[0]?.values?.[0]?.userEnteredValue;
   if(!expected.has(key)||(val?.numberValue??val?.stringValue??"")!==expected.get(key))throw Error("库存事务目标或值不匹配");
   expected.delete(key);
@@ -58,7 +58,7 @@ export function verifyStockOnlyRaw(before,after,plan){
  const prev=new Map(before.sku.slice(1).filter(r=>r[10]).map(r=>[r[10],Array.from({length:26},(_,i)=>cell(r[i]))]));
  const now=new Map(after.sku.slice(1).filter(r=>r[10]).map(r=>[r[10],Array.from({length:26},(_,i)=>cell(r[i]))]));
  if(prev.size!==now.size)throw err(409,"库存操作已发出，但 SKU 数量同时发生变化，请核对");
- for(const u of plan.updates){const row=prev.get(u.sku.id);if(!row)throw err(409,"原 SKU 未找到");if(Object.hasOwn(u.fields,"stock"))row[6]=u.fields.stock;if(Object.hasOwn(u.fields,"status"))row[8]=u.fields.status;}
+ for(const u of plan.updates){const row=prev.get(u.sku.id);if(!row)throw err(409,"原 SKU 未找到");if(Object.hasOwn(u.fields,"stock"))row[6]=u.fields.stock;if(Object.hasOwn(u.fields,"status"))row[8]=u.fields.status;if(Object.hasOwn(u.fields,"notes"))row[9]=u.fields.notes;}
  for(const [id,row] of prev)if(JSON.stringify(now.get(id))!==JSON.stringify(row))throw err(409,"库存操作已发出，但 SKU "+id+" 其它字段或公式同时变化；请核实，不要重复提交");
 }
 export function createInventoryApi({sheets,parseGrid,out}){
@@ -89,7 +89,7 @@ export function createInventoryApi({sheets,parseGrid,out}){
  }
  function build(state,plan,meta,id,fp){
   const req=[],skuSheet=meta.sku.sheetId,logSheet=meta.log.sheetId;
-  for(const u of plan.updates){const actual=state.skus.find(s=>s.id===u.sku.id);if(!actual||actual.row!==u.sku.row||Object.keys(u.fields).some(k=>k!=="stock"&&k!=="status"))throw err(409,"库存目标行或字段已变化；未执行写入");if(Object.hasOwn(u.fields,"stock"))req.push(write(skuSheet,actual.row,6,[u.fields.stock]));if(Object.hasOwn(u.fields,"status"))req.push(write(skuSheet,actual.row,8,[u.fields.status]));}
+  for(const u of plan.updates){const actual=state.skus.find(s=>s.id===u.sku.id);if(!actual||actual.row!==u.sku.row||Object.keys(u.fields).some(k=>k!=="stock"&&k!=="status"&&k!=="notes"))throw err(409,"库存目标行或字段已变化；未执行写入");if(Object.hasOwn(u.fields,"stock"))req.push(write(skuSheet,actual.row,6,[u.fields.stock]));if(Object.hasOwn(u.fields,"status"))req.push(write(skuSheet,actual.row,8,[u.fields.status]));if(Object.hasOwn(u.fields,"notes"))req.push(write(skuSheet,actual.row,9,[u.fields.notes]));}
   for(const u of plan.parentUpdates||[]){const p=state.products.find(x=>x.id===u.parent.id);if(!p||p.row!==u.parent.row||p.status!=="Pending"||u.status!=="Active"||state.mainRows[0]?.[12]!=="status"||state.mainRows[p.row-1]?.[3]!==p.id||!Number.isInteger(meta.main?.sheetId)||meta.main.gridProperties?.columnCount<13)throw err(409,"主商品启用目标或列结构已变化；未执行写入");req.push(write(meta.main.sheetId,p.row,12,["Active"]));}
   if(plan.created){
    const c=plan.created,r=state.skuRows.length+1,sourceRow=c.template.row;
