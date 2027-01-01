@@ -1,5 +1,5 @@
 {
-  "release": "20270101-ephemera-level3-editions",
+  "release": "20270101-ephemera-photo-crops",
   "inventory": "atomic-selected-parent-and-sku",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -7,6 +7,6 @@
   "customerStyles": "verified-base-alias",
   "productNavigation": "filtered-prev-next",
   "catalogDeletion": "typed-id-confirmed",
-  "media": "034-060-import-and-014-additions",
+  "media": "ephemera-reference-and-numbered-photo-crops",
   "navigation": "ephemera-mixed-four-themes"
 }
