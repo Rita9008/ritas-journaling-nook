@@ -1,6 +1,6 @@
 {
-  "release": "20270101-taobao-034-060",
-  "inventory": "sheet-read-sync",
+  "release": "20270101-pending-parent-publish",
+  "inventory": "atomic-selected-parent-and-sku",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
