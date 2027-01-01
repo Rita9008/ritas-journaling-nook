@@ -2,7 +2,10 @@
 export const DEFAULT_STYLE="默认款";
 export const UNKNOWN_SPEC="未能成功识别，需手动核实";
 export const FULL_PACKAGES=Object.freeze(["整卷","整本","整盒","整包","完整包装（待确认）"]);
-const FULL=new Set(FULL_PACKAGES);
+export const EDITION_PACKAGES=Object.freeze(["整包（新款）","整包（老款）","整包（新小包）","整包（老款规格待核）","整包（大包）","整包（小包）","整包（A款）","整包（B款）","整包（26枚）","整包（20枚）","整包（新B）","整包（老A）"]);
+export const isEditionPack=v=>EDITION_PACKAGES.includes(v);
+const FULL=new Set([...FULL_PACKAGES,...EDITION_PACKAGES]);
+const validFulls=list=>list.length<=1||list.length<=12&&new Set(list.map(v=>v.pack)).size===list.length&&list.every(v=>v.pack==="整包"||isEditionPack(v.pack));
 const WHOLE=new Set(["整包","整套","全套"]);
 const clean=v=>String(v??"").trim();
 const styleLabel=v=>clean(v)||DEFAULT_STYLE;
@@ -48,7 +51,7 @@ function skuDraftRows(skus,styles,flat=false){
   const sample=current.filter(x=>x.pack==="分装");
   const full=current.filter(x=>FULL.has(x.pack));
   rows.push({style:styleLabel(label),sampleSpec:sample.length===1?clean(sample[0].spec):"",
-   fullPackage:full.length===1?full[0].pack:"完整包装（待确认）",fullSpec:full.length===1?clean(full[0].spec):""});
+   fullPackage:full.length?full[0].pack:"完整包装（待确认）",fullSpec:full.length?clean(full[0].spec):"",...(full.length>1&&validFulls(full)?{extraFulls:full.slice(1).map(s=>({pack:s.pack,spec:clean(s.spec)}))}:{})});
  }
  return rows;
 }
@@ -71,8 +74,8 @@ export function parseMainOptions(style,spec,skus=[]){
     if(samples.length||fulls.length!==1||fulls[0].pack!=="整包")fail("整套包装格式不正确");
     sharedSpec=fulls[0].spec;sharedCount++;continue;
    }
-   if(samples.length>1||fulls.length>1||(flat?(samples.length!==1||fulls.length!==0):samples.length+fulls.length<1))fail("每款至少启用一个售卖规格；整套商品各款仅分装并共用整包");
-   rows.push({style:g.style,sampleEnabled:samples.length===1,fullEnabled:flat?false:fulls.length===1,sampleSpec:samples[0]?.spec||"",fullPackage:flat?"整包":fulls[0]?.pack||"完整包装（待确认）",fullSpec:flat?"":fulls[0]?.spec||""});
+   if(samples.length>1||!validFulls(fulls)||(flat?(samples.length!==1||fulls.length!==0):samples.length+fulls.length<1))fail("每款至少启用一个售卖规格；整套商品各款仅分装并共用整包");
+   rows.push({style:g.style,sampleEnabled:samples.length===1,fullEnabled:flat?false:fulls.length>0,sampleSpec:samples[0]?.spec||"",fullPackage:flat?"整包":fulls[0]?.pack||"完整包装（待确认）",fullSpec:flat?"":fulls[0]?.spec||"",...(fulls.length>1?{extraFulls:fulls.slice(1).map(x=>({...x}))}:{})});
   }
   if(flat&&sharedCount!==1)fail("整套商品缺少唯一整包规格");
   const actual=rows.map(x=>x.style).concat(flat?["整包"]:[]);
@@ -99,13 +102,13 @@ function checkedSpec(value){
 export function serializeOptions(draft){
  const mode=draft?.mode;
  if(!["standard","shared"].includes(mode)||!Array.isArray(draft.rows)||!draft.rows.length||draft.rows.length>100)fail("请设置至少一款，最多100款");
- const rows=draft.rows.map(r=>{const sampleEnabled=mode==="shared"||r.sampleEnabled!==false,fullEnabled=mode==="standard"&&r.fullEnabled!==false;if(!sampleEnabled&&!fullEnabled)fail("每款至少启用一个售卖规格");return {style:checkedStyle(r.style),sampleEnabled,fullEnabled,sampleSpec:sampleEnabled?checkedSpec(r.sampleSpec):"",fullPackage:clean(r.fullPackage),fullSpec:fullEnabled?checkedSpec(r.fullSpec):""}});
+ const rows=draft.rows.map(r=>{const sampleEnabled=mode==="shared"||r.sampleEnabled!==false,fullEnabled=mode==="standard"&&r.fullEnabled!==false;if(!sampleEnabled&&!fullEnabled)fail("每款至少启用一个售卖规格");return {style:checkedStyle(r.style),sampleEnabled,fullEnabled,sampleSpec:sampleEnabled?checkedSpec(r.sampleSpec):"",fullPackage:clean(r.fullPackage),fullSpec:fullEnabled?checkedSpec(r.fullSpec):"",...(fullEnabled&&Array.isArray(r.extraFulls)&&r.extraFulls.length?{extraFulls:r.extraFulls.map(x=>({pack:clean(x.pack),spec:checkedSpec(x.spec)}))}:{})}});
  const names=rows.map(r=>r.style);
  if(new Set(names.map(x=>x.toLowerCase())).size!==names.length)fail("款式名称重复；颜色与材质请合并为唯一名称");
  if(names.includes(DEFAULT_STYLE)&&(names.length!==1||mode==="shared"))fail("只有单一款式时才能使用默认款；多款请为每款命名");
  const parts=rows.map(r=>{
-  if(r.fullEnabled&&!FULL.has(r.fullPackage))fail("请选择整件包装类型");
-  return r.style+"："+[...(r.sampleEnabled?["分装@"+r.sampleSpec]:[]),...(r.fullEnabled?[r.fullPackage+"@"+r.fullSpec]:[])].join("、");
+  if(r.fullEnabled&&(!FULL.has(r.fullPackage)||r.extraFulls?.some(v=>!FULL.has(v.pack))||!validFulls([{pack:r.fullPackage},...(r.extraFulls||[])])))fail("同款多个整包版本须使用不同版本标签");
+  return r.style+"："+[...(r.sampleEnabled?["分装@"+r.sampleSpec]:[]),...(r.fullEnabled?[r.fullPackage+"@"+r.fullSpec,...(r.extraFulls||[]).map(x=>x.pack+"@"+x.spec)]:[])].join("、");
  });
  const sharedSpec=mode==="shared"?checkedSpec(draft.sharedSpec):"";
  if(mode==="shared"){names.push("整包");parts.push("整包：整包@"+sharedSpec);}
@@ -123,7 +126,7 @@ export function validateCanonicalOptions(style,spec){
 export function plannedOptions(data){
  const d=serializeOptions(data);
  const pairs=d.rows.flatMap(r=>[...(r.sampleEnabled?[{style:normalStyle(r.style),pack:"分装",spec:r.sampleSpec}]:[]),
- ...(r.fullEnabled?[{style:normalStyle(r.style),pack:r.fullPackage,spec:r.fullSpec}]:[])]);
+ ...(r.fullEnabled?[{style:normalStyle(r.style),pack:r.fullPackage,spec:r.fullSpec},...(r.extraFulls||[]).map(x=>({style:normalStyle(r.style),pack:x.pack,spec:x.spec}))]:[])]);
  if(d.mode==="shared")pairs.push({style:"",pack:"整包",spec:d.sharedSpec});
  return pairs;
 }
@@ -141,7 +144,7 @@ export function reconcileMainOptions(parent,skus){
  function useSpec(style,pack,old){const candidates=byPair(style,pack);return candidates.length===1&&clean(candidates[0].spec)?clean(candidates[0].spec):old;}
  for(const r of draft.rows){
   if(r.sampleEnabled!==false)r.sampleSpec=useSpec(r.style,"分装",r.sampleSpec);
-  if(draft.mode==="standard"&&r.fullEnabled!==false)r.fullSpec=useSpec(r.style,r.fullPackage,r.fullSpec);
+  if(draft.mode==="standard"&&r.fullEnabled!==false){r.fullSpec=useSpec(r.style,r.fullPackage,r.fullSpec);if(r.extraFulls)r.extraFulls=r.extraFulls.map(x=>({...x,spec:useSpec(r.style,x.pack,x.spec)}));}
  }
  if(draft.mode==="shared")draft.sharedSpec=useSpec("","整包",draft.sharedSpec);
  return draft;
