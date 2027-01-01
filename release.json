@@ -1,6 +1,7 @@
 {
-  "release": "20261231-sheet-read-sync",
+  "release": "20270101-editor-live-refresh",
   "inventory": "sheet-read-sync",
   "catalog": "manual-sku-authoritative",
-  "skuOrdering": "atomic-numeric-id"
+  "skuOrdering": "atomic-numeric-id",
+  "editor": "level-3-live-read"
 }
