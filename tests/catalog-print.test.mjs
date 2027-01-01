@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import {printRows,filterPrintRows,selectPrintVisual,renderPrintTable} from "../catalog-print.js";
+import {readFileSync} from "node:fs";
+const workerSource=readFileSync(new URL("../surprise-worker.js",import.meta.url),"utf8");
+assert.ok(workerSource.includes("img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com https://lh3.google.com;"));assert.ok(workerSource.includes("connect-src 'self';"));
+import {printRows,filterPrintRows,selectPrintVisual,renderPrintTable,printImageURL,loadThumbs} from "../catalog-print.js";
 const urlA="https://drive.google.com/thumbnail?id=1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH&sz=w1200#rjnref=official",urlB="https://drive.google.com/thumbnail?id=11a-bkF4r1beoqPZdCTBjHwmNpdzta0el&sz=w1200#rjnref=official";
 const p={id:"Pack_01_Nature_02",name:"自然素材包",displayNameEn:"Nature Ephemera Packs · 02",brand:"RJN",tab:"craft_pack",sub:"nature",kind:"mixed",style:"020 · 柠檬微光1 | 021 · 柠檬微光2",spec:"020 · 柠檬微光1：整包@13枚 | 021 · 柠檬微光2：整包@25枚",status:"Active",styleDetails:JSON.stringify([{style:"020 · 柠檬微光1",dimensions:"40 mm",material:"混合纸材"},{style:"021 · 柠檬微光2",dimensions:"50 mm",material:"混合纸材"}]),discountPercent:0};
 const s=(id,style,spec,price,image,n)=>({id,parent:p.id,style,pack:"整包",spec,price,stock:6,status:"Active",image,packTotal:n,saleQuantity:n,unit:"枚"});
@@ -7,7 +10,16 @@ const a=s("Nature-020","020 · 柠檬微光1","13枚",4.5,urlA,13),b=s("Nature-0
 const rows=printRows({products:[p],skus:[a,b]});assert.equal(rows.length,2);
 assert.equal(filterPrintRows(rows,{tab:"craft_pack",sub:"nature",query:"Nature-021"}).length,1);assert.equal(filterPrintRows(rows,{tab:"jp"}).length,0);
 const media={imageURL:v=>v,photoCrop:()=>null,isReferencePhoto:v=>v.includes("rjnref"),styleVisual:()=>({url:urlB})};
-assert.equal(selectPrintVisual(rows[0],media).url,urlA);assert.equal(selectPrintVisual(rows[1],media).url,urlB);
+const smallA="https://drive.google.com/thumbnail?id=1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH&sz=w360",smallB="https://drive.google.com/thumbnail?id=11a-bkF4r1beoqPZdCTBjHwmNpdzta0el&sz=w360";
+assert.equal(selectPrintVisual(rows[0],media).url,smallA);assert.equal(selectPrintVisual(rows[1],media).url,smallB);assert.equal(selectPrintVisual(rows[0],null).label,"官方参考图");assert.equal(selectPrintVisual(rows[0],null).url,smallA);
+assert.equal(printImageURL("/media/1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH"),smallA);
+assert.equal(printImageURL("https://drive.google.com/file/d/1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH/view"),smallA);
+assert.equal(printImageURL("https://drive.google.com.evil.example/file/d/1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH/view"),"");
+const makeImage=(src,ok)=>{let calls=[],img={dataset:{printSrc:src},naturalWidth:0,complete:false,calls,closest:()=>null};Object.defineProperty(img,"src",{set(v){calls.push(v);img.naturalWidth=ok(v)?160:0;img.complete=true;queueMicrotask(()=>img.naturalWidth?img.onload?.():img.onerror?.());}});return img;};
+const retry=makeImage(smallA,v=>v.includes("w160")),proxy=makeImage(smallB,v=>v.startsWith("/media/")),direct=makeImage(smallB,v=>v.includes("w360")),bad=makeImage(smallA,()=>false);
+const result=await loadThumbs({querySelectorAll:()=>[retry,proxy,direct,bad]},1,()=>true,()=>{});
+assert.deepEqual(result,{loaded:3,failed:1,total:4});assert.equal(retry.calls.length,2);assert.equal(proxy.calls.length,3);assert.equal(direct.calls.length,1);assert.equal(bad.calls.length,3);assert.equal(retry.referrerPolicy,"no-referrer");
+
 const html=renderPrintTable(rows,["photo","name","dimensions","pack","price","stock"],media);
 for(const value of ["Pack_01_Nature_02","Nature-020","Nature-021","40 mm","50 mm","$4.50","$6.00","官方参考图","data-print-src"])assert.ok(html.includes(value),value);
 const edition={...rows[0],s:{...a,image:"",pack:"整包（新款）"}};assert.equal(selectPrintVisual(edition,media),null);assert.match(renderPrintTable([edition],["photo"],media),/缺少对应图/);
