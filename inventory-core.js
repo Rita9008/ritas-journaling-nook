@@ -138,6 +138,11 @@ export function activationIssues(s,products,skus,proposedStock=s.stock){
  if(!finiteQty(s.price))items.push("售价待确认");
  return items;
 }
+// A deliberate owner activation can enable a Pending series in the same transaction.
+export function listingActivationIssues(s,products,skus,proposedStock=s.stock){
+ const parent=products.find(p=>p.id===s.parent);
+ return activationIssues(s,parent?.status==="Pending"?products.map(p=>p.id===parent.id?{...p,status:"Active"}:p):products,skus,proposedStock);
+}
 // Single listing predicate shared by public projection and both admin views.
 export function isPublicSku(s,products,skus){
  return s.status==="Active"&&activationIssues(s,products,skus).length===0;
@@ -146,13 +151,13 @@ export function seriesListingState(parent,skus){
  const siblings=skus.filter(s=>s.parent===parent?.id),products=parent?[parent]:[];
  const working=siblings.filter(s=>inventorySkuState(s,products,siblings)!=="history");
  const published=working.filter(s=>isPublicSku(s,products,siblings)).length;
- const ready=working.filter(s=>activationIssues(s,products,siblings).length===0).length;
+ const ready=working.filter(s=>listingActivationIssues(s,products,siblings).length===0).length;
  const total=working.length;
- const label=parent?.status!=="Active"?(parent?.status==="Hidden"?"已下架":parent?.status==="Draft"?"草稿":"未启用"):published===0?"待上架":published<total?"部分上架":"已上架";
+ const label=parent?.status!=="Active"?(parent?.status==="Hidden"?"已下架":parent?.status==="Draft"?"草稿":parent?.status==="Pending"?"待上架":"未启用"):published===0?"待上架":published<total?"部分上架":"已上架";
  return {published,ready,total,label};
 }
 export function planInventory({products,skus},body){
- const kind=body?.kind, expected=body?.expected, updates=[], events=[];let created=null,summary;
+ const kind=body?.kind, expected=body?.expected, updates=[], events=[], parentUpdates=[];let created=null,summary;
  const skuById=new Map(skus.map(s=>[s.id,s])),productById=new Map(products.map(p=>[p.id,p])),byParent=new Map();for(const s of skus){if(!byParent.has(s.parent))byParent.set(s.parent,[]);byParent.get(s.parent).push(s);}
  const requireSku=id=>{if(!idMatch(id))bad("SKU 编号无效");const x=skuById.get(id);if(!x)conflict("SKU 已不存在，重新读取");if(!expected||expected[id]!==skuSignature(x))conflict("SKU "+id+" 已变化，请刷新并重新核对");return x};
  const requireParent=x=>{const p=products.find(p=>p.id===x.parent);if(!p||body.parentExpected!==parentSignature(p))conflict("主商品已变化，请刷新确认");return p};
@@ -170,7 +175,7 @@ export function planInventory({products,skus},body){
   }summary={kind,items:events.map(e=>({id:e.skuId,before:e.before,after:e.after}))};
  }else if(kind==="batch_review"){
   if(!Array.isArray(body.items)||!body.items.length||body.items.length>1000)bad("一次审核请选择 1–1000 个独立 SKU");
-  const ids=new Set();let counts=0,statuses=0,active=0,draft=0,hidden=0;const skippedHistory=[];
+  const ids=new Set();let counts=0,statuses=0,active=0,draft=0,hidden=0;const skippedHistory=[],activationIds=new Set();
   for(const item of body.items){
    if(!item||typeof item!=="object"||Array.isArray(item)||Object.keys(item).some(k=>!["id","stock","status"].includes(k)))bad("批量审核字段无效");
    if(!idMatch(item.id))bad("SKU 编号无效");const candidate=skuById.get(item.id);if(!candidate)conflict("SKU 已不存在，重新读取");if(ids.has(candidate.id))bad("同一 SKU 只能出现一次");ids.add(candidate.id);
@@ -181,19 +186,28 @@ export function planInventory({products,skus},body){
    if(hasStock&&!stock(after))bad(s.id+"：实物库存必须填写 0–1000000 的整数；空库存不能自动填 0");
    if(hasStatus&&!["Draft","Active","Hidden"].includes(item.status))bad(s.id+"：上架状态无效");
    if(hasStock&&after!==s.stock){fields.stock=after;counts++;event(s,"stock_count",s.stock,after,{mode:"count",quantity:after,batchReview:true});}
-   if(hasStatus&&item.status!==s.status){
+   if(hasStatus&&(item.status!==s.status||item.status==="Active"&&parent?.status==="Pending")){
     const p=productById.get(s.parent);if(body.parentExpected?.[s.parent]!==parentSignature(p))conflict(s.id+"：主商品已变化，请刷新确认");
     if(item.status==="Active"){
-     const issue=activationIssues(s,p?[p]:[],byParent.get(s.parent)||[],after);
-     if(issue.length)bad(s.id+"：不能上架："+issue.join("、"));active++;
+     const issue=listingActivationIssues(s,p?[p]:[],byParent.get(s.parent)||[],after);
+     if(issue.length)bad(s.id+"：不能上架："+issue.join("、"));active++;activationIds.add(s.id);
+     if(p?.status==="Pending"&&!parentUpdates.some(x=>x.parent.id===p.id)){
+      parentUpdates.push({parent:p,status:"Active"});
+      event(s,"parent_publish",after,after,{parentId:p.id,from:"Pending",to:"Active"});
+     }
     }else if(item.status==="Draft")draft++;else hidden++;
-    fields.status=item.status;statuses++;event(s,"sku_status",after,after,{from:s.status,to:item.status,parentStatus:p?.status??"",batchReview:true});
+    if(item.status!==s.status){fields.status=item.status;statuses++;event(s,"sku_status",after,after,{from:s.status,to:item.status,parentStatus:p?.status??"",batchReview:true});}
    }
    if(!Object.keys(fields).length)continue;
    updates.push({sku:s,fields});
   }
-  if(!updates.length)bad(skippedHistory.length?"所选记录均为历史 SKU 或无实际改动；未修改库存或状态":"选中的 SKU 没有实际改动");
-  summary={kind,skuCount:updates.length,stockCount:counts,statusCount:statuses,activeCount:active,draftCount:draft,hiddenCount:hidden,skippedHistory};
+  // A pending parent must not expose a previously Active unselected sibling.
+  for(const {parent:p} of parentUpdates){
+   const siblings=byParent.get(p.id)||[],next=siblings.map(s=>({...s,...updates.find(u=>u.sku.id===s.id)?.fields}));
+   for(const s of next)if(!activationIds.has(s.id)&&isPublicSku(s,[{...p,status:"Active"}],next))bad(p.id+"：另有未选择的已启用 SKU "+s.id+"，请选择该款一起确认，或明确下架该款");
+  }
+  if(!updates.length&&!parentUpdates.length)bad(skippedHistory.length?"所选记录均为历史 SKU 或无实际改动；未修改库存或状态":"选中的 SKU 没有实际改动");
+  summary={kind,skuCount:updates.length,stockCount:counts,statusCount:statuses,activeCount:active,draftCount:draft,hiddenCount:hidden,parentCount:parentUpdates.length,skippedHistory};
  }else if(kind==="convert"){
   const source=requireSku(body.sourceId),target=requireSku(body.targetId);requireParent(source);
   if(!currentOption(source,products,skus)||!currentOption(target,products,skus))bad("源或目标不是当前有效的主商品规格，先审核并同步 SKU");
@@ -216,5 +230,5 @@ export function planInventory({products,skus},body){
   created={id,parent:source.parent,name:p.name,style:source.style,pack:"分装",spec:d.spec,stock:0,status:"Draft",customSplitSourceId:source.id,...d,template:source};
   event(created,"custom_split_create",0,0,{source:source.id,spec:d.spec,draft:true});summary={kind,id,spec:d.spec,stock:0,status:"Draft"};
  }else bad("未知库存操作");
- return {updates,events,created,summary};
+ return {updates,events,created,summary,parentUpdates};
 }
