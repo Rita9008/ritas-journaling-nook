@@ -61,8 +61,22 @@ function baseStyleVisual(id,style){
  // full, uncropped chart when the owner keeps only the base style.
  return candidates.length&&candidates.every(v=>sameSource(v.url,candidates[0].url))?{url:candidates[0].url}:null;
 }
+// A verified photo crop is presentation metadata in the URL fragment. The
+// original photo remains untouched and is shown whole in the main gallery.
+function isReferencePhoto(value){try{return new URL(value,location.origin).hash==="#rjnref=official"}catch{return false}}
+function photoCrop(value){
+ try{
+  const u=new URL(value,location.origin),m=u.hash.match(/^#rjncrop=([0-9.,]+)(?:,(shared))?$/);if(!m)return null;
+  const n=m[1].split(",").map(Number);if(n.length!==5||!n.every(Number.isFinite))return null;
+  const [x,y,w,h,ratio]=n,src=url(value);
+  if(!src||x<0||y<0||w<=0||h<=0||x+w>1.001||y+h>1.001||ratio<0.1||ratio>10)return null;
+  return {url:src,crop:[x,y,w,h],ratio,representative:m[2]==="shared"};
+ }catch{return null}
+}
 function styleVisual(id,style,rows=[],explicit=""){
- const key=norm(style||"默认款"),specified=url(explicit);
+ const key=norm(style||"默认款"),specified=url(explicit),specifiedCrop=photoCrop(explicit),rowCrops=rows.map(r=>photoCrop(r.image)).filter(Boolean);
+ if(specifiedCrop)return specifiedCrop;
+ if(rowCrops.length){const match=specified?rowCrops.find(v=>sameSource(v.url,specified)):rowCrops[0];if(match)return match;}
  const match=Object.entries(known[id]||{}).find(([k])=>norm(k)===key)?.[1];
  if(specified)return match?.crop&&sameSource(match.url,specified)?match:{url:specified};
  const recorded=[...new Set(rows.map(r=>url(r.image)).filter(Boolean))];
@@ -121,7 +135,7 @@ function bindProductNavigation(root,nav,navigate){
   if(button&&target)button.onclick=()=>{navigate(target);const replacement=root.querySelector('[data-rjn-product-nav="'+dir+'"]');if(replacement&&!replacement.disabled)replacement.focus({preventScroll:true});else root.querySelector('[data-rjn-product-nav="'+(dir==="prev"?"next":"prev")+'"]')?.focus({preventScroll:true});};
  }
 }
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup,productNavigation,gridProductIds,bindProductNavigation};
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,photoCrop,isReferencePhoto,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup,productNavigation,gridProductIds,bindProductNavigation};
 const css=document.createElement("style");
 css.textContent=`
 .rjn-product-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;position:sticky;top:0;z-index:3;margin:0 48px 7px 0;padding:3px 0;background:var(--rjn-nav-bg,#fffdfd);border-radius:5px}
