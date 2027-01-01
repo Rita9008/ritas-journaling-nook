@@ -1,6 +1,6 @@
 {
-  "release": "20270101-selected-sku-composition",
-  "inventory": "atomic-selected-parent-and-sku",
+  "release": "20270101-default-zero-inventory-audit",
+  "inventory": "default-zero-explicit-publish-persistent-audit",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
