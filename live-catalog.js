@@ -12,6 +12,10 @@ function image(v){
  try{const u=new URL(clean(v));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
 }
 const styleIdentity=v=>clean(v)==="默认款"||!clean(v)?"默认款":clean(v);
+// Product facts verified directly from the owner's published product charts.
+// A material-consolidated style must not claim which material was purchased.
+// This is a read-only fallback, overridden by the owner's MAIN details.
+const verifiedCommonDetails={Molinta_018:{dimensions:"宽47mm",finish:"模切、离型纸"}};
 function confirmedStyleNames(p,rows,extra){
  const seen=new Set();
  try{
@@ -46,6 +50,7 @@ export function buildLiveCatalog(catalog,{owner=false}={}){
   if(owner&&p.status!=="Active"){try{const allowed=validDetailStyles(p.style);extra=parseDetails(p.styleDetails).filter(x=>allowed.has(x.style))}catch{}}
   const rows=skuBy.get(p.id)||[];
   const names=confirmedStyleNames(p,rows,extra);
+  const verified=verifiedCommonDetails[p.id];if(verified&&!extra.length&&!clean(p.styleDetails))extra=[...names].map(style=>({style,material:"",dimensions:verified.dimensions,texture:"",finish:verified.finish,detailSummary:""}));
   const local=createProductLocalizer(p,[...names,...rows.map(s=>s.style),...extra.map(d=>d.style)]);
   const options=rows.map(s=>option(s,p,products,skus,owner,local)).filter(Boolean);
   const styles=projectedStyles(p,rows,extra,options,products,skus,local,names);
