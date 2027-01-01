@@ -56,7 +56,7 @@ function driveId(v){const current=window.RitaCustomerPresentation?.driveId(v);if
 function displayImage(v){return window.RitaCustomerPresentation?.imageURL(v)||v;}
 function mapItem(p){
  let opts=p.options||[],old=legacy.get(p.id),img=displayImage(p.image||"");
- const photos=window.RitaCustomerPresentation?.gallery(p.id,img,old?.images||[],opts)||[img,...(old?.images||[])].filter(Boolean);
+ const photos=window.RitaCustomerPresentation?.gallery(p.id,img,[...(p.galleryOrder||[]),...(old?.images||[])],opts)||[img,...(old?.images||[])].filter(Boolean);
  const names=productNames(p,old);return {id:p.id,name:names.en,zh:names.zh,en:names.en,sourceName:p.name,brand:brandText(p),tab:p.tab,sub:p.sub,kind:p.kind,img:photos[0]||img,images:photos,variants:[...new Set([...(p.styles||[]).map(x=>typeof x==="string"?x:x.style),...opts.map(x=>x.style)].filter(Boolean))],serverStyles:p.styles||[],options:opts,confirmedDetails:p.details||[],price:opts.length?Math.min(...opts.map(x=>x.price)):null,stock:opts.length?opts.filter(x=>x.stock>0).length:null};
 }
 let state="loading",busy=false,opened="",lastSignature="",chosenStyle="",chosenPack="";
