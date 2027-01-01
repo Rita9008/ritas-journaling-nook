@@ -1,7 +1,8 @@
 {
-  "release": "20270101-editor-live-refresh",
+  "release": "20270101-style-base-alias",
   "inventory": "sheet-read-sync",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
-  "editor": "level-3-live-read"
+  "editor": "level-3-live-read",
+  "customerStyles": "verified-base-alias"
 }
