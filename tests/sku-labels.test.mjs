@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+const admin=readFileSync(new URL("../admin.html",import.meta.url),"utf8"),labelSource=readFileSync(new URL("../sku-labels.js",import.meta.url),"utf8");
 import assert from "node:assert/strict";
 import {skuQrMatrix,skuQrSvg} from "../sku-qr.js";
 import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes} from "../sku-labels.js";
@@ -33,3 +35,17 @@ assert.throws(()=>deriveLabelGeometry({...letter,gapX:500}),/超出/);assert.thr
 assert.deepEqual(paperSizes.Letter,[215.9,279.4]);assert.deepEqual(paperSizes.A4,[210,297]);
 const selection=new Map([[a.s.id,{qty:2,manual:false}],[b.s.id,{qty:0,manual:false}]]);applyUniformQuantity(selection,[a,b,c],"uniform",5);assert.equal(selection.get(a.s.id).qty,5);assert.equal(selection.get(b.s.id).qty,5);assert.equal(selection.has(c.s.id),false);applyUniformQuantity(selection,[a,b,c],"uniform",0);assert.equal(selection.get(a.s.id).qty,0);applyUniformQuantity(selection,[a,b,c],"stock");assert.equal(selection.get(a.s.id).qty,2);assert.equal(selection.get(b.s.id).qty,0);assert.equal(selection.get(a.s.id).manual,false);assert.throws(()=>applyUniformQuantity(new Map(),[a],"uniform",1),/勾选/);assert.throws(()=>applyUniformQuantity(selection,[a],"uniform",NaN),/整数/);
 console.log("Bidirectional label geometry, legacy presets, exact dimensions, asymmetric margins, remaining slack, and selected-only uniform quantity passed");
+
+const rollTemplate={...exampleTemplate,outputMode:"roll",rollW:50,rollH:30,paperW:210,paperH:297,cols:3,rows:10,theme:"wisteria",background:"#f1faf6",ink:"#49435b",accent:"#8165a2",fields:["sku","price"]};
+const roll=deriveLabelGeometry(rollTemplate);assert.equal(roll.capacity,1);assert.equal(roll.paperW,50);assert.equal(roll.paperH,30);assert.equal(roll.left,0);assert.equal(roll.top,0);assert.equal(roll.cols,1);assert.equal(roll.rows,1);
+const thermal=planLabelPages([{row:a,qty:200},{row:b,qty:100}],rollTemplate,1);
+assert.equal(thermal.pages.length,300);assert.equal(thermal.total,300);assert.ok(thermal.pages.every(p=>p.length===1&&p[0].slot===0&&p[0].x===0&&p[0].y===0));assert.equal(thermal.pages[199][0].row.s.id,a.s.id);assert.equal(thermal.pages[200][0].row.s.id,b.s.id);
+assert.equal(thermal.v.appearance.ink,"#000000");assert.equal(thermal.v.appearance.background,"#ffffff");assert.equal(thermal.v.appearance.accent,"#000000");
+const thermalHtml=renderLabelPages(thermal);assert.equal((thermalHtml.match(/class="label-page label-roll-page"/g)||[]).length,300);assert.equal((thermalHtml.match(/<svg /g)||[]).length,300);assert.ok(thermalHtml.includes("width:50mm;height:30mm"));
+assert.throws(()=>validateTemplate(rollTemplate,2),/起印/);assert.throws(()=>validateTemplate({...rollTemplate,rollW:10},1),/14–300/);assert.throws(()=>validateTemplate({...rollTemplate,rollH:500},1),/14–300/);
+const again=deriveLabelGeometry({...rollTemplate,outputMode:"sheet"});assert.equal(again.paperW,210);assert.equal(again.width,63.5);assert.ok(again.capacity>1);
+console.log("300-label thermal queue: exact 50 x 30 dimensions, mono design, one page each, original order, stock-independent generation, sheet mode retained");
+
+assert.ok(admin.includes('viewport-fit=cover')&&admin.includes('aria-expanded="false"')&&admin.includes('id="adminMenuShade"')&&admin.includes('env(safe-area-inset-top)'));
+assert.ok(admin.includes('@media screen and (max-width:390px)')&&admin.includes('min-height:44px')&&admin.includes('overflow:auto;overscroll-behavior-inline:contain'));
+assert.ok(labelSource.includes('热敏卷纸 · 每张独立标签')&&labelSource.includes('grid-template-columns:26px minmax(0,1fr) 76px')&&labelSource.includes('@page{size:')&&labelSource.includes('break-after:page'));
