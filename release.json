@@ -1,8 +1,9 @@
 {
-  "release": "20270101-style-base-alias",
+  "release": "20270101-product-navigation",
   "inventory": "sheet-read-sync",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
-  "customerStyles": "verified-base-alias"
+  "customerStyles": "verified-base-alias",
+  "productNavigation": "filtered-prev-next"
 }
