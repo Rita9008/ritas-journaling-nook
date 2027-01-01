@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 const admin=readFileSync(new URL("../admin.html",import.meta.url),"utf8"),labelSource=readFileSync(new URL("../sku-labels.js",import.meta.url),"utf8");
 import assert from "node:assert/strict";
 import {skuQrMatrix,skuQrSvg} from "../sku-qr.js";
-import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes} from "../sku-labels.js";
+import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes,normalizeFieldOrder,moveLabelField,normalizeFieldStyles,effectiveLabelFieldStyle} from "../sku-labels.js";
 import {scanCode} from "../inventory-core.js";
 const a={p:{id:"Molinta_003",name:"测试胶带"},s:{id:"Molinta_003-N75D13BC53EF9",parent:"Molinta_003",stock:2,style:"雾面PET",pack:"分装",price:2.8},detail:{material:"PET"},spec:"100cm",pricing:{price:2.8}},b={...a,s:{...a.s,id:"Molinta_003-NF84BF942215A",stock:0}},c={...a,s:{...a.s,id:"Molinta_003-NED100220E2E8",stock:""}};
 assert.equal(actualLabelCount(a),2);assert.equal(actualLabelCount(b),0);assert.equal(actualLabelCount(c),0);
@@ -49,3 +49,19 @@ console.log("300-label thermal queue: exact 50 x 30 dimensions, mono design, one
 assert.ok(admin.includes('viewport-fit=cover')&&admin.includes('aria-expanded="false"')&&admin.includes('id="adminMenuShade"')&&admin.includes('env(safe-area-inset-top)'));
 assert.ok(admin.includes('@media screen and (max-width:390px)')&&admin.includes('min-height:44px')&&admin.includes('overflow:auto;overscroll-behavior-inline:contain'));
 assert.ok(labelSource.includes('热敏卷纸 · 每张独立标签')&&labelSource.includes('grid-template-columns:26px minmax(0,1fr) 76px')&&labelSource.includes('@page{size:')&&labelSource.includes('break-after:page'));
+
+const designOrder=normalizeFieldOrder(["shop","price","sku"],["shop","price","sku"]);assert.deepEqual(designOrder.slice(0,3),["shop","price","sku"]);
+const moved=moveLabelField(designOrder,["shop","price","sku"],"sku",-1);assert.deepEqual(moved.filter(k=>["shop","price","sku"].includes(k)),["shop","sku","price"]);
+const styles=normalizeFieldStyles({shop:{size:7,color:"#a86477",weight:"700"},price:{size:18,color:"#123456",weight:"600"},sku:{size:99,color:"javascript:bad",weight:"x"}});
+assert.equal(styles.shop.size,7);assert.equal(styles.price.size,18);assert.equal(styles.sku,undefined);
+const customized={...exampleTemplate,fieldOrder:moved,fields:["shop","price","sku"],fieldStyles:styles,textPt:10,textWeight:"600",shop:"My Shop"};
+const customV=validateTemplate(customized),roundtrip=validateTemplate(JSON.parse(JSON.stringify(customized)));
+assert.deepEqual(customV.fields,["shop","sku","price"]);assert.deepEqual(customV.fields,roundtrip.fields);assert.deepEqual(customV.fieldStyles,roundtrip.fieldStyles);assert.equal(effectiveLabelFieldStyle(customV,"sku").size,10);assert.equal(effectiveLabelFieldStyle(customV,"sku").weight,"600");
+const art=renderLabelPages(planLabelPages([{row:a,qty:1}],customized));assert.ok(art.indexOf("My Shop")<art.indexOf("$2.80"));assert.ok(art.includes("font-size:7pt;color:#a86477;font-weight:700"));assert.ok(art.includes("font-size:18pt;color:#123456;font-weight:600"));
+const mono=validateTemplate({...customized,outputMode:"roll",rollW:50,rollH:30});assert.equal(effectiveLabelFieldStyle(mono,"price").color,"#000000");
+assert.ok(labelSource.includes('oldTop=preview.scrollTop')&&labelSource.includes('if(document.activeElement!==n)')&&labelSource.includes('b.focus({preventScroll:true})')&&labelSource.includes('if(!batchOpen)'));
+console.log("Master design field ordering, independent colors and size/weight, template roundtrip, mono thermal, and stable preview controls passed");
+
+const decorated={...customized,layoutZone:"left",borderStyle:"dashed",borderWidth:.4,borderColor:"#aa3366",custom2:"✿ custom",fields:["shop","price","sku","custom2"],fieldStyles:{...styles,shop:{...styles.shop,align:"left"},custom2:{size:9,align:"right"}}};
+const dv=validateTemplate(decorated),dh=renderLabelPages(planLabelPages([{row:a,qty:1}],decorated));assert.equal(dv.direction,"row-reverse");assert.equal(dv.borderWidth,.4);assert.ok(dh.includes("border:0.4mm dashed #aa3366"));assert.ok(dh.includes("text-align:left"));assert.ok(dh.includes("✿ custom"));assert.equal(validateTemplate({...decorated,outputMode:"roll",rollW:50,rollH:30}).borderColor,"#000000");
+assert.ok(labelSource.includes("label-design-left")&&labelSource.includes("position:sticky;top:66px")&&labelSource.includes("应用并预览整批"));
