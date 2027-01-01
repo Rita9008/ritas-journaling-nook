@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {validateCanonicalOptions,plannedOptions,reconcileMainOptions,serializeOptions} from "../catalog-options.js";
+import {isPublicSku,activationIssues} from "../inventory-core.js";
+import {buildLiveCatalog} from "../live-catalog.js";
+import {pricingMatch} from "../catalog-pricing.js";
+import {desiredSkuOrder} from "../sku-order.js";
+const parent={id:"Pack_Fixture",name:"Fixture pack",displayNameEn:"Fixture pack",style:"001 · Example",spec:"001 · Example：整包（新款）@12枚、整包（老款）@8枚",status:"Active",tab:"craft_pack",kind:"mixed"};
+const a={id:"fixture-new",parent:parent.id,style:parent.style,pack:"整包（新款）",spec:"12枚",price:4.5,priceOverride:4.5,stock:6,status:"Active",packTotal:12,saleQuantity:12,unit:"枚",row:2};
+const b={...a,id:"fixture-old",pack:"整包（老款）",spec:"8枚",price:3,priceOverride:3,stock:2,packTotal:8,saleQuantity:8,row:3};
+const draft=validateCanonicalOptions(parent.style,parent.spec);assert.equal(draft.rows.length,1);assert.equal(draft.rows[0].extraFulls.length,1);
+const opts=plannedOptions(draft);assert.equal(opts.length,2);assert.equal(serializeOptions(reconcileMainOptions(parent,[a,b])).spec,parent.spec);
+assert.equal(pricingMatch(opts[0],opts,[a,b]).sku.id,a.id);assert.equal(pricingMatch(opts[1],opts,[a,b]).sku.id,b.id);
+assert(isPublicSku(a,[parent],[a,b]));assert(isPublicSku(b,[parent],[a,b]));assert(activationIssues({...b,stock:""},[parent],[a,{...b,stock:""}]).includes("库存未盘点"));
+const live=buildLiveCatalog({products:[parent],skus:[a,b]});assert.equal(live.items[0].styles.length,1);assert.deepEqual(live.items[0].options.map(o=>[o.id,o.pack,o.stock,o.price]),[[a.id,a.pack,6,4.5],[b.id,b.pack,2,3]]);
+assert.deepEqual(desiredSkuOrder([parent],[a,b]),[a.id,b.id]);assert.throws(()=>validateCanonicalOptions("A","A：整包@8枚、整包@9枚"));assert.throws(()=>validateCanonicalOptions("A","A：整卷@5m、整卷@10m"));
+console.log("PASS edition packs share one Level 2, preserve distinct Level 3 stock and price, reject duplicate standard fulls");
