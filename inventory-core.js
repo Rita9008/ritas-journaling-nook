@@ -1,5 +1,5 @@
 // Pure validated inventory rules. No spreadsheet or network writes here.
-import {parseMainOptions,plannedOptions,reconcileMainOptions} from "./catalog-options.js";
+import {parseMainOptions,plannedOptions,reconcileMainOptions,isEditionPack} from "./catalog-options.js";
 import {sameSpecIdentity} from "./catalog-pricing.js";
 const clean=v=>String(v??"").trim(), norm=v=>clean(v)==="默认款"?"":clean(v);
 const FULL=new Set(["整卷","整本","整盒","整包"]), LENGTH={mm:1,cm:10,m:1000,"毫米":1,"厘米":10,"米":1000};
@@ -110,7 +110,7 @@ export function customPreview(source,quantity,unit,priceOverride,skus){
 // One publication rule for inventory and public catalogue. A verified sale quantity
 // can describe a sellable unit even when its physical artwork dimensions are unknown.
 export function saleSpecification(s,products,skus){
- if(!currentOption(s,products,skus)||!(s.pack==="分装"||FULL.has(s.pack)))return null;
+ if(!currentOption(s,products,skus)||!(s.pack==="分装"||FULL.has(s.pack)||isEditionPack(s.pack)))return null;
  const raw=clean(s.spec),uncertain=!raw||/待确认|待核实|未能|未知|pending|unknown|尺寸见图|对应款式见图/i.test(raw);
  if(!uncertain)return {text:raw,source:"recorded"};
  // No guessed dimension/length. A recorded O/P/Q must establish an unambiguous
