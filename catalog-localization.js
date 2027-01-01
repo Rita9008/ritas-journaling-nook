@@ -49,12 +49,25 @@ export function englishSpecification(raw){
  v=v.replace(/、/g,", ").replace(/；/g,"; ").replace(/。/g,".").replace(/\s+,/g,",").replace(/([A-Za-z0-9])\(/g,"$1 (").replace(/\(\s+/g,"(").replace(/\s+\)/g,")");
  return englishText(v,300);
 }
+// A product owner may consolidate material variants into the base style.
+// Reuse an existing translation only when all exact base-name aliases agree.
+// Do not label an unspecified material or use approximate name matching.
+const zhMaterialSuffix=/\s*\(\s*(?:和纸|书写纸|特油和纸|雾面PET|透明PET|PET|纸质|铜版纸|白牛皮纸|硫酸纸|棉浆纸|刚古纸)\s*\)\s*$/i;
+const enMaterialSuffix=/\s*\(\s*(?:Washi(?: Paper)?|Writing Paper|Specialty Ink Washi|Matte PET|Clear PET|PET|Paper|Coated Paper|White Kraft Paper|Vellum|Cotton Paper|Laid Paper)\s*\)\s*$/i;
+function baseAlias(map,raw){
+ if(!object(map))return "";
+ const key=clean(raw).normalize("NFKC");if(!key||zhMaterialSuffix.test(key))return "";
+ const candidates=Object.entries(map).filter(([k])=>{const normalized=clean(k).normalize("NFKC");return zhMaterialSuffix.test(normalized)&&normalized.replace(zhMaterialSuffix,"").trim()===key;});
+ if(!candidates.length)return "";
+ const labels=candidates.map(([,v])=>englishText(v,100)).map(v=>v.replace(enMaterialSuffix,"").trim());
+ return labels.every(Boolean)&&new Set(labels).size===1?labels[0]:"";
+}
 export function createProductLocalizer(p,styles=[]){
  const d=parseEnglishTranslations(p.englishTranslations);
  const indices=new Map();for(const s of styles){const raw=String(s??"");if(raw&&raw!=="默认款"&&!indices.has(raw))indices.set(raw,indices.size+1);}
  function styleEn(raw){
   raw=String(raw??"");
-  const mapped=lookup(d.styles,raw,100);if(mapped)return mapped;
+  const mapped=lookup(d.styles,raw,100)||baseAlias(d.styles,raw);if(mapped)return mapped;
   if(!raw.trim()||raw.trim()==="默认款")return "Default";
   const already=englishText(raw,100);if(already)return already;
   if(!indices.has(raw))indices.set(raw,indices.size+1);
