@@ -98,9 +98,37 @@ function portionConsentValid(lines,checkbox){return !requiresPortionConsent(line
 const validSale=o=>Number.isFinite(o?.price)&&Number.isFinite(o?.originalPrice)&&o.originalPrice>o.price&&o.price>0&&Number.isFinite(o.discountPercent)&&o.discountPercent>0;
 function salePriceMarkup(o,{prefix="",qty=1}={}){const price=o?.price;if(!Number.isFinite(price)||price<=0)return "—";const n=Number.isFinite(qty)&&qty>0?qty:1,fmt=v=>"$"+(v*n).toFixed(2),safe=String(prefix).replace(/[&<>"']/g,"");return validSale(o)?'<span class="rjn-sale-prices"><s class="rjn-original-price">'+fmt(o.originalPrice)+'</s><span class="rjn-sale-price">'+safe+fmt(price)+'</span></span>':safe+fmt(price)}
 function saleBadgeMarkup(o){return validSale(o)?'<span class="rjn-sale-badge" aria-label="'+o.discountPercent+' percent off"><span aria-hidden="true">✿</span> '+o.discountPercent+'% OFF</span>':""}
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup};
+// Product-to-product navigation follows the displayed, filtered/sorted grid.
+// The separate existing photo arrows continue to navigate only within a product.
+function productNavigation(id,visible=[],all=[],lang="en"){
+ const unique=items=>[...new Set(items.map(x=>typeof x==="string"?x:x?.id).filter(Boolean))];
+ const valid=unique(all),filtered=unique(visible).filter(x=>valid.includes(x));
+ const order=filtered.includes(id)?filtered:valid;
+ const i=order.indexOf(id),prev=i>0?order[i-1]:"",next=i>=0&&i<order.length-1?order[i+1]:"",zh=lang==="zh";
+ const label=(dir)=>dir==="prev"?(zh?"上一件商品":"Previous product"):(zh?"下一件商品":"Next product");
+ const b=(dir,target)=>'<button type="button" class="rjn-product-nav-btn" data-rjn-product-nav="'+dir+'" aria-label="'+label(dir)+'" title="'+label(dir)+'"'+(!target?' disabled':'')+'>'+ (dir==="prev"?'‹ <span>'+(zh?"上一件":"Prev item")+'</span>':'<span>'+(zh?"下一件":"Next item")+'</span> ›')+'</button>';
+ return {id,prev,next,index:i,total:order.length,html:i<0?"":'<nav class="rjn-product-nav" aria-label="'+(zh?"切换商品":"Product navigation")+'">'+b("prev",prev)+'<span class="rjn-nav-position" aria-live="polite" aria-label="'+(zh?"商品 ":"Product ")+(i+1)+(zh?"，共 ":" of ")+order.length+'">'+(i+1)+' / '+order.length+'</span>'+b("next",next)+'</nav>'};
+}
+function gridProductIds(grid,selector="[data-detail]",attribute="data-detail"){
+ return [...new Set(Array.from(grid?.querySelectorAll(selector)||[]).map(el=>el.getAttribute(attribute)).filter(Boolean))];
+}
+function bindProductNavigation(root,nav,navigate){
+ if(!root||!nav)return;
+ const bar=root.querySelector(".rjn-product-nav");if(bar){const surface=bar.closest("dialog");if(surface){const bg=getComputedStyle(surface).backgroundColor;if(bg)bar.style.setProperty("--rjn-nav-bg",bg);}}
+ for(const dir of ["prev","next"]){
+  const button=root.querySelector('[data-rjn-product-nav="'+dir+'"]'),target=nav[dir];
+  if(button&&target)button.onclick=()=>{navigate(target);const replacement=root.querySelector('[data-rjn-product-nav="'+dir+'"]');if(replacement&&!replacement.disabled)replacement.focus({preventScroll:true});else root.querySelector('[data-rjn-product-nav="'+(dir==="prev"?"next":"prev")+'"]')?.focus({preventScroll:true});};
+ }
+}
+window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup,productNavigation,gridProductIds,bindProductNavigation};
 const css=document.createElement("style");
 css.textContent=`
+.rjn-product-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;position:sticky;top:0;z-index:3;margin:0 48px 7px 0;padding:3px 0;background:var(--rjn-nav-bg,#fffdfd);border-radius:5px}
+.rjn-product-nav .rjn-product-nav-btn{display:flex;align-items:center;justify-content:center;gap:3px;flex:none;min-width:0;min-height:29px;padding:4px 7px;border-radius:6px;font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap}
+.rjn-product-nav .rjn-product-nav-btn:disabled{opacity:.38;cursor:default}.rjn-nav-position{font:500 11px/1.2 system-ui,sans-serif;white-space:nowrap;color:inherit;opacity:.72}
+.live-modal .rjn-product-nav{margin-right:0;position:static}
+@media(max-width:480px){.rjn-product-nav{gap:3px;margin-right:43px}.rjn-product-nav .rjn-product-nav-btn{padding:4px 5px;font-size:10px;min-height:30px}.rjn-nav-position{font-size:10px}}
+
 .rjn-customer-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:8px 0 14px}
 .rjn-customer-style-grid[hidden]{display:none!important}.rjn-customer-style-grid button{display:flex!important;align-items:center!important;flex-direction:column!important;justify-content:center!important;gap:5px!important;min-width:0;min-height:44px!important;padding:6px!important;border:1px solid var(--line,#c4b6c6)!important;border-radius:9px!important;color:inherit!important;background:transparent!important;font:500 12px/1.3 system-ui,sans-serif!important;white-space:normal!important;word-break:normal;overflow-wrap:anywhere}
 .rjn-customer-style-grid button[aria-pressed=true],.rjn-customer-style-grid button.selected{border:2px solid var(--accent,currentColor)!important;box-shadow:0 1px 8px #8e789b20;background:color-mix(in srgb,currentColor 6%,transparent)!important}
