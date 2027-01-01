@@ -4,6 +4,7 @@ import {buildLiveCatalog} from "./live-catalog.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
+import {DELETE_RANGES,buildDeleteSnapshot,planCatalogDeletion,deletionAbsent} from "./catalog-delete.js";
 import { validateCanonicalOptions,parseMainOptions,plannedOptions,reconcileMainOptions,serializeOptions } from "./catalog-options.js";
 import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply,isManualWeight} from "./catalog-pricing.js";
 import {desiredSkuOrder,planRowMoves} from "./sku-order.js";
@@ -140,11 +141,28 @@ async function batchDiscount(b,env,url){
  if(!verified.discountReady||b.targets.some(t=>!byId.has(t.id)||byId.get(t.id).discountPercent!==b.percent||byId.get(t.id).discountInvalid))throw fail(409,"折扣回读不一致，请刷新核实，原价与库存未修改");
  return out({ok:true,changed:writes.length,catalog:verified});
 }
+async function readDeleteSnapshot(env){
+ const params=new URLSearchParams();for(const r of DELETE_RANGES)params.append("ranges",r);params.set("valueRenderOption","UNFORMATTED_VALUE");
+ const [meta,values]=await Promise.all([sheets(env,"?fields="+encodeURIComponent("sheets(properties(sheetId,title))")),sheets(env,"/values:batchGet?"+params.toString())]);
+ return buildDeleteSnapshot(values.valueRanges||[],meta);
+}
+async function deleteDigest(s){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");}
+async function deleteCatalogProduct(body,env){
+ const id=body.id,snapshot=await readDeleteSnapshot(env),plan=planCatalogDeletion(snapshot,id),digest=await deleteDigest(plan.fingerprint);
+ if(body.action==="delete_preview")return out({ok:true,digest,id:plan.id,name:plan.name,counts:plan.counts,nonzeroStock:plan.nonzeroStock});
+ if(body.confirmId!==id||body.digest!==digest)throw fail(409,"删除确认不匹配或商品已变化，请重新预览。");
+ const second=await readDeleteSnapshot(env),next=planCatalogDeletion(second,id);
+ if(await deleteDigest(next.fingerprint)!==digest)throw fail(409,"表格在确认期间发生变化，未删除。");
+ try{await sheets(env,":batchUpdate",{method:"POST",body:JSON.stringify({requests:next.requests})})}catch{throw fail(502,"删除结果未知，请刷新表格核实，不要重复提交。");}
+ const after=await readDeleteSnapshot(env);if(!deletionAbsent(after,id))throw fail(409,"已发送删除但回读不一致，请刷新核实，不要重复删除。");
+ return out({ok:true,id,counts:next.counts,catalog:await getCatalog(env,true)});
+}
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
  const raw=await request.text();if(raw.length>180000)throw fail(413,"请求过大");
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
+ if(b?.action==="delete_preview"||b?.action==="delete_apply")return deleteCatalogProduct(b,env);
  if(b?.action==="discount_batch")return batchDiscount(b,env,url);
  if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair")return syncCatalogAction(b,env,url);
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
