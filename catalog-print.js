@@ -26,16 +26,27 @@ export function filterPrintRows(rows,f={}){
  const q=norm(f.query),tokens=q.match(/\d+(?:\.\d+)?\s*(?:cm|mm|m|枚|张|页|厘米|毫米|米)\b|\S+/g)||[];
  return rows.filter(r=>(f.history||r.classification!=="history")&&(!f.tab||r.p.tab===f.tab)&&(!f.sub||r.p.sub===f.sub)&&(!f.kind||r.p.kind===f.kind)&&(!f.status||(f.status==="soldout"?r.s.stock===0:f.status==="review"?r.classification==="review":r.s.status===f.status))&&tokens.every(x=>r.search.includes(x)));
 }
+export function driveImageId(value){
+ const raw=txt(value);try{
+  const origin=typeof location!=="undefined"?location.origin:"https://ritas-journaling-nook.ritazhou9008.workers.dev",u=new URL(raw,origin);if(u.protocol!=="https:"||u.username||u.password)return "";
+  const id=u.hostname==="drive.google.com"?(u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]):u.origin===origin?u.pathname.match(/^\/media\/([A-Za-z0-9_-]+)$/)?.[1]:"";
+  return /^[A-Za-z0-9_-]{15,100}$/.test(id||"")?id:"";
+ }catch{return "";}
+}
+export function printImageURL(value,size=360){
+ const id=driveImageId(value);if(id)return "https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w"+(size===160?160:360);
+ try{const u=new URL(txt(value));return u.protocol==="https:"&&!u.username&&!u.password&&/^(?:[a-z0-9-]+\.)*googleusercontent\.com$/i.test(u.hostname)?u.href:"";}catch{return "";}
+}
 export function selectPrintVisual(row,media){
  const {p,s,same}=row,raw=txt(s.image);
- if(!media){try{const u=new URL(raw);if(!raw||u.protocol!=="https:"||u.username||u.password)return null;return {url:u.href,label:"SKU 指定图"};}catch{return null}}
- if(raw){const src=media.imageURL(raw,360);if(!src)return null;const crop=media.photoCrop(raw);return {url:src,...(crop?.crop?{crop:crop.crop,ratio:crop.ratio}:{}),label:media.isReferencePhoto(raw)?"官方参考图":crop?.representative?"同款参考图":"SKU 指定图"};}
+ if(!media){const src=printImageURL(raw);return src?{url:src,label:/#rjnref=official$/.test(raw)?"官方参考图":"SKU 指定图"}:null;}
+ if(raw){const src=printImageURL(raw)||media.imageURL(raw,360);if(!src)return null;const crop=media.photoCrop(raw);return {url:src,...(crop?.crop?{crop:crop.crop,ratio:crop.ratio}:{}),label:media.isReferencePhoto(raw)?"官方参考图":crop?.representative?"同款参考图":"SKU 指定图"};}
  if(row.classification!=="current")return null;
  // A distinct edition without its own picture must never borrow a sibling's.
  const editions=same.filter(x=>x.pack!=="分装");if(new Set(editions.map(x=>x.pack)).size>1||/整包[（(]/.test(s.pack))return null;
  if((!s.style||s.style==="默认款")&&same.length===0)return null;
- const v=media.styleVisual(p.id,s.style,[],"");if(!v||!media.imageURL(v.url,360))return null;
- return {...v,url:media.imageURL(v.url,360),label:"款式参考图"};
+ const v=media.styleVisual(p.id,s.style,[],"");const src=v&&(printImageURL(v.url)||media.imageURL(v.url,360));if(!src)return null;
+ return {...v,url:src,label:"款式参考图"};
 }
 const rawStatus=r=>r.classification==="history"?"历史":r.classification==="review"?"规格待核实":statusLabel[r.s.status]||r.s.status||"待审核";
 function cell(row,key){
@@ -66,13 +77,14 @@ const css=`
 `;
 let styleEl=null,pageStyle=null;
 function ensureStyle(){if(styleEl)return;styleEl=document.createElement("style");styleEl.textContent=css;document.head.append(styleEl);pageStyle=document.createElement("style");document.head.append(pageStyle);}
-async function loadThumbs(mount,token,valid,progress){
- const images=[...mount.querySelectorAll("[data-print-src]")],total=images.length;let pos=0,loaded=0,failed=0;progress(loaded,failed,total);
+export async function loadThumbs(mount,token,valid,progress){
+ const images=[...mount.querySelectorAll("[data-print-src]")],total=images.length;let pos=0,loaded=0,failed=0,proxyFallbacks=0;progress(loaded,failed,total);
  async function worker(){while(valid(token)){const img=images[pos++];if(!img)return;const src=img.dataset.printSrc;if(!src)continue;
-  const ok=await new Promise(resolve=>{let done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);img.onload=null;img.onerror=null;resolve(v);};const timer=setTimeout(()=>finish(false),12000);img.onload=()=>finish(img.naturalWidth>0);img.onerror=()=>finish(false);img.src=src;if(img.complete&&img.naturalWidth)finish(true);});
+  async function attempt(url){if(!valid(token))return false;img.referrerPolicy="no-referrer";return new Promise(resolve=>{let done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);img.onload=null;img.onerror=null;resolve(v);};const timer=setTimeout(()=>finish(false),9000);img.onload=()=>finish(img.naturalWidth>0);img.onerror=()=>finish(false);img.src=url;if(img.complete&&img.naturalWidth)finish(true);});}
+  let ok=await attempt(src);const id=driveImageId(src);if(!ok&&id&&valid(token)){const small=printImageURL(src,160);if(small!==src)ok=await attempt(small);if(!ok&&valid(token)&&proxyFallbacks<6){proxyFallbacks++;ok=await attempt("/media/"+encodeURIComponent(id));}}
   if(!valid(token))return;if(ok)loaded++;else{failed++;const wrap=img.closest(".print-photo-wrap");if(wrap){wrap.classList.add("print-image-error");wrap.innerHTML='<span class="print-photo-empty">图片未能读取</span>';}}progress(loaded,failed,total);
  }}
- await Promise.all(Array.from({length:Math.min(6,total)},worker));return {loaded,failed,total};
+ await Promise.all(Array.from({length:Math.min(4,total)},worker));return {loaded,failed,total};
 }
 export async function mountCatalogPrint(root){
  ensureStyle();let rows=[],catalog=null,media=null,version=0,previewValid=false,busy=false;
