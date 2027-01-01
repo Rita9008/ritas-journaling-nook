@@ -426,14 +426,16 @@ if(active==="products"){
  function specCell(v){if(!has(v))return '<span class="muted">待核实</span>';return '<details class="catalog-spec"><summary title="'+esc(v)+'" aria-label="展开或收起完整规格"><span class="catalog-spec-preview">'+esc(v)+'</span><span class="catalog-spec-open-label">收起规格</span></summary><p class="catalog-spec-full">'+esc(v)+'</p></details>';}
  function pager(count,shownFrom,shownTo,sku,last){const pages=Math.max(1,Math.ceil(count/pageSize));return '<div class="catalog-pager"><span>显示 '+(count?shownFrom:0)+'–'+shownTo+' / '+count+(sku?' 个 SKU':' 个商品')+'</span><div class="catalog-page-controls"><button data-page-step="-1" '+(pageIndex<=1?'disabled':'')+'>上一页</button><span>'+pageIndex+' / '+pages+'</span><button data-page-step="1" '+(pageIndex>=pages?'disabled':'')+'>下一页</button>'+(!last?'<label class="muted">每页 <select data-page-size aria-label="每页显示数量">'+[25,50,100,200].map(n=>'<option value="'+n+'" '+(pageSize===n?'selected':'')+'>'+n+'</option>').join("")+'</select></label>':'')+'</div></div>';}
  function currentSummary(ss,review,parentStatus){
- const packs=new Map();let unknown=0,active=0,draft=0,hidden=0,other=0;
+ const packs=new Map();let unknown=0,unpriced=0,active=0,draft=0,hidden=0,other=0;
  for(const s of ss){
   if(s.status==="Active")active++;else if(s.status==="Draft")draft++;else if(s.status==="Hidden")hidden++;else other++;
-  if(Number.isSafeInteger(s.stock)&&s.stock>=0)packs.set(s.pack,(packs.get(s.pack)||0)+s.stock);else unknown++;
+  if(Number.isSafeInteger(s.stock)&&s.stock>=0)packs.set(s.pack,(packs.get(s.pack)||0)+s.stock);
+  if(!Number.isSafeInteger(s.stock)||s.stock<0||s.stock===0&&String(s.notes??"").split(/\r?\n/).includes("[RJN_STOCK_PENDING_ZERO]"))unknown++;
+  if(!Number.isFinite(s.price)||s.price<=0)unpriced++;
  }
  const amounts=[...packs].map(([p,n])=>(p||"其他")+" "+n);
  const stock=amounts.length?"库存："+amounts.join(" · "):ss.length?"库存待盘点":"尚无有效 SKU";
- const counts=[ss.length?(parentStatus==="Active"?"上架 "+active+"/"+ss.length:"主商品未上架"):"",draft?"草稿 "+draft:"",hidden?"隐藏 "+hidden:"",other?"其他 "+other:"",unknown?"待盘点 "+unknown:"",review?"规格待核实 "+review:""].filter(Boolean);
+ const counts=[ss.length?(parentStatus==="Active"?"上架 "+active+"/"+ss.length:"主商品未上架"):"",draft?"草稿 "+draft:"",hidden?"隐藏 "+hidden:"",other?"其他 "+other:"",unknown?"待盘点 "+unknown:"",unpriced?"缺价 "+unpriced:"",review?"规格待核实 "+review:""].filter(Boolean);
  return {stock,states:counts.join(" · ")};
 }
  const render=({returnFrom="",next=false,reset=false}={})=>{
@@ -458,7 +460,7 @@ if(active==="products"){
    previousRows=rows.map(r=>r.id);pendingAnchor=null;
   const start=(pageIndex-1)*pageSize,end=Math.min(start+pageSize,rows.length);
   function overview(x){
-   if(sku)return '<div class="catalog-overview"><span>售价 <b>'+esc(cad(x.price))+'</b></span><span class="catalog-stock">库存 '+esc(has(x.stock)?amount(x.stock):"待盘点")+'</span>'+(x.customSplitSourceId?'<small>自定义分装</small>':'')+'</div>';
+   if(sku)return '<div class="catalog-overview"><span>售价 <b>'+esc(cad(x.price))+'</b></span><span class="catalog-stock">库存 '+esc(x.stock===0&&String(x.notes??"").split(/\r?\n/).includes("[RJN_STOCK_PENDING_ZERO]")?"0（未盘点）":has(x.stock)?amount(x.stock):"待盘点")+'</span>'+(x.customSplitSourceId?'<small>自定义分装</small>':'')+'</div>';
    if(!classified)return '<div class="catalog-overview"><span class="catalog-stock">'+(stockPartitionFailed?'库存状态无法读取，请刷新':'正在读取当前规格…')+'</span></div>';
    const ss=byParent.get(x.id)||[],siblings=SNAP.skus.filter(z=>z.parent===x.id),summary=currentSummary(ss.map(s=>s.status==="Active"&&publicSku&&!publicSku(s,[x],siblings)?{...s,status:"Pending"}:s),reviewByParent.get(x.id)||0,x.status);
    return '<div class="catalog-overview"><span class="catalog-stock">'+esc(summary.stock)+'</span>'+(summary.states?'<span>'+esc(summary.states)+'</span>':'')+'</div>';
@@ -492,9 +494,9 @@ if(active==="products"){
  $("query").oninput=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("view").onchange=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("refreshCatalog").onclick=()=>{const editor=$("editPanel");if(catalogEditorOpen()&&typeof editor?.refreshFromSheet==="function")void editor.refreshFromSheet(true);else void reloadCatalog();};$("manageDiscount").onclick=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}page("marketing")};
  $("results").onchange=e=>{const size=e.target.closest("[data-page-size]");if(size){if(catalogEditorOpen()){markCatalogDeferred();return;}pageSize=Number(size.value)||50;pageIndex=1;pendingAnchor=null;render({reset:true});}};
  $("results").onclick=e=>{const step=e.target.closest("[data-page-step]");if(step&&!step.disabled){if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex+=Number(step.dataset.pageStep);pendingAnchor=null;render({reset:true});$("results").scrollIntoView({block:"start",behavior:"auto"});return;}const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",id=b.dataset.edit||b.dataset.sync;if(id)void openFreshCatalogProduct(id,sku,render,!!b.dataset.sync);};render();if(catalogLive&&Date.now()-catalogReadAt>1500)setTimeout(()=>refreshVisibleCatalog(),0);
- import("/inventory-core.js?v=20270101-editions1").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;listingState=m.seriesListingState;publicSku=m.isPublicSku;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
+ import("/inventory-core.js?v=20270101-zero1").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;listingState=m.seriesListingState;publicSku=m.isPublicSku;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
  }
-if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-editions1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
+if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-zero1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){
  let price=null,manualRate=false;const node=$("studioConfigStatus"),type=$("ptype");
  const calc=()=>{
@@ -633,7 +635,7 @@ function openSkuSyncPanel(product,render){
 async function editMainOptions(x,render,{restoreY=null}={}){
  const root=$("editPanel");root.refreshFromSheet=null;root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20270101-editions1"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20270101-sheetsprice1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20270101-zero1"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20270101-sheetsprice1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.reconcileMainOptions(x,existing);
  const editorKey=c=>JSON.stringify([c.products.find(p=>p.id===x.id),c.skus.filter(s=>s.parent===x.id),c.pricingConfig,c.reviewSuggestions?.filter(r=>r.parentId===x.id),c.detailsReady,c.pricingReady,c.weightReady]);
