@@ -8,9 +8,9 @@ root.hidden=false;document.documentElement.classList.add("rjn-live-data");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>typeof v==="number"?"$"+v.toFixed(2):"—";
 const count=v=>Number.isInteger(v)?String(v):"—";
-let language=params.get("lang")==="zh"?"zh":"en";
+let language=params.get("lang")==="en"?"en":owner?"zh":params.get("lang")==="zh"?"zh":"en";
 const t=(en,zh)=>language==="zh"?zh:en;
-let data=null,error="",loading=false,query="",category="",showId=params.get("product")||"";
+let data=null,error="",loading=false,query="",category="",showId=params.get("product")||"",chosenStyle="",chosenSku="",photoUrl="";
 let legacy=new Map();try{if(typeof products!=="undefined"&&Array.isArray(products))legacy=new Map(products.map(p=>[p.id,{price:p.price,en:p.en,zh:p.zh}]))}catch{}
 const cleanTitle=v=>String(v??"").trim().replace(/\.(?:jpe?g|png|webp|gif|heic)$/i,"");
 const en=v=>{const x=cleanTitle(v);return x&&!/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(x)?x:""};
@@ -51,7 +51,7 @@ const css=document.createElement("style");css.textContent=`
 #ritaLiveCatalog .live-sku-list{display:grid;gap:7px}
 #ritaLiveCatalog .live-sku{border:1px solid #7773;padding:10px;border-radius:9px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(85px,.8fr) minmax(85px,.8fr);gap:8px;align-items:center;overflow-wrap:anywhere}
 #ritaLiveCatalog .live-sku small{font-size:12px;display:block;opacity:.78}#ritaLiveCatalog .live-sku b{display:block}
-#ritaLiveCatalog .live-error{padding:20px;border:1px solid #a44;border-radius:10px;background:#fff5f5}
+#ritaLiveCatalog .audit-facts{display:grid;gap:5px;overflow-wrap:anywhere}#ritaLiveCatalog .audit-facts span{display:block}#ritaLiveCatalog .live-error{padding:20px;border:1px solid #a44;border-radius:10px;background:#fff5f5}
 @media(max-width:560px){#ritaLiveCatalog{padding:14px 12px 30px}#ritaLiveCatalog .live-brand{font-size:25px}#ritaLiveCatalog .live-tools{grid-template-columns:1fr}#ritaLiveCatalog .live-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#ritaLiveCatalog .live-info{padding:9px}#ritaLiveCatalog .live-sku{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#ritaLiveCatalog .live-sku>div:first-child{grid-column:1/-1}}
 `;document.head.append(css);
 const status=s=>({Active:t("Active","已上架"),Draft:t("Draft","草稿"),Hidden:t("Hidden","隐藏"),Pending:t("Pending","待确认")})[s]||s||"—";
@@ -60,9 +60,9 @@ const verified=p=>p.options.filter(s=>!owner||s.publicVisible);
 const reference=p=>t("MAIN series reference (not SKU quantity): ","MAIN 系列参考（并非独立 SKU 库存）：")+money(p.legacySeriesPrice)+" · "+t("Stock ","库存 ")+count(p.legacySeriesStock);
 const image=p=>p.image?'<img class="live-photo" src="'+esc(window.RitaCustomerPresentation?.imageURL(p.image)||p.image)+'" alt="'+esc(name(p))+'" loading="lazy">':'<div class="live-image-placeholder" aria-label="'+t("No product image","暂无商品图")+'">✿</div>';
 const cost=p=>{const a=verified(p).map(s=>s.price).filter(Number.isFinite);if(!a.length)return t("Options not yet available","独立规格尚未上架");return (Math.min(...a)===Math.max(...a)?money(a[0]):money(Math.min(...a))+" – "+money(Math.max(...a)))+" · "+a.length+" "+t("verified options","个已确认选项")};
-const urlFor=(mode,id)=>location.pathname+"?"+(mode==="owner"?"preview=live":"live=1")+(id?"&product="+encodeURIComponent(id):"")+(language==="zh"?"&lang=zh":"");
+const urlFor=(mode,id)=>(mode==="owner"?"/wisteria?preview=live":"/wisteria?view=customer")+(id?"&product="+encodeURIComponent(id):"")+(language==="zh"?"&lang=zh":"&lang=en");
 function draw(){
- const head='<div class="live-head"><div class="live-brand">Rita’s <i>Journaling Nook</i></div><div class="live-actions"><button type="button" data-lang="en">EN</button><button type="button" data-lang="zh">中文</button><a class="live-link" href="'+esc(location.pathname+(language==="zh"?"?lang=zh":""))+'">'+t("Storefront","公开商城")+'</a>'+(owner?'<a class="live-link" href="/admin/#products">'+t("Admin","商品管理")+'</a><a class="live-link" href="'+esc(urlFor("public",showId))+'">'+t("Public data view","公开数据视图")+'</a>':'')+'</div></div>';
+ const head='<div class="live-head"><div class="live-brand">Rita’s <i>Journaling Nook</i></div><div class="live-actions"><button type="button" data-lang="en">EN</button><button type="button" data-lang="zh">中文</button><a class="live-link" href="'+esc("/wisteria"+(language==="zh"?"?lang=zh":""))+'">'+t("Storefront","公开商城")+'</a>'+(owner?'<a class="live-link" href="/admin/#products">'+t("Admin","商品管理")+'</a><a class="live-link" href="'+esc(urlFor("public",showId))+'">'+t("Customer storefront","顾客版商城")+'</a>':'')+'</div></div>';
  const intro='<h1>'+t(owner?"Owner: actual catalog audit":"Live catalog",""+(owner?"店主：真实商品核对":"实时商品数据"))+'</h1><p>'+t("Read-only catalog directly from the current records. No simulated prices, no ordering.","直接读取当前表格的真实商品记录；没有示例价格，此页面不下单。")+'</p>';
  const note=data?'<div class="live-note">'+data.summary.series+" "+t("series","个主商品")+' · '+data.summary.verifiedOptions+" "+t("public verified SKUs","个可公开的已确认 SKU")+(owner?' · '+data.summary.skuRows+" "+t("recorded SKU rows","条 SKU 记录")+' · '+data.summary.activeSeries+" "+t("active series","个已上架主链接"):"")+'<p class="live-muted">'+t("Refreshed ","读取时间：")+esc(new Date(data.date).toLocaleString())+'</p><button type="button" id="liveRefresh">'+t("Refresh actual data","刷新真实数据")+'</button></div>':'';
  root.innerHTML=head+intro+note+(error?'<div class="live-error" role="alert">'+esc(error)+'<p><button id="liveRetry">'+t("Try again","重试")+'</button>'+(owner?' <a class="live-link" href="/admin/">'+t("Sign in","登录后台")+'</a>':'')+'</p></div>':!data?'<p role="status">'+t("Reading live catalog…","正在读取真实商品…")+'</p>':'<div class="live-tools"><input id="liveSearch" placeholder="'+t("Find by name, brand or SKU","搜索商品名称、编号、品牌或规格")+'" value="'+esc(query)+'"><select id="liveCategory"><option value="">'+t("All categories","全部分类")+'</option>'+[...new Set(data.items.map(p=>p.kind))].map(s=>'<option value="'+esc(s)+'" '+(category===s?"selected":"")+'>'+esc(categoryName(s))+'</option>').join("")+'</select></div><p id="liveCount" class="live-muted"></p><div id="liveGrid" class="live-grid"></div>')+'<dialog id="liveDialog" class="live-modal"></dialog>';
@@ -79,18 +79,49 @@ function cards(){
  const q=query.trim().toLowerCase(),items=data.items.filter(p=>(!category||p.kind===category)&&[p.id,p.name,p.brand,...p.options.map(s=>s.id+" "+s.style+" "+s.spec)].join(" ").toLowerCase().includes(q));
  root.querySelector("#liveCount").textContent=items.length+" "+t("series","个商品系列");
  const grid=root.querySelector("#liveGrid");grid.innerHTML=items.map(p=>'<article class="live-card">'+image(p)+'<div class="live-info">'+(owner?'<div class="live-muted">'+esc(p.id)+' · '+esc(status(p.status))+'</div>':'')+'<button type="button" class="live-title" data-open="'+esc(p.id)+'">'+esc(name(p))+'</button><strong>'+esc(cost(p))+'</strong>'+''+'</div></article>').join("")||'<p>'+t("No matching series","没有匹配商品")+'</p>';
- grid.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>detail(b.dataset.open,true));
+ grid.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>detail(b.dataset.open,true));if(owner)grid.querySelectorAll(".live-card .live-photo,.live-card .live-image-placeholder").forEach((img,i)=>{img.style.cursor="pointer";img.onclick=()=>detail(items[i].id,true);});
 }
 function detail(id,push){
  const p=data.items.find(s=>s.id===id),dlg=root.querySelector("#liveDialog");if(!p||!dlg)return;
- showId=id;if(push){try{history.replaceState(null,"",urlFor(owner?"owner":"public",id))}catch{}}
+ if(showId!==id){chosenStyle="";chosenSku="";photoUrl="";}showId=id;if(push){try{history.replaceState(null,"",urlFor(owner?"owner":"public",id))}catch{}}
  const media=window.RitaCustomerPresentation,navigation=media?.productNavigation(id,media.gridProductIds(root.querySelector("#liveGrid"),"[data-open]","data-open"),data.items,language);
  const labels={material:t("Material","材质"),dimensions:t("Dimensions","尺寸"),texture:t("Texture","纹理"),finish:t("Finish","工艺"),detailSummary:t("Details","说明")};
  const details=p.details.map(d=>'<div class="live-detail"><b>'+esc(language==="zh"?d.style:en(d.styleEn)||en(d.style)||(d.style==="默认款"?"Standard":"Style"))+'</b>'+Object.keys(labels).filter(k=>language==="zh"?d[k]:en(d[k+"En"])||en(d[k])).map(k=>'<div>'+esc(labels[k])+': '+esc(language==="zh"?d[k]:en(d[k+"En"])||en(d[k]))+'</div>').join("")+'</div>').join("");
+ if(owner){ownerDetail(p,dlg,media,navigation,labels);return;}
  const sku=p.options.map(s=>'<div class="live-sku"><div><b>'+esc((language==="zh"?s.style||"默认款":en(s.styleEn)||en(s.style)||(s.style&&s.style!=="默认款"?"Style":"Standard"))+" · "+t(packName(s),s.pack))+'</b><span>'+esc(specText(s)||t("Unconfirmed","待核实"))+'</span>'+(owner?'<small>'+esc(s.id+' · '+status(s.status))+'</small>'+(s.rawSpec&&s.rawSpec!==s.spec?'<small>'+esc(t("Original SKU specification: ","原 SKU 规格：")+s.rawSpec)+'</small>':"")+(s.reason?'<small>'+esc(s.reason)+'</small>':""):'')+'</div><div><small>'+t("Actual price","实际售价")+'</small><b>'+window.RitaCustomerPresentation.salePriceMarkup(s)+'</b></div><div><small>'+t("Actual stock","实际库存")+'</small><b>'+esc(count(s.stock))+(s.stock===0?' · '+t("Sold out","售罄"):'')+'</b></div></div>').join("");
  dlg.innerHTML='<div class="live-modal-head"><h2>'+esc(name(p))+'</h2><button type="button" id="liveClose" aria-label="'+t("Close","关闭")+'">✕</button></div>'+(navigation?.html||"")+(owner?'<p class="live-muted">'+esc(p.id+" · "+status(p.status))+'</p>':'')+image(p)+(owner?'<details class="live-note"><summary>'+t("Historical references only","旧系列参考（仅历史）")+'</summary><div>'+esc(reference(p))+(legacy.has(p.id)?'<div class="live-muted">'+t("Original page fixed price ","旧商城页面固定价格：")+esc(money(legacy.get(p.id).price))+'</div>':'')+'</div></details>':'')+(owner?'<h3>'+t('MAIN source styles and specifications','MAIN 当前款式与规格')+'</h3><p>'+esc(p.mainStyle||"—")+'</p><p style="overflow-wrap:anywhere">'+esc(p.mainSpec||"—")+'</p>':'')+(details?'<div class="live-details">'+details+'</div>':'')+'<h3>'+t(owner?"Actual SKU rows (including unpublished)":"Available sizes",owner?"真实 SKU（含未上架记录）":"售卖规格")+'</h3><div class="live-sku-list">'+(sku||'<div class="live-note">'+t("No verified public SKU yet. This series remains visible.","尚无已确认的独立 SKU，系列仍然展示。")+'</div>')+'</div><p class="live-muted">'+t("Read only. Orders are disabled in this live-data view.","仅核对数据，本页面不可下单。")+'</p>';
  dlg.querySelector("#liveClose").onclick=()=>dlg.close();dlg.onclose=()=>{showId="";try{history.replaceState(null,"",urlFor(owner?"owner":"public",""))}catch{}};
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;media?.bindProductNavigation(dlg,navigation,next=>detail(next,true));
+}
+// Authenticated owner-only hierarchy: never load unpublished information in public mode.
+function ownerModel(p,media){
+ const key=v=>String(v||"").trim()||"默认款",whole=new Set(["整包","整套","全套","__whole__"]),current=p.options.filter(s=>s.current===true),history=p.options.filter(s=>s.current!==true);
+ const defs=p.styles||[],names=[...new Set([...defs.map(d=>key(d.style)),...(p.details||[]).map(d=>key(d.style)),...current.map(d=>key(d.style))])],named=names.filter(k=>k!=="默认款"&&!whole.has(k));
+ const shared=named.length?current.filter(x=>whole.has(key(x.style))||(!x.style&&x.pack==="整包")):[];
+ const groups=names.filter(k=>!whole.has(k)&&!(k==="默认款"&&named.length&&!current.some(s=>key(s.style)===k&&!shared.includes(s)))).map(k=>{const rows=current.filter(s=>key(s.style)===k&&!shared.includes(s)),def=defs.find(d=>key(d.style)===k),d=(p.details||[]).find(d=>key(d.style)===k);return {key:k,rows,d,def,visual:media?.styleVisual(p.id,k,rows,def?.styleImage||d?.styleImage)}});
+ if(!groups.length)groups.push({key:"默认款",rows:current.filter(s=>!shared.includes(s)),d:(p.details||[])[0]});
+ return {groups,shared,history};
+}
+function ownerDetail(p,dlg,media,navigation,labels){
+ const model=ownerModel(p,media);let g=model.groups.find(g=>g.key===chosenStyle)||model.groups[0];chosenStyle=g.key;
+ const options=[...g.rows,...model.shared];let picked=options.find(s=>s.id===chosenSku)||options[0]||null;chosenSku=picked?.id||"";
+ const old=window.RitaLegacyMedia?.get(p.id),images=media?.gallery(p.id,media.imageURL(p.image),old?.images||[],p.options)||[p.image].filter(Boolean);
+ let i=Math.max(0,images.indexOf(photoUrl));photoUrl=images[i]||"";
+ const styleLabel=g=>language==="zh"?g.key:(en(g.def?.styleEn)||en(g.d?.styleEn)||en(g.key)||"Style")+" · "+g.key;
+ const sale=s=>media?.salePriceMarkup(s)||esc(money(s.price));
+ const state=s=>esc(status(s.status))+(s.publicVisible?" · "+t("Visible to customers","顾客可见"):" · "+t("Not public","顾客不可见"));
+ const specs=s=>'<span>'+esc(t("SKU","SKU 编号")+'：'+s.id)+'</span><span>'+esc(t("Original style","原款式")+'：'+(s.style||"默认款"))+'</span><span>'+esc(t("Package / spec","包装 / 规格")+'：'+s.pack+' · '+(s.spec||"—"))+'</span>'+(s.rawSpec&&s.rawSpec!==s.spec?'<span>'+esc(t("Raw SKU spec","原始 SKU 规格")+'：'+s.rawSpec)+'</span>':'')+(s.saleQuantity!=null?'<span>'+esc(t("Sale quantity / full quantity","售卖量 / 原包装总量")+'：'+s.saleQuantity+' / '+(s.packTotal??'—')+' '+(s.unit||''))+'</span>':'')+(s.weight!=null?'<span>'+esc(t("Weight","重量")+'：'+s.weight+' g')+'</span>':'')+'<span>'+esc(t("Actual stock","实际库存")+'：'+count(s.stock))+'</span><span>'+t("Actual price","实际售价")+'：'+sale(s)+'</span><span>'+state(s)+'</span>'+(s.reason?'<span>'+esc(s.reason)+'</span>':'');
+ const keywords=g.d?Object.keys(labels).filter(k=>g.d[k]).map(k=>'<span>'+esc(labels[k]+"："+(language==="zh"?g.d[k]:en(g.d[k+"En"])||g.d[k]))+'</span>').join(""):"";
+ const gallery=images.length?'<div class="rjn-customer-hero" id="auditHero"><img class="rjn-style-img" src="'+esc(photoUrl)+'" alt="'+esc(name(p))+'"></div><div class="rjn-customer-gallery">'+images.map((src,j)=>'<button type="button" data-audit-photo="'+j+'" class="'+(j===i?"selected":"")+'"><img loading="lazy" src="'+esc(src)+'" alt="'+(j+1)+'"></button>').join("")+'</div>':image(p);
+ const styles='<h3>2 · '+t("Style / original code","二级款式 / 原编号")+'</h3><div class="rjn-customer-style-grid">'+model.groups.map((x,j)=>'<button type="button" data-audit-style="'+j+'" aria-pressed="'+String(x===g)+'">'+(x.visual?'<span class="rjn-visual-frame">'+media.visualMarkup(x.visual,x.key)+'</span>':'')+'<span>'+esc(styleLabel(x))+'</span></button>').join("")+'</div>';
+ const packs='<h3>3 · '+t("Package / SKU","三级规格 / SKU")+'</h3><div class="rjn-customer-pack-grid">'+options.map((s,j)=>'<button type="button" data-audit-pack="'+j+'" aria-pressed="'+String(s===picked)+'"><span class="rjn-pack-label"><b>'+esc(t(packName(s),s.pack))+'</b><small>'+esc(specText(s)||"—")+'</small><small>'+esc(s.id)+'</small></span><span class="rjn-pack-price">'+sale(s)+'</span><small>'+esc(t("Stock ","库存 ")+count(s.stock))+'</small></button>').join("")+'</div>';
+ dlg.innerHTML='<div class="live-modal-head"><h2>'+esc(name(p))+'</h2><button type="button" id="liveClose">✕</button></div>'+(navigation?.html||"")+'<p class="live-muted">1 · '+esc(p.id+" · "+status(p.status))+'</p>'+gallery+styles+'<div class="rjn-customer-keywords">'+keywords+'</div>'+packs+'<div class="live-note audit-facts" role="status">'+(picked?specs(picked):t("No current SKU in this style","当前款式未建立对应 SKU"))+'</div>'+(model.history.length?'<details class="live-note"><summary>'+t("Historical / unmatched SKU","历史 / 未匹配 SKU")+' · '+model.history.length+'</summary>'+model.history.map(s=>'<div class="audit-facts live-sku">'+specs(s)+'</div>').join("")+'</details>':'')+'<details class="live-note"><summary>'+t("Original MAIN data","MAIN 原始款式与规格")+'</summary><p>'+esc(p.mainStyle||"—")+'</p><p>'+esc(p.mainSpec||"—")+'</p></details><p class="live-muted">'+t("Read only · no real orders or stock changes.","仅供店主测试，不下单、不扣库存。")+'</p>';
+ dlg.querySelector("#liveClose").onclick=()=>dlg.close();dlg.onclose=()=>{showId="";chosenStyle="";chosenSku="";photoUrl="";try{history.replaceState(null,"",urlFor("owner",""))}catch{}};
+ function redraw(){const y=dlg.scrollTop;ownerDetail(p,dlg,media,navigation,labels);dlg.scrollTop=y;}
+ dlg.querySelectorAll("[data-audit-style]").forEach(b=>b.onclick=()=>{let x=model.groups[Number(b.dataset.auditStyle)];chosenStyle=x.key;chosenSku="";photoUrl=x.visual?.url||images[0]||"";redraw();});
+ dlg.querySelectorAll("[data-audit-pack]").forEach(b=>b.onclick=()=>{chosenSku=options[Number(b.dataset.auditPack)].id;redraw();});
+ dlg.querySelectorAll("[data-audit-photo]").forEach(b=>b.onclick=()=>{photoUrl=images[Number(b.dataset.auditPhoto)];redraw();});
+ if(!dlg.open)dlg.showModal();media?.bindProductNavigation(dlg,navigation,next=>detail(next,true));
 }
 async function reload(){
  if(loading||document.hidden)return;loading=true;error="";if(!data)draw();
