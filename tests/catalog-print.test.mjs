@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const workerSource=readFileSync(new URL("../surprise-worker.js",import.meta.url),"utf8");
 assert.ok(workerSource.includes("img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com https://lh3.google.com;"));assert.ok(workerSource.includes("connect-src 'self';"));
-import {printRows,filterPrintRows,selectPrintVisual,renderPrintTable,printImageURL,loadThumbs} from "../catalog-print.js";
+import {printRows,filterPrintRows,selectPrintVisual,renderPrintTable,printImageURL,loadThumbs,computePrintLayout,printableWidth} from "../catalog-print.js";
 const urlA="https://drive.google.com/thumbnail?id=1JcK5pAQR2gLFFjy8Mqd-RJeN_JXen9lH&sz=w1200#rjnref=official",urlB="https://drive.google.com/thumbnail?id=11a-bkF4r1beoqPZdCTBjHwmNpdzta0el&sz=w1200#rjnref=official";
 const p={id:"Pack_01_Nature_02",name:"自然素材包",displayNameEn:"Nature Ephemera Packs · 02",brand:"RJN",tab:"craft_pack",sub:"nature",kind:"mixed",style:"020 · 柠檬微光1 | 021 · 柠檬微光2",spec:"020 · 柠檬微光1：整包@13枚 | 021 · 柠檬微光2：整包@25枚",status:"Active",styleDetails:JSON.stringify([{style:"020 · 柠檬微光1",dimensions:"40 mm",material:"混合纸材"},{style:"021 · 柠檬微光2",dimensions:"50 mm",material:"混合纸材"}]),discountPercent:0};
 const s=(id,style,spec,price,image,n)=>({id,parent:p.id,style,pack:"整包",spec,price,stock:6,status:"Active",image,packTotal:n,saleQuantity:n,unit:"枚"});
@@ -26,3 +26,18 @@ const edition={...rows[0],s:{...a,image:"",pack:"整包（新款）"}};assert.eq
 const history={...rows[0],classification:"history",s:{...a,image:""}};assert.equal(selectPrintVisual(history,media),null);assert.equal(filterPrintRows([history],{}).length,0);assert.equal(filterPrintRows([history],{history:true}).length,1);
 const discount=printRows({products:[{...p,discountPercent:10}],skus:[a,b]});assert.match(renderPrintTable(discount,["price"],media),/\$4\.05/);
 console.log("catalog print: exact SKU photos, row filters, dimensions, sale price, mandatory IDs, missing edition and history passed");
+
+const defaultKeys=["photo","parent","sku","name","style","dimensions","pack","price","stock"];
+const allKeys=[...defaultKeys,"status","brand","category","material","weight","english"];
+const long={...rows[0],p:{...p,id:"Molinta_038",name:"卓大王原创新款超长商品名称多材质特种纸可爱复古拼贴手账素材组合便签贴纸"},s:{...a,id:"Molinta_038-N75D13BC53EF9",style:"雾面PET特油和纸测试长款式",pack:"分装",stock:6},spec:"100cm",detail:{dimensions:"45mm",material:"PET"}};
+const realistic=[long,...rows,...rows,...rows];
+for(const paper of ["Letter","A4"])for(const orientation of ["portrait","landscape"])for(const keys of [defaultKeys,allKeys]){
+ const layout=computePrintLayout(realistic,keys,paper,orientation),get=(key)=>layout.columns.find(c=>c.key===key);
+ assert.ok(Math.abs(layout.columns.reduce((n,c)=>n+c.px,0)-layout.available)<.01);
+ assert.ok(layout.widthMm===printableWidth(paper,orientation));
+ assert.ok(get("name").px>get("stock").px);assert.ok(get("sku").px>get("stock").px);assert.ok(get("pack").px<get("name").px);
+ for(const c of layout.columns){for(const lines of c.lines){const result=layout.font(lines,c);assert.ok(result.size>=8.5&&result.size<=12);if(result.wrap)assert.equal(result.size,8.5);}}
+ const h=renderPrintTable(realistic,keys,null,paper,orientation);assert.ok(h.includes("width:"+layout.widthMm+"mm"));assert.ok(h.includes("Molinta_038-N75D13BC53EF9"));assert.ok(h.includes("font-size:8.5pt;white-space:normal"));
+}
+const short=computePrintLayout(rows,["name","price","stock"],"Letter","landscape");assert.equal(short.base,12);assert.equal(short.font(["6"],short.columns.find(c=>c.key==="stock")).wrap,false);
+console.log("adaptive content-aware widths, minimum font, portrait/landscape, and complete long text passed");
