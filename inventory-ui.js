@@ -1,6 +1,6 @@
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-oneclick";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku} from "./inventory-core.js?v=20270101-editions1";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
