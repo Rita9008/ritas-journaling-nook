@@ -346,16 +346,16 @@ async function reloadCatalog({paint=true}={}){
 }
 function refreshVisibleCatalog(force=false){
  if(document.hidden||!["overview","products"].includes(active)||catalogBusy)return;
- if(catalogEditorOpen()){markCatalogDeferred();return;}
+ if(catalogEditorOpen()){const root=$("editPanel");if(typeof root?.refreshFromSheet==="function")void root.refreshFromSheet(false);else markCatalogDeferred();return;}
  if(force===true||catalogNeedsRefresh||Date.now()-catalogReadAt>1500)void reloadCatalog();
 }
 window.addEventListener("focus",()=>refreshVisibleCatalog());
 window.addEventListener("pageshow",()=>refreshVisibleCatalog());
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshVisibleCatalog();});
-setInterval(()=>{if(!catalogEditorOpen())refreshVisibleCatalog(true);},15000);
+setInterval(()=>refreshVisibleCatalog(true),15000);
 function closeCatalogEditor(root){
  const id=root?.catalogEditId;
- if(root){root.hidden=true;root.optionEditorToken=null;}
+ if(root){root.hidden=true;root.optionEditorToken=null;root.refreshFromSheet=null;}
  if(id&&productListRenderer)productListRenderer({returnFrom:id,next:false});
  if(catalogNeedsRefresh)void reloadCatalog();
 }
@@ -489,12 +489,12 @@ if(active==="products"){
    if(returnFrom&&anchor)requestAnimationFrame(()=>{if(productResults.isConnected&&!catalogEditorOpen()){restore(anchor);remember(anchor);}});
  };
  productListRenderer=render;
- $("query").oninput=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("view").onchange=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("refreshCatalog").onclick=()=>void reloadCatalog();$("manageDiscount").onclick=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}page("marketing")};
+ $("query").oninput=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("view").onchange=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex=1;pendingAnchor=null;render({reset:true})};$("refreshCatalog").onclick=()=>{const editor=$("editPanel");if(catalogEditorOpen()&&typeof editor?.refreshFromSheet==="function")void editor.refreshFromSheet(true);else void reloadCatalog();};$("manageDiscount").onclick=()=>{if(catalogEditorOpen()){markCatalogDeferred();return;}page("marketing")};
  $("results").onchange=e=>{const size=e.target.closest("[data-page-size]");if(size){if(catalogEditorOpen()){markCatalogDeferred();return;}pageSize=Number(size.value)||50;pageIndex=1;pendingAnchor=null;render({reset:true});}};
  $("results").onclick=e=>{const step=e.target.closest("[data-page-step]");if(step&&!step.disabled){if(catalogEditorOpen()){markCatalogDeferred();return;}pageIndex+=Number(step.dataset.pageStep);pendingAnchor=null;render({reset:true});$("results").scrollIntoView({block:"start",behavior:"auto"});return;}const b=e.target.closest("[data-edit],[data-sync]");if(!b||!catalogLive||catalogBusy)return;const sku=$("view").value==="sku",id=b.dataset.edit||b.dataset.sync;if(id)void openFreshCatalogProduct(id,sku,render,!!b.dataset.sync);};render();if(catalogLive&&Date.now()-catalogReadAt>1500)setTimeout(()=>refreshVisibleCatalog(),0);
- import("/inventory-core.js?v=20270101-sheetread1").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;listingState=m.seriesListingState;publicSku=m.isPublicSku;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
+ import("/inventory-core.js?v=20270101-sheetread2").then(m=>{if(!productResults.isConnected)return;if(typeof m.partitionInventorySkus!=="function")throw Error("库存分类无法加载");stockPartition=m.partitionInventorySkus;listingState=m.seriesListingState;publicSku=m.isPublicSku;if($("editPanel").hidden)render();}).catch(()=>{if(!productResults.isConnected)return;stockPartitionFailed=true;if($("editPanel").hidden)render();});
  }
-if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-sheetread1").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
+if(active==="stock"){const root=$("inventoryWorkspace"),focus=inventoryFocus;inventoryFocus="";import("/inventory-ui.js?v=20270101-sheetread2").then(m=>{if(root.isConnected)m.mountInventory(root,focus)}).catch(()=>{if(root.isConnected)root.textContent="库存工具加载失败，请刷新。";});}
 if(active==="price"){
  let price=null,manualRate=false;const node=$("studioConfigStatus"),type=$("ptype");
  const calc=()=>{
@@ -526,7 +526,7 @@ if(active==="finance"){$("csv").onchange=async()=>{const f=$("csv").files[0];if(
 if(active==="settings")$("install2").onclick=install;}
 async function editProduct(x,sku,render){
  if(!sku)return editMainOptions(x,render);
- $("editPanel").optionEditorToken=null;
+ $("editPanel").optionEditorToken=null;$("editPanel").refreshFromSheet=null;
  const root=$("editPanel"), fields=sku?[["priceOverride","手动售价 CAD","number"],["weight","手动录入重量 g（单项覆盖）","number"]]:[["name","商品名称","text"],["style","款式","text"],["spec","售卖规格","textarea"],["status","状态","select"]];
  const choices=sku?["Draft","Active","Hidden"]:["Active","Pending","Hidden"];
  root.innerHTML='<h2>编辑 '+esc(x.id)+'</h2><p class="admin-help">'+(sku?'手动价优先；库存和上架在库存工具维护。':'保存自动同步 SKU，不覆盖独立库存。')+'</p><div class="fields">'+fields.map(([k,label,type])=>'<label>'+esc(label)+(type==="select"?'<select id="edit-'+k+'">'+(choices.includes(x[k])?'':'<option value="">未设置</option>')+choices.map(v=>'<option'+(v===x[k]?' selected':'')+'>'+v+'</option>').join('')+'</select>':type==="textarea"?'<textarea id="edit-'+k+'" rows="4">'+esc(x[k])+'</textarea>':'<input id="edit-'+k+'" type="'+type+'" '+(type==="number"?'min="0" step="'+(k==="stock"?'1':'any')+'"':'')+' value="'+esc(x[k])+'">')+'</label>').join('')+'</div><div class="actions"><button id="saveEdit" class="primary">保存到 Google Sheets</button><button id="editGoInventory" type="button">库存 / 上下架</button><button id="cancelEdit">取消</button></div><p id="editStatus" class="muted" role="status"></p>';
@@ -630,12 +630,14 @@ function openSkuSyncPanel(product,render){
  root.scrollIntoView({block:"nearest"});void preflight();
 }
 
-async function editMainOptions(x,render){
- const root=$("editPanel");root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
+async function editMainOptions(x,render,{restoreY=null}={}){
+ const root=$("editPanel");root.refreshFromSheet=null;root.hidden=false;root.innerHTML='<p class="muted">正在打开款式与规格编辑器…</p>';
  const token=Symbol("optionEditor");root.optionEditorToken=token;
- let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20270101-sheetread1"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20270101-sheetsprice1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
+ let model,detailModel,pricingModel;try{[model,detailModel,pricingModel]=await Promise.all([import("/catalog-options.js?v=20270101-sheetread2"),import("/style-details.js?v=20261231-details2"),import("/catalog-pricing.js?v=20270101-sheetsprice1")]);}catch{if(root.optionEditorToken===token)root.innerHTML='<div class="note">规格编辑器暂时无法加载，请刷新管理页面后再试。</div>';return;}
  if(active!=="products"||$("editPanel")!==root||root.optionEditorToken!==token||root.hidden)return;
  const existing=SNAP.skus.filter(s=>s.parent===x.id),initial=model.reconcileMainOptions(x,existing);
+ const editorKey=c=>JSON.stringify([c.products.find(p=>p.id===x.id),c.skus.filter(s=>s.parent===x.id),c.pricingConfig,c.reviewSuggestions?.filter(r=>r.parentId===x.id),c.detailsReady,c.pricingReady,c.weightReady]);
+ const openedKey=editorKey(SNAP);
  let draft=copyDraft(initial);
  let confirmed=[],detailError="";try{confirmed=detailModel.parseDetails(x.styleDetails||"")}catch(e){detailError=e.message;}
  const detailKeys=Object.keys(detailModel.DETAIL_FIELDS);
@@ -668,11 +670,11 @@ async function editMainOptions(x,render){
  function sourceText(value){const s=String(value||"").trim();return /^https:\/\/[^<>\s]+$/i.test(s)?'<a href="'+esc(s)+'" target="_blank" rel="noopener noreferrer">查看来源 ↗</a>':esc(s||"未附来源");}
  root.innerHTML='<h2>编辑 '+esc(x.id)+'</h2><p class="admin-help">系列 → 款式／颜色／材质 → 分装、整件规格。直接填框。</p>'+
   '<div class="fields"><label>原商品名称 / 文件名<input id="edit-name" value="'+esc(x.name)+'" maxlength="1000"></label><label>English 商品名<input id="edit-displayNameEn" value="'+esc(x.displayNameEn||"")+'" maxlength="180" placeholder="e.g. Mixed Specialty Paper Memo Pad" '+(!SNAP.englishReady?"disabled":"")+'></label><label>主链接状态<select id="edit-status">'+(statusChoices.includes(x.status)?'':'<option value="">未设置</option>')+statusChoices.map(v=>'<option value="'+esc(v)+'"'+(v===x.status?' selected':'')+'>'+esc({Active:"启用",Hidden:"隐藏",Draft:"草稿",Pending:"待审核"}[v]||v)+'</option>').join('')+'</select><small class="admin-help">启用目录；实际商城上架由独立 SKU 决定。</small></label></div>'+(!SNAP.englishReady?'<p class="muted">英文名称列尚未就绪；仍可正常保存其他资料。</p>':!x.displayNameEn?'<p class="admin-help">英文名可暂留空，原文件名保留。</p>':'')+
-  '<section class="option-editor"><div class="row"><h3 style="flex:1;margin:0">款式与规格</h3><span class="tag" id="optionCount"></span></div>'+
+  '<section class="option-editor"><div class="row"><h3 style="flex:1;margin:0">款式与规格</h3><button type="button" id="reloadCurrentSku" title="仅重新读取当前商品的最新表格资料">刷新 SKU 表</button><span class="tag" id="optionCount"></span></div>'+
   '<p class="admin-help">不同材质及颜色各建一款；只有一款可用默认款。</p>'+
   (initial.warning&&!autoResearchDraft?'<div class="note">'+esc(initial.warning)+'</div>':'')+
   (detailError?'<div class="note">'+esc(detailError)+'；本次不覆盖详情。</div>':!SNAP.detailsReady?'<div class="note">详情列未就绪，暂不支持保存二级详情。</div>':'')+
-  (reviews.length?'<details class="option-research" '+(autoResearchDraft?'':'open')+'><summary>资料研究建议 · '+reviews.length+' 条（未核实）'+(autoResearchDraft?' · 已自动载入草稿':'')+'</summary><p class="admin-help">研究建议只载入草稿，不写表格、不移植旧库存售价。</p><small class="muted">仅保留实际采购款式，未购款请删除。</small>'+(autoResearchDraft?'<div class="note">已自动展开 '+draft.rows.length+' 个研究款式草稿（尚未保存、未核实是否全部采购）。确认保留需要的款式后保存即可。原默认 SKU 保留。</div>':"")+(reviewMergeError?'<div class="note">'+esc(reviewMergeError)+'</div>':"")+'<div class="actions"><button id="loadReview" class="primary" type="button">一键载入研究款式、规格与详情</button><button id="loadDetailReview" type="button">只补现有款详情（不新增）</button></div><p id="researchLoadStatus" role="status" aria-live="polite" class="muted"></p><div class="option-research-list">'+reviews.map(r=>'<article class="option-evidence"><b>'+esc(r.style||"默认款")+'</b> <span class="tag pending">'+esc(r.reviewStatus||"待核实")+'</span><p>分装：'+esc(r.sampleSpec||"待核实")+' · '+esc(r.fullPackage||"整件")+'：'+esc(r.fullSpec||"待核实")+'</p><p>'+sourceText(r.evidence)+'</p><small>'+esc(r.reviewNote||"")+'</small><p>'+detailKeys.filter(k=>r[k]).map(k=>esc(detailModel.DETAIL_FIELDS[k]+": "+r[k])).join(" · ")+'</p>'+(r.detailEvidence?'<p>详情来源：'+sourceText(r.detailEvidence)+'</p>':"")+(r.priceRmb?'<p>人民币价格：'+esc(r.priceRmb)+' 元 · '+esc(r.priceKind==="purchase"?"采购证据待人工核对":"参考价（不用于自动计算售价）")+' · '+sourceText(r.priceEvidence)+'</p>':"")+'</article>').join("")+'</div></details>':
+  (reviews.length?'<details class="option-research" '+(autoResearchDraft||existing.some(s=>s.status==="Active")?'':'open')+'><summary>资料研究建议 · '+reviews.length+' 条（未核实）'+(autoResearchDraft?' · 已自动载入草稿':'')+'</summary><p class="admin-help">研究建议只载入草稿，不写表格、不移植旧库存售价。</p><small class="muted">仅保留实际采购款式，未购款请删除。</small>'+(autoResearchDraft?'<div class="note">已自动展开 '+draft.rows.length+' 个研究款式草稿（尚未保存、未核实是否全部采购）。确认保留需要的款式后保存即可。原默认 SKU 保留。</div>':"")+(reviewMergeError?'<div class="note">'+esc(reviewMergeError)+'</div>':"")+'<div class="actions"><button id="loadReview" class="primary" type="button">一键载入研究款式、规格与详情</button><button id="loadDetailReview" type="button">只补现有款详情（不新增）</button></div><p id="researchLoadStatus" role="status" aria-live="polite" class="muted"></p><div class="option-research-list">'+reviews.map(r=>'<article class="option-evidence"><b>'+esc(r.style||"默认款")+'</b> <span class="tag pending">'+esc(r.reviewStatus||"待核实")+'</span><p>分装：'+esc(r.sampleSpec||"待核实")+' · '+esc(r.fullPackage||"整件")+'：'+esc(r.fullSpec||"待核实")+'</p><p>'+sourceText(r.evidence)+'</p><small>'+esc(r.reviewNote||"")+'</small><p>'+detailKeys.filter(k=>r[k]).map(k=>esc(detailModel.DETAIL_FIELDS[k]+": "+r[k])).join(" · ")+'</p>'+(r.detailEvidence?'<p>详情来源：'+sourceText(r.detailEvidence)+'</p>':"")+(r.priceRmb?'<p>人民币价格：'+esc(r.priceRmb)+' 元 · '+esc(r.priceKind==="purchase"?"采购证据待人工核对":"参考价（不用于自动计算售价）")+' · '+sourceText(r.priceEvidence)+'</p>':"")+'</article>').join("")+'</div></details>':
    '<p class="muted">'+esc(SNAP.reviewAvailable?"该商品暂无待核实研究建议。":(SNAP.reviewMessage||"研究建议暂未读取；可直接手动填写。"))+'</p>')+
   '<div id="optionRows"></div><div id="sharedWhole" hidden></div><div class="actions"><button id="addOption" type="button">＋ 添加二级款式</button><button id="undoOptions" type="button">撤销草稿 / 恢复原始规格</button></div>'+
   '<p class="admin-help">规格可填 100cm、8枚、5m、30枚等；未知留空待核实。</p>'+
@@ -694,7 +696,7 @@ async function editMainOptions(x,render){
  function renderRows(){
   $("optionRows").innerHTML=draft.rows.map((r,i)=>'<article class="option-card" data-option-row="'+i+'"><div class="option-card-head"><strong>款式 '+(i+1)+'</strong><button type="button" data-remove-option="'+i+'"'+(draft.rows.length===1?" disabled":"")+'>删除此款式</button></div>'+
    '<label class="block">款式／材质／颜色<input data-style maxlength="120" placeholder="默认款、和纸、红色 PET …" value="'+esc(r.style||"")+'"></label>'+
-   '<div class="option-size-box"><p class="muted">'+(()=>{const c=detailModel.matchResearchDetail(reviews,r.style,draft.rows.map(q=>q.style));if(!c)return "";const diffs=[["分装",r.sampleSpec,c.sampleSpec],["整件类型",r.fullPackage,c.fullPackage],["整件",r.fullSpec,c.fullSpec],...detailKeys.map(k=>[detailModel.DETAIL_FIELDS[k],r[k],c[k]])].filter(([,old,v])=>old&&v&&old!==v);return diffs.length?"建议复核（已录入值保留）："+esc(diffs.map(([k,old,v])=>k+" 当前 "+old+" / 研究 "+v).join("；")):""})()+'</p><h3>二级 · 商品详情（保存后顾客可查看）</h3><div class="fields">'+detailKeys.map(k=>'<label>'+esc(detailModel.DETAIL_FIELDS[k])+'<input data-detail-field="'+k+'" maxlength="'+(k==="detailSummary"?500:150)+'" value="'+esc(r[k]||"")+'" '+(!SNAP.detailsReady||detailError?"disabled":"")+'></label>').join("")+'</div></div>'+
+   '<div class="option-size-box"><p class="muted admin-help">'+(()=>{const c=detailModel.matchResearchDetail(reviews,r.style,draft.rows.map(q=>q.style));if(!c)return "";const hasSavedSpec=existing.some(s=>styleKey(s.style)===styleKey(r.style)&&model.knownResearchValue(s.spec));const diffs=[...(!hasSavedSpec?[["分装",r.sampleSpec,c.sampleSpec],["整件类型",r.fullPackage,c.fullPackage],["整件",r.fullSpec,c.fullSpec]]:[]),...detailKeys.map(k=>[detailModel.DETAIL_FIELDS[k],r[k],c[k]])].filter(([,old,v])=>old&&v&&old!==v);return diffs.length?"建议复核（已录入值保留）："+esc(diffs.map(([k,old,v])=>k+" 当前 "+old+" / 研究 "+v).join("；")):""})()+'</p><h3>二级 · 商品详情（保存后顾客可查看）</h3><div class="fields">'+detailKeys.map(k=>'<label>'+esc(detailModel.DETAIL_FIELDS[k])+'<input data-detail-field="'+k+'" maxlength="'+(k==="detailSummary"?500:150)+'" value="'+esc(r[k]||"")+'" '+(!SNAP.detailsReady||detailError?"disabled":"")+'></label>').join("")+'</div></div>'+
    '<div class="option-size-fields"><div class="option-size-box"><h3>三级 · 分装</h3>'+(draft.mode==="standard"?'<label class="sale-option-toggle"><input type="checkbox" data-sample-enabled '+(r.sampleEnabled!==false?'checked':'')+'> 售卖分装</label>':'')+'<div data-sample-fields '+(r.sampleEnabled===false&&draft.mode==="standard"?'hidden':'')+'><label>分装规格 / 数量<input data-sample maxlength="300" placeholder="100cm / 8枚 / 1枚" value="'+esc(specVal(r.sampleSpec)||"")+'"></label></div></div>'+
     (draft.mode==="standard"?'<div class="option-size-box"><h3>三级 · 全新整件</h3><label class="sale-option-toggle"><input type="checkbox" data-full-enabled '+(r.fullEnabled!==false?'checked':'')+'> 售卖整件</label><div data-full-fields '+(r.fullEnabled===false?'hidden':'')+'><label>整件类型<select data-full-package>'+packSelect(r.fullPackage)+'</select></label><label>整件规格 / 总量<input data-full maxlength="300" placeholder="5m / 90枚 / 30张 / 1张" value="'+esc(specVal(r.fullSpec)||"")+'"></label></div></div>':
      '<div class="option-size-box"><h3>整件与其他款式共用</h3><p class="admin-help">此款独立分装，共用整包。</p></div>')+'</div></article>').join("");
@@ -958,6 +960,25 @@ async function editMainOptions(x,render){
   }catch(e){showResearchStatus("未能载入建议："+e.message);}
  };
  const syncEditorDirty=()=>{readForm();return [$("edit-name").value!==x.name,$("edit-displayNameEn")?.value!==(x.displayNameEn||""),$("edit-status").value!==x.status,fingerprint(draft)!==baseFingerprint,detailFingerprint()!==initialDetailFingerprint,[...states.values()].some(dirty),!!$("confirmRebuild")?.checked,!!$("normalizeLegacy")?.checked].some(Boolean);};$("preflightSku").onclick=()=>{if(syncEditorDirty()){$("editStatus").textContent="请直接点击保存并同步 SKU，保留当前未保存输入。";return;}repairSavedSku(x,render);};$("advancedSku").onclick=()=>{if(syncEditorDirty()){$("editStatus").textContent="请先保存当前商品资料与价格。";return;}openSkuSyncPanel(x,render);};
+ // Automatic pricing/weight suggestions are not user-entered drafts. They
+ // must not block a read-only refresh of a form the owner hasn't edited.
+ const ownerDraftDirty=()=>{readForm();return [$("edit-name").value!==x.name,$("edit-displayNameEn")?.value!==(x.displayNameEn||""),$("edit-status").value!==x.status,fingerprint(draft)!==baseFingerprint,detailFingerprint()!==initialDetailFingerprint,[...states.values()].some(st=>st.apply||st.discard||st.userEdited&&dirty(st)),!!$("confirmRebuild")?.checked,!!$("normalizeLegacy")?.checked].some(Boolean);};
+ let editorRefreshing=false;
+ root.refreshFromSheet=async(interactive=false)=>{
+  if(editorRefreshing||catalogBusy||root.hidden||root.optionEditorToken!==token||!root.isConnected)return;
+  if(ownerDraftDirty()){markCatalogDeferred();if(interactive)$("editStatus").textContent="当前有未保存输入；为保留它们，请先保存或取消，再读取最新 SKU 表。";return;}
+  if(!interactive&&root.contains(document.activeElement)&&document.activeElement?.matches("input,select,textarea"))return;
+  editorRefreshing=true;const button=$("reloadCurrentSku");if(interactive&&button){button.disabled=true;button.textContent="读取中…";}
+  try{
+   const fresh=await catalogRequest();if(!Array.isArray(fresh.products)||!Array.isArray(fresh.skus))throw Error("表格数据格式异常");
+   if(root.hidden||root.optionEditorToken!==token||!root.isConnected||catalogBusy||ownerDraftDirty())return;
+   const product=fresh.products.find(p=>p.id===x.id);if(!product)throw Error("当前商品已从表格移除");
+   const changed=editorKey(fresh)!==openedKey;SNAP=fresh;catalogLive=true;catalogError="";catalogReadAt=Date.now();catalogNeedsRefresh=false;const box=$("catalogState");if(box)box.textContent=catalogLabel();
+   if(changed||interactive){const y=window.scrollY;await editMainOptions(product,render,{restoreY:y});const notice=$("editStatus");if(notice&&interactive)notice.textContent="已读取最新 SKU；未写入表格。";}
+  }catch(e){if(interactive&&$("editStatus"))$("editStatus").textContent="未读到最新表格："+e.message;}
+  finally{editorRefreshing=false;if(button?.isConnected){button.disabled=false;button.textContent="刷新 SKU 表";}}
+ };
+ $("reloadCurrentSku").onclick=()=>void root.refreshFromSheet(true);
  $("cancelEdit").onclick=()=>{closeCatalogEditor(root);};
  $("saveEdit").onclick=async()=>{
   if(!catalogLive||catalogBusy)return;readForm();const changes={},expected={},msg=$("editStatus");
@@ -978,7 +999,7 @@ async function editMainOptions(x,render){
  };
  renderRows();
  const configStatus=$("editorConfigStatus");configStatus.onConfigChange=()=>{if(!configStatus.isConnected||root.hidden||root.optionEditorToken!==token)return;configStatus.textContent=pricingConfigLabel();const opts=planned();root.querySelectorAll("[data-price-row]").forEach(node=>{const o=opts[+node.dataset.priceRow],s=o&&states.get(priceKey(o));if(s)updatePriceResult(node,s);});};
- $("editorRefreshRate").onclick=()=>void refreshLivePricing();void refreshLivePricing();root.scrollIntoView({block:"nearest"});
+ $("editorRefreshRate").onclick=()=>void refreshLivePricing();void refreshLivePricing();if(restoreY===null)root.scrollIntoView({block:"nearest"});else window.scrollTo({top:restoreY,behavior:"instant"});
 }
 function drawImage(){if(!imageBitmap||!$("canvas"))return;const im=imageBitmap,cv=$("canvas"),max=Math.max(1,Math.min(4000,Math.floor(+$("imgWidth").value||1200)));let sw=im.naturalWidth,sh=im.naturalHeight,sx=0,sy=0;if($("crop").value==="square"){const size=Math.min(sw,sh);sx=(sw-size)/2;sy=(sh-size)/2;sw=sh=size;}const scale=Math.min(1,max/Math.max(sw,sh));cv.width=Math.max(1,Math.round(sw*scale));cv.height=Math.max(1,Math.round(sh*scale));const ctx=cv.getContext("2d");if($("bg").value==="white"||$("format").value==="image/jpeg"){ctx.fillStyle="white";ctx.fillRect(0,0,cv.width,cv.height)}ctx.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);if($("bg").value==="remove"&&$("format").value!=="image/jpeg"){const pixels=ctx.getImageData(0,0,cv.width,cv.height);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data;if(Math.min(a[i],a[i+1],a[i+2])>240&&Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])<12)a[i+3]=0}ctx.putImageData(pixels,0,0);}const w=$("watermark").value.trim();if(w){const fs=Math.max(11,Math.round(cv.width*.025));ctx.font="600 "+fs+"px sans-serif";ctx.textAlign="right";ctx.textBaseline="bottom";ctx.strokeStyle="#ffffffaa";ctx.lineWidth=3;ctx.strokeText(w,cv.width-10,cv.height-10,cv.width-20);ctx.fillStyle="#284b3b";ctx.fillText(w,cv.width-10,cv.height-10,cv.width-20)}$("imgStatus").textContent=cv.width+" × "+cv.height+" px · 本地预览完成";$("downloadImg").disabled=false;}
 function parseCSV(text,sep){text=text.replace(/^\uFEFF/,"");let rows=[],row=[],field="",quoted=false,started=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else quoted=false}else field+=c;}else if(c==='"'&&!started){quoted=true;started=true}else if(c===sep){row.push(field);field="";started=false}else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(field);rows.push(row);row=[];field="";started=false}else{field+=c;started=true}}if(quoted)throw Error("CSV 引号未闭合");if(row.length||field||started){row.push(field);rows.push(row)}return rows;}
