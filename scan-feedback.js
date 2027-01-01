@@ -1,0 +1,75 @@
+// Local scan feedback: no audio assets, network data, or automatic microphone/camera access.
+const KEY="ritaScanSoundV1";
+export function createScanAudio({Context,storage}={}){
+ let enabled=true,context=null,resuming=null,nextTime=0;
+ try{enabled=storage?.getItem(KEY)!=="off";}catch{}
+ const api={get enabled(){return enabled;},get unlocked(){return context?.state==="running";},
+  async unlock(){if(!enabled||!Context)return false;try{if(!context||context.state==="closed")context=new Context();if(context.state==="running")return true;if(!resuming)resuming=Promise.resolve(context.resume()).then(()=>context.state==="running").catch(()=>false).finally(()=>{resuming=null;});return await resuming;}catch{return false;}},
+  setEnabled(v){enabled=!!v;try{storage?.setItem(KEY,enabled?"on":"off");}catch{}return enabled;},
+  async cue(success){if(!enabled||!context)return false;try{if(context.state!=="running"&&!(resuming&&await resuming))return false;const start=Math.max(context.currentTime+.015,Math.min(nextTime,context.currentTime+.5));
+   const tones=success?[[0,1000,.10]]:[[0,550,.085],[.145,450,.09]];nextTime=start+(success?.13:.27);
+   for(const [offset,freq,duration] of tones){const at=start+offset,o=context.createOscillator(),g=context.createGain();o.type="sine";o.frequency.setValueAtTime(freq,at);g.gain.setValueAtTime(.001,at);g.gain.linearRampToValueAtTime(.2,at+.008);g.gain.exponentialRampToValueAtTime(.001,at+duration);o.connect(g);g.connect(context.destination);o.start(at);o.stop(at+duration+.005);o.onended=()=>{try{o.disconnect();g.disconnect();}catch{}};}
+   return true;}catch{return false;}
+ }};
+ return api;
+}
+const safeStorage=()=>{try{return globalThis.localStorage}catch{return undefined}};
+const sound=createScanAudio({Context:globalThis.AudioContext||globalThis.webkitAudioContext,storage:safeStorage()});
+export const scanCue=ok=>sound.cue(ok);
+export function armScanSound(){return sound.unlock();}
+const soundButtons=new Set();let attempted=false;
+export function bindScanSound(button,gestureTarget){
+ if(!button)return;
+ function label(){button.textContent=!sound.enabled?"扫码音：关":sound.unlocked?"扫码音：开":attempted?"扫码音：开（音频不可用）":"开启扫码音";button.setAttribute("aria-pressed",String(sound.enabled));}
+ soundButtons.add({button,label});const labels=()=>{for(const item of soundButtons){if(!item.button.isConnected)soundButtons.delete(item);else item.label();}};label();
+ button.onclick=async()=>{if(!sound.enabled){sound.setEnabled(true);attempted=true;await sound.unlock();await sound.cue(true);}else if(!sound.unlocked&&!attempted){attempted=true;await sound.unlock();await sound.cue(true);}else sound.setEnabled(false);labels();};
+ const unlock=()=>{if(sound.enabled)void sound.unlock().then(labels);};
+ // Tapping into an input or using a physical keyboard is an intentional gesture.
+ if(gestureTarget){gestureTarget.addEventListener("pointerdown",unlock,{passive:true});gestureTarget.addEventListener("keydown",unlock);}
+}
+export function createCameraGate({releaseMs=650,repeatMs=550}={}){
+ let code="",seen=0,first=0,notified=false,accepted=false;
+ return {clear(){code="";seen=first=0;notified=accepted=false;},observe(value,now){const v=String(value||"").trim();if(!v){if(code&&now-seen>=releaseMs)this.clear();return "none";}
+   if(v!==code||now-seen>=releaseMs){code=v;first=seen=now;notified=false;accepted=false;return "accept";}
+   seen=now;if(accepted&&!notified&&now-first>=repeatMs){notified=true;return "duplicate";}return "none";
+  },markAccepted(ok){accepted=!!ok;}};
+}
+let decoderPromise=null;
+function loadJsQr(){
+ if(typeof globalThis.jsQR==="function")return Promise.resolve(globalThis.jsQR);
+ if(decoderPromise)return decoderPromise;
+ decoderPromise=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/vendor/jsQR.js?v=1.4.0";script.onload=()=>typeof globalThis.jsQR==="function"?resolve(globalThis.jsQR):reject(Error("二维码解码器未载入"));script.onerror=()=>reject(Error("二维码解码器载入失败"));document.head.append(script);}).catch(e=>{decoderPromise=null;throw e;});return decoderPromise;
+}
+let cameraStyle=null;
+export function bindQrCamera({button,video,status,onScan,onDuplicate,onError}){
+ if(!button||!video)return ()=>{};
+ if(!cameraStyle){cameraStyle=document.createElement("style");cameraStyle.textContent=".scan-camera-status video{display:block;width:min(100%,420px);max-height:260px;object-fit:contain;background:#111;border-radius:8px;margin:6px 0}.scan-camera-status video[hidden]{display:none!important}.scan-camera-status small{display:block;font-size:12px;overflow-wrap:anywhere}.scan-camera-status small:empty{display:none}";document.head.append(cameraStyle);}
+ let stream=null,token=0,running=false,timer=0,observer=null,gate=createCameraGate();
+ const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
+ const state=text=>{if(status)status.textContent=text;};
+ function stop(){token++;running=false;clearTimeout(timer);timer=0;for(const track of stream?.getTracks()||[])track.stop();stream=null;video.srcObject=null;video.hidden=true;button.textContent="相机扫码";button.disabled=false;gate.clear();}
+ function error(text){state(text);void sound.cue(false);if(onError)onError(text);}
+ async function start(){if(running){stop();state("相机已停止，仍可手工扫码。");return;}void sound.unlock();const mine=++token;running=true;button.textContent="停止相机";state("等待相机授权…");video.hidden=false;
+  try{if(!navigator.mediaDevices?.getUserMedia)throw Error("此浏览器未提供相机权限，请在 HTTPS Safari 中打开");
+   // Permission is requested synchronously from this explicit button action.
+   const requested=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:960},height:{ideal:720}}});
+   if(mine!==token||!button.isConnected){for(const tr of requested.getTracks())tr.stop();return;}stream=requested;video.srcObject=stream;video.muted=true;video.playsInline=true;await video.play();
+   let detector=null,decode=null;try{if(typeof BarcodeDetector==="function"){const formats=await BarcodeDetector.getSupportedFormats();if(formats.includes("qr_code"))detector=new BarcodeDetector({formats:["qr_code"]});}}catch{}
+   if(!detector)decode=await loadJsQr();if(mine!==token)return;
+   state("将二维码放入画面；同一件移开后可再次扫码。");
+   async function frame(){if(mine!==token||!running)return;if(!button.isConnected||button.closest("[hidden]")||document.hidden){stop();return;}let raw="";
+    try{if(video.readyState>=2&&video.videoWidth){if(detector){const result=await detector.detect(video);raw=result[0]?.rawValue||"";}else{const ratio=Math.min(1,560/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.max(1,Math.round(video.videoWidth*ratio));canvas.height=Math.max(1,Math.round(video.videoHeight*ratio));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=decode(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}}}
+    catch(e){if(mine!==token)return;stop();error("相机扫码失败："+e.message);return;}
+    if(mine!==token)return;
+    const outcome=gate.observe(raw,performance.now());if(outcome==="accept"){try{const ok=onScan(raw);gate.markAccepted(ok===true);state(ok===true?"扫码成功，移开二维码后可继续。":"未加入，请核对 SKU 或选择具体款式。");}catch(e){gate.markAccepted(false);error("扫码处理失败："+e.message);}}
+    else if(outcome==="duplicate"){state("同一码重复停留，请移开后再扫。");if(onDuplicate)onDuplicate();void sound.cue(false);}
+    timer=setTimeout(frame,140);
+   }void frame();
+  }catch(e){if(mine!==token)return;stop();error("无法开启相机："+(e.message||"请核对浏览器权限"));}
+ }
+ button.onclick=start;video.hidden=true;
+ const hide=()=>{if(document.hidden&&running)stop();};document.addEventListener("visibilitychange",hide);
+ observer=new MutationObserver(()=>{if(!button.isConnected){stop();observer.disconnect();document.removeEventListener("visibilitychange",hide);}else if(running&&button.closest("[hidden]"))stop();});
+ observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+ return ()=>{stop();observer?.disconnect();document.removeEventListener("visibilitychange",hide);};
+}
