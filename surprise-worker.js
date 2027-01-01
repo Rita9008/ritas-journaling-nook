@@ -1,7 +1,8 @@
+import {testOrderRoute,testOrdersStorage,testOrdersAlarm} from "./test-orders.js";
 import { catalogImage } from "./catalog-media.js";
 import { themeStorage, themesRoute, publicThemePage, ownerThemePreview } from "./theme-settings.js";
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute, readTestOrderCatalog } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -15,6 +16,7 @@ export class SurpriseQuota extends DurableObject {
    const run=()=>url.pathname==="/api/admin/catalog"?studioCatalog(request,this.env,url):inventoryRoute(request,this.env,url);
    const task=(this.writerTail||Promise.resolve()).then(run,run);this.writerTail=task.catch(()=>{});return task;
   }
+  if(url.pathname.startsWith("/internal/test-orders/"))return testOrdersStorage(this.ctx,request,()=>readTestOrderCatalog(this.env));
   if(url.pathname.startsWith("/themes/"))return themeStorage(this.ctx,request);
   if(url.pathname.startsWith("/campaign/"))return campaignStorage(this.ctx,request);
   const now=Date.now(), consume=request.method==="POST";
@@ -28,7 +30,7 @@ export class SurpriseQuota extends DurableObject {
   if(consume&&result.allowed)await this.ctx.storage.setAlarm(result.resetAt);
   return json(result,consume&&!result.allowed?429:200);
  }
- async alarm(){const row=this.sql.exec("SELECT reset_at FROM quota WHERE id=1").toArray()[0];if(row&&row.reset_at<=Date.now())this.sql.exec("DELETE FROM quota");else if(row)await this.ctx.storage.setAlarm(row.reset_at);}
+ async alarm(){if(await testOrdersAlarm(this.ctx))return;const row=this.sql.exec("SELECT reset_at FROM quota WHERE id=1").toArray()[0];if(row&&row.reset_at<=Date.now())this.sql.exec("DELETE FROM quota");else if(row)await this.ctx.storage.setAlarm(row.reset_at);}
 }
 
 // Admin routes fail closed until Cloudflare Access settings are supplied.
@@ -60,6 +62,7 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/test-orders")return testOrderRoute(request,env,true);
  if(url.pathname==="/api/admin/themes")return themesRoute(request,env,url,true);
  if(url.pathname==="/admin/theme-preview"||url.pathname==="/admin/theme-preview/")return ownerThemePreview(request,env,url);
  if(url.pathname==="/api/admin/catalog-live")return storeCatalogLive(request,env,true);
@@ -80,6 +83,7 @@ async function handleAdmin(request,env,url){
 
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
+ if(url.pathname==="/api/test-orders")return testOrderRoute(request,env,false);
  if(url.pathname.startsWith("/media/"))return catalogImage(request,env,ctx);
  if(url.pathname==="/api/themes")return themesRoute(request,env,url,false);
  if(url.pathname==="/theme-settings.js")return json({error:"Not found"},404);
