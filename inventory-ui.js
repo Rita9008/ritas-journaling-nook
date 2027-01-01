@@ -1,3 +1,4 @@
+import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270101-scan1";
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
 import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku,stockPending} from "./inventory-core.js?v=20270101-zero1";
@@ -51,7 +52,7 @@ export async function mountInventory(root,focusId=""){
   const overview='<span class="inv-toolbar-summary">待盘点 '+unknown+' · 待价 '+unpriced+'</span>'+(pending?'<span class="inv-inline-warning">待同步 '+pending+' · <a href="#products" id="invProductLink">商品管理</a></span>':"");
   q("invMain").innerHTML=panel("",'<div class="inv-batch-controls"><button id="invSelectAll">全选</button><button id="invSelect20">前20</button><button id="invSelectClear">清除</button><span class="inv-toolbar-divider" aria-hidden="true"></span><button id="invBulkHidden">批量下架</button><button id="invBulkDraft">设为草稿</button><button id="invReviewSaveOnly">仅保存</button><button id="invReviewSaveTop" class="primary">保存并上架</button><span id="invSelectedSummary" role="status"></span>'+overview+'<span id="invBulkNotice" class="inv-inline-note" role="status"></span></div><div class="scroll" id="invAudit"></div><div class="inv-review-bottom" id="invReviewBottom" hidden><span id="invReviewDiff"></span><button id="invReviewSave">仅保存改动</button><button id="invReviewReset">撤销草稿</button></div>')+
    tool("历史 SKU · "+historyCount+" 条（只读核对，不参与上架）",'<p class="inv-inline-warning">历史记录仅供核对；不参与上架、扫码、盘点或拆分，库存不转移。</p><div class="scroll" id="invHistory"></div>')+
-   tool("扫码 / 手工增减库存",'<form id="invScanForm" class="inv-batch-controls"><input class="grow" id="invScan" autocomplete="off" placeholder="扫描二维码 / SKU / 旧商品号"><button type="submit">扫码加入</button><small class="admin-help inv-help">扫码枪键盘模式，每扫1次计1件；旧二维码需选具体款式。</small></form><div id="invScanChoices"></div><div class="inv-compact-fields inv-adjust-fields"><label>选择操作<select id="invMode"><option value="add" '+(choiceMode==="add"?"selected":"")+'>增加库存</option><option value="remove" '+(choiceMode==="remove"?"selected":"")+'>减少库存</option><option value="count" '+(choiceMode==="count"?"selected":"")+'>实物盘点</option></select></label><label>手工选择 SKU<select id="invSelect">'+stockList(skus,selected)+'</select></label><label>数量<input id="invManualQty" type="number" min="0" max="1000000" step="1" value="0"></label></div><div id="invSelected">'+selectedHtml(sel)+'</div><div class="inv-actions"><button id="invQueueAdd">加入待确认记录</button><button id="invClear">清空未提交</button></div><div id="invQueue"></div><div class="inv-actions"><button class="primary" id="invApply">审核并写入库存</button></div>')+
+   tool("扫码 / 手工增减库存",'<form id="invScanForm" class="inv-batch-controls"><input class="grow" id="invScan" autocomplete="off" placeholder="扫描二维码 / SKU / 旧商品号"><button type="submit">扫码加入</button><button type="button" id="invSound">开启扫码音</button><button type="button" id="invCamera">相机扫码</button><small class="admin-help inv-help">扫码枪键盘模式，每扫1次计1件；相机同一码需移开后再扫。</small></form><div class="scan-camera-status"><video id="invCameraVideo" playsinline muted hidden></video><small id="invCameraStatus" role="status"></small></div><div id="invScanChoices"></div><div class="inv-compact-fields inv-adjust-fields"><label>选择操作<select id="invMode"><option value="add" '+(choiceMode==="add"?"selected":"")+'>增加库存</option><option value="remove" '+(choiceMode==="remove"?"selected":"")+'>减少库存</option><option value="count" '+(choiceMode==="count"?"selected":"")+'>实物盘点</option></select></label><label>手工选择 SKU<select id="invSelect">'+stockList(skus,selected)+'</select></label><label>数量<input id="invManualQty" type="number" min="0" max="1000000" step="1" value="0"></label></div><div id="invSelected">'+selectedHtml(sel)+'</div><div class="inv-actions"><button id="invQueueAdd">加入待确认记录</button><button id="invClear">清空未提交</button></div><div id="invQueue"></div><div class="inv-actions"><button class="primary" id="invApply">审核并写入库存</button></div>')+
    tool("整件转换为分装",'<div class="inv-compact-fields inv-split-fields"><label>完整包装 SKU<select id="invSplitSource">'+stockList(whole,splitSource)+'</select></label><label>目标分装 SKU<select id="invSplitTarget">'+stockList(targets,splitTarget,source?"选择同款分装":"先选整件")+'</select></label><label>拆开整件数<input id="invSplitCount" type="number" min="1" step="1" value="1"></label><label>产出份数<input id="invSplitOutput" type="number" min="1" step="1" placeholder="自动计算"><small class="admin-help inv-help">默认最大产出；可手改。</small></label></div><p class="inv-inline-warning">仅同款转换；每卷独立计算，余料不计入可售库存。</p><div id="invSplitPreview" class="inv-facts"></div><div class="inv-actions"><button class="primary" id="invSplitApply">审核并执行转换</button></div>')+
    tool("新增自定义分装 SKU",'<div class="inv-compact-fields inv-custom-fields"><label>完整包装 SKU<select id="invCustomSource">'+stockList(whole,customSource)+'</select></label><label>每份数量<input id="invCustomQty" type="number" min="0.000001" step="any" value="50"></label><label>单位<select id="invCustomUnit">'+["cm","mm","m","枚","页","张","个","片","套","本","盒","包","pcs"].map(u=>'<option>'+u+'</option>').join("")+'</select></label><label>售价 CAD<input id="invCustomPrice" type="number" min=".01" step=".01" placeholder="留空自动价"><small class="admin-help inv-help">已核实采购价自动计算。</small></label></div><p class="inv-inline-warning">新增独立草稿 SKU，库存 0，不影响标准规格。</p><div id="invCustomPreview" class="inv-facts"></div><div class="inv-actions"><button class="primary" id="invCustomApply">审核并创建草稿 SKU</button></div>')+
    tool("最近库存流水（最多 100 条）",'<small class="admin-help inv-help">流水编号可用于查证重复提交。</small><div class="scroll" id="invLogs"></div>');
@@ -197,21 +198,24 @@ export async function mountInventory(root,focusId=""){
  }
  function drawLogs(){q("invLogs").innerHTML=state.recentLogs.length?'<table class="inv-mini-table"><thead><tr><th>时间 / 操作号</th><th>SKU</th><th>操作与库存</th><th>备注</th></tr></thead><tbody>'+state.recentLogs.map(r=>{const d=r.note?.details;return '<tr><td>'+esc(new Date(r.time).toLocaleString())+'<small class="inv-ellipsis" title="'+esc(r.eventId)+'">'+esc(r.eventId)+'</small></td><td><span class="inv-ellipsis" title="'+esc(r.skuId)+'">'+esc(r.skuId)+'</span>'+'</td><td>'+esc(types[r.type]||r.type)+' · '+esc(amount(r.before))+' → '+esc(amount(r.after))+'</td><td>'+esc(d?.leftover!=null&&r.type==="split_source"?"余料 "+d.leftover+" "+d.leftoverUnit+"（未计入库存）":r.type==="sku_status"?((states[d?.from]||d?.from)+" → "+(states[d?.to]||d?.to)):d?.mode==="default_zero"?"上架默认0（未盘点）":d?.spec||"")+'</td></tr>'}).join("")+'</tbody></table>':'<p class="muted">暂无库存工具流水。</p>';}
  function enqueue(id,n,scan=false){
-  if(disabled()||!lookup(id)||historical(lookup(id))){message("请选择当前 SKU；历史记录仅在历史区核对。");return}
-  if(!Number.isSafeInteger(n)||n<(choiceMode==="count"?0:1)||n>1000000){message("数量必须是有效非负整数");return}
+  const reject=t=>{message(t);if(scan)void scanCue(false);return false;};
+  if(disabled()||!lookup(id)||historical(lookup(id)))return reject("请选择当前 SKU；历史记录仅在历史区核对。");
+  if(!Number.isSafeInteger(n)||n<(choiceMode==="count"?0:1)||n>1000000)return reject("数量必须是有效非负整数");
   const s=lookup(id),old=queue.get(id);
-  if(old&&old.mode!==choiceMode){message("同一 SKU 已有不同操作，请先移除该记录或完成现有调整。");return}
-  if(choiceMode!=="count"&&!Number.isSafeInteger(s.stock)){message("该 SKU 未盘点，请选实际库存盘点，空库存不等于零。");return}
+  if(old&&old.mode!==choiceMode)return reject("同一 SKU 已有不同操作，请先移除该记录或完成现有调整。");
+  if(choiceMode!=="count"&&!Number.isSafeInteger(s.stock))return reject("该 SKU 未盘点，请选实际库存盘点，空库存不等于零。");
   const quantity=old?(choiceMode==="count"&&!scan?n:old.quantity+n):n;
-  if(quantity>1000000){message("数量过大");return}
-  queue.set(id,{id,mode:choiceMode,quantity});selected=id;q("invSelect").value=id;q("invSelected").innerHTML=selectedHtml(s);drawQueue();message("已加入待审核数量，尚未写入："+id);
+  if(quantity>1000000)return reject("数量过大");
+  queue.set(id,{id,mode:choiceMode,quantity});selected=id;q("invSelect").value=id;q("invSelected").innerHTML=selectedHtml(s);drawQueue();message("已加入待审核数量，尚未写入："+id);if(scan)void scanCue(true);return true;
  }
- function parseScan(){
-  const b=q("invScan"),raw=b.value,matches=scanCode(raw,workingSkus());b.value="";
-  if(!matches.length){message(scanCode(raw,state.skus).some(historical)?"历史 SKU 不参与当前扫码；请在历史区核对原记录。":"未找到匹配 SKU 或商品编号");b.focus();return}
-  if(matches.length===1){enqueue(matches[0].id,1,true);q("invScanChoices").innerHTML="";b.focus();return}
+ function parseScan(cameraRaw=null){
+  const b=q("invScan"),fromCamera=typeof cameraRaw==="string",raw=fromCamera?cameraRaw:b.value,matches=scanCode(raw,workingSkus());if(!fromCamera)b.value="";
+  const focus=()=>{if(!fromCamera)b.focus();};
+  if(!matches.length){message(scanCode(raw,state.skus).some(historical)?"历史 SKU 不参与当前扫码；请在历史区核对原记录。":"未找到匹配 SKU 或商品编号");void scanCue(false);focus();return false;}
+  if(matches.length===1){const ok=enqueue(matches[0].id,1,true);q("invScanChoices").innerHTML="";focus();return ok;}
+  message("旧商品号对应多个 SKU，请先选择具体款式。");void scanCue(false);
   q("invScanChoices").innerHTML='<div class="note">旧二维码对应 '+matches.length+' 个 SKU。请选择具体款式和分装规格：<div class="row"><select id="invCodeChoice">'+stockList(matches,"")+'</select><button id="invCodeAdd">确认加入 1 件</button></div></div>';
-  q("invCodeAdd").onclick=()=>{const id=q("invCodeChoice").value;if(!id){message("请先选择具体 SKU");return}enqueue(id,1,true);q("invScanChoices").innerHTML="";b.focus()};
+  q("invCodeAdd").onclick=()=>{void armScanSound();const id=q("invCodeChoice").value;if(!id){message("请先选择具体 SKU");void scanCue(false);return;}if(enqueue(id,1,true)){q("invScanChoices").innerHTML="";focus();}};return false;
  }
  function refreshSplit(reset=false){
   const src=lookup(q("invSplitSource").value),target=lookup(q("invSplitTarget").value),n=q("invSplitCount").valueAsNumber,out=q("invSplitOutput");
@@ -253,7 +257,7 @@ export async function mountInventory(root,focusId=""){
  }
  function bind(){
   const go=q("invProductLink");if(go)go.onclick=e=>{if((queue.size||reviewEdits.size)&&!confirm("有未提交库存记录，仍返回商品管理？"))e.preventDefault()};
-  q("invScanForm").onsubmit=e=>{e.preventDefault();parseScan()};
+  bindScanSound(q("invSound"),q("invScan"));bindQrCamera({button:q("invCamera"),video:q("invCameraVideo"),status:q("invCameraStatus"),onScan:raw=>parseScan(raw),onDuplicate:()=>message("同一码仍在相机画面，请移开再扫；未重复计数。"),onError:message});q("invScanForm").onsubmit=e=>{e.preventDefault();void armScanSound();parseScan()};
   q("invMode").onchange=e=>{choiceMode=e.target.value;q("invManualQty").value=choiceMode==="count"?"0":"1";};
   q("invSelect").onchange=e=>{selected=e.target.value;q("invSelected").innerHTML=selectedHtml(lookup(selected))};
   q("invQueueAdd").onclick=()=>enqueue(q("invSelect").value,q("invManualQty").valueAsNumber);
