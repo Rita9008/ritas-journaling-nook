@@ -83,7 +83,7 @@ async function handleAdmin(request,env,url){
 
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
- if(url.pathname==="/api/test-orders")return testOrderRoute(request,env,false);
+ if(["/api/test-orders","/api/test-carts","/api/test-order-lookup","/api/test-order-proof"].includes(url.pathname))return testOrderRoute(request,env,false);
  if(url.pathname.startsWith("/media/"))return catalogImage(request,env,ctx);
  if(url.pathname==="/api/themes")return themesRoute(request,env,url,false);
  if(url.pathname==="/theme-settings.js")return json({error:"Not found"},404);
