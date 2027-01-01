@@ -2,7 +2,7 @@ import {testOrderRoute,testOrdersStorage,testOrdersAlarm,testCatalogOverlay} fro
 import { catalogImage } from "./catalog-media.js";
 import { themeStorage, themesRoute, publicThemePage, ownerThemePreview } from "./theme-settings.js";
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute, readTestOrderCatalog } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute, readTestOrderCatalog, imageStudioRoute } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -12,8 +12,8 @@ export class SurpriseQuota extends DurableObject {
   const url=new URL(request.url);
   // A dedicated namespace ID shares this existing class, but never shares quota state with IP counters.
   // Serialize catalog PATCH and inventory POST through one owner writer; direct Sheet editors remain external.
-  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
-   const run=()=>url.pathname==="/api/admin/catalog"?studioCatalog(request,this.env,url):inventoryRoute(request,this.env,url);
+  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"||url.pathname==="/api/admin/image-studio"){
+   const run=()=>url.pathname==="/api/admin/image-studio"?imageStudioRoute(request,this.env,url):url.pathname==="/api/admin/catalog"?studioCatalog(request,this.env,url):inventoryRoute(request,this.env,url);
    const task=(this.writerTail||Promise.resolve()).then(run,run);this.writerTail=task.catch(()=>{});return task;
   }
   if(url.pathname.startsWith("/internal/test-orders/")){
@@ -72,6 +72,11 @@ async function handleAdmin(request,env,url){
  if(url.pathname==="/admin/theme-preview"||url.pathname==="/admin/theme-preview/")return ownerThemePreview(request,env,url);
  if(url.pathname==="/api/admin/catalog-live")return storeCatalogLive(request,env,true);
  if(url.pathname==="/api/admin/homepage")return campaignRoute(request,env,url,true);
+ if(url.pathname==="/api/admin/image-studio"){
+  if(request.method==="GET")return imageStudioRoute(request,env,url);
+  if(request.method!=="PUT")return json({error:"Method not allowed"},405);
+  const writer=env.SURPRISE_QUOTA.get(env.SURPRISE_QUOTA.idFromName("owner-catalog-inventory-writer-v1"));return writer.fetch(request);
+ }
  if(url.pathname==="/api/admin/catalog"||url.pathname==="/api/admin/inventory"){
   if(request.method==="GET")return url.pathname==="/api/admin/catalog"?studioCatalog(request,env,url):inventoryRoute(request,env,url);
   if((url.pathname==="/api/admin/catalog"&&request.method!=="PATCH")||(url.pathname==="/api/admin/inventory"&&request.method!=="POST"))return json({error:"Method not allowed"},405);
@@ -81,7 +86,7 @@ async function handleAdmin(request,env,url){
  if(url.pathname==="/api/admin/session")return json({email:identity.email,role:identity.role});
  if(url.pathname==="/admin"||url.pathname==="/admin/"||url.pathname==="/admin/index.html"){
   const asset=new URL("/admin.html",url);const response=await env.ASSETS.fetch(new Request(asset,{method:request.method}));
-  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com https://lh3.google.com; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
+  const headers=new Headers(response.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Frame-Options","DENY");headers.set("Referrer-Policy","no-referrer");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com https://lh3.google.com; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return new Response(response.body,{status:response.status,headers});
  }
  return json({error:"Not found"},404);
 }

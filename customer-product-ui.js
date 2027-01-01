@@ -7,9 +7,11 @@ const text=v=>String(v??"").trim();
 const norm=v=>text(v).normalize("NFKC").toLowerCase().replace(/\s+/g,"");
 const validDriveId=id=>/^[A-Za-z0-9_-]{15,100}$/.test(id||"");
 function driveId(v){try{const u=new URL(v,location.origin);let id="";if(u.origin===location.origin)id=u.pathname.match(/^\/media\/([A-Za-z0-9_-]+)$/)?.[1]||"";else if(u.hostname==="drive.google.com")id=u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||"";return validDriveId(id)?id:""}catch{return ""}}
+const imageVersions=Object.create(null);
+function setImageVersions(versions={}){for(const [id,v] of Object.entries(versions))if(validDriveId(id)&&/^\d{1,24}$/.test(String(v)))imageVersions[id]=String(v);}
 const proxy=id=>validDriveId(id)?new URL("/media/"+encodeURIComponent(id),location.origin).href:"";
-const drive=(id,size=1200)=>validDriveId(id)?"https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w"+([160,360,600,1200].includes(size)?size:1200):"";
-const url=(v,size=1200)=>{if(!v)return "";try{const id=driveId(v);if(id)return drive(id,size);const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
+const drive=(id,size=1200)=>validDriveId(id)?"https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w"+([160,360,600,1200].includes(size)?size:1200)+(imageVersions[id]?"&rjnv="+encodeURIComponent(imageVersions[id]):""):"";
+const url=(v,size=1200)=>{if(!v)return "";try{const id=driveId(v);if(id){const version=new URL(v,location.origin).searchParams.get("rjnv");if(version&&/^\d{1,24}$/.test(version))setImageVersions({[id]:version});return drive(id,size);}const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
 // Avoid a long chain of failed network requests (and expensive media proxy fan-out).
 // Direct Drive is the preferred route for public shared product images. One same-ID
 // alternate is allowed; no unrelated image is ever substituted.
@@ -96,9 +98,9 @@ function styleVisual(id,style,rows=[],explicit=""){
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function visualMarkup(v,alt=""){
  if(!v||!url(v.url))return "";
- if(!v.crop)return '<img class="rjn-style-img" src="'+esc(v.url)+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'">';
+ if(!v.crop)return '<img class="rjn-style-img" src="'+esc(url(v.url))+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'">';
  const [x,y,w,h]=v.crop;if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||x<0||y<0||x+w>1.001||y+h>1.001)return "";
- return '<span class="rjn-style-crop" style="--rjn-crop-ratio:'+v.ratio+';aspect-ratio:'+v.ratio+'"><img src="'+esc(v.url)+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'" style="width:'+(100/w)+'%;height:'+(100/h)+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%"></span>';
+ return '<span class="rjn-style-crop" style="--rjn-crop-ratio:'+v.ratio+';aspect-ratio:'+v.ratio+'"><img src="'+esc(url(v.url))+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'" style="width:'+(100/w)+'%;height:'+(100/h)+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%"></span>';
 }
 function gallery(id,primary,others=[],options=[]){
  const fromMedia=(window.RITA_MEDIA?.[id]||[]).map(f=>Array.isArray(f)?drive(f[1]):"");
@@ -140,7 +142,7 @@ function bindProductNavigation(root,nav,navigate){
   if(button&&target)button.onclick=()=>{navigate(target);const replacement=root.querySelector('[data-rjn-product-nav="'+dir+'"]');if(replacement&&!replacement.disabled)replacement.focus({preventScroll:true});else root.querySelector('[data-rjn-product-nav="'+(dir==="prev"?"next":"prev")+'"]')?.focus({preventScroll:true});};
  }
 }
-window.RitaCustomerPresentation={styleVisual,visualMarkup,gallery,photoCrop,isReferencePhoto,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup,productNavigation,gridProductIds,bindProductNavigation};
+window.RitaCustomerPresentation={setImageVersions,styleVisual,visualMarkup,gallery,photoCrop,isReferencePhoto,imageURL:url,driveId,known,packEnglish,isPortion,requiresPortionConsent,portionNoticeMarkup,portionConsentMarkup,portionConsentValid,validSale,salePriceMarkup,saleBadgeMarkup,productNavigation,gridProductIds,bindProductNavigation};
 const css=document.createElement("style");
 css.textContent=`
 .rjn-product-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;position:sticky;top:0;z-index:3;margin:0 48px 7px 0;padding:3px 0;background:var(--rjn-nav-bg,#fffdfd);border-radius:5px}
@@ -189,7 +191,7 @@ css.textContent=`
 .rjn-portion-consent input[type=checkbox]{margin:2px 0 0!important;flex:0 0 18px!important;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;accent-color:#a12e3c;appearance:auto!important}
 .rjn-portion-consent span{min-width:0;overflow-wrap:anywhere}
 .rjn-customer-hero{--rjn-hero-height:clamp(235px,40vh,340px);display:flex;align-items:center;justify-content:center;min-width:0;width:100%;height:var(--rjn-hero-height);min-height:var(--rjn-hero-height);max-height:var(--rjn-hero-height);overflow:hidden;position:relative}
-.rjn-customer-hero>img{position:absolute!important;inset:0!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;margin:0!important;transform:none!important}
+.rjn-customer-hero[data-image-fit="cover"]>img{object-fit:cover!important}.rjn-customer-hero>img{position:absolute!important;inset:0!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;margin:0!important;transform:none!important}
 .rjn-customer-hero .rjn-style-crop{width:min(100%,calc(var(--rjn-hero-height)*var(--rjn-crop-ratio,1)));height:auto;max-height:100%;margin:0;aspect-ratio:var(--rjn-crop-ratio,1)}
 .rjn-customer-hero .rjn-style-crop img{margin:0!important}
 .rjn-customer-heading.rjn-multi-style .rjn-customer-keywords{height:42px;min-height:42px;align-content:flex-start;overflow:auto;scrollbar-width:thin}

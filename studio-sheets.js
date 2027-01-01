@@ -1,7 +1,8 @@
 import {validDiscountPercent,discountPercent,priceForDiscount,planDiscountBatch} from "./catalog-discount.js";
 import {validEnglishTitle} from "./catalog-localization.js";
 import {buildLiveCatalog} from "./live-catalog.js";
-import {planVisualSave} from "./visual-media.js";
+import {planVisualSave,parseGalleryConfig,serializeGalleryConfig,visualSources} from "./visual-media.js";
+import {createImageStudioApi} from "./image-studio-api.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
@@ -167,6 +168,23 @@ async function visualSnapshot(env){
  if(input[0]?.[0]!=="id"||input[0]?.[9]!=="cover_override"||links[0]?.[0]!=="id"||links[0]?.[3]!=="direct_url")throw fail(409,"图片数据表头已变化，未保存");
  return {catalog:{products:parseGrid(m,"main"),skus:parseGrid(s,"sku"),galleryReady:m[0]?.[31]==="gallery_order_json",lastEditedReady:m[0]?.[30]==="last_edited_at"},input:input.slice(1).map((r,i)=>({row:i+2,id:str(r[0]),image:str(r[9])})).filter(r=>r.id),links:links.slice(1)};
 }
+
+async function recordImageVersion(env,productId,fileId,version){
+ if(!/^\d{1,24}$/.test(version))throw fail(409,"图片版本无效");
+ const snapshot=await visualSnapshot(env),p=snapshot.catalog.products.find(p=>p.id===productId);
+ if(!p||!snapshot.catalog.galleryReady||!snapshot.catalog.lastEditedReady||!visualSources(p,snapshot.catalog.skus,snapshot.links).has(fileId))throw fail(409,"图片关联已变化");
+ const cfg=parseGalleryConfig(p.galleryOrder);
+ // Store only current-product cache metadata, not prices, stock or SKU identities.
+ cfg.versions[fileId]=version;
+ const raw=serializeGalleryConfig(cfg),editedAt=new Date().toISOString();
+ const recheck=await visualSnapshot(env),fresh=recheck.catalog.products.find(x=>x.id===productId);
+ if(!fresh||fresh.row!==p.row||fresh.galleryOrder!==p.galleryOrder||fresh.image!==p.image||fresh.lastEditedAt!==p.lastEditedAt||!visualSources(fresh,recheck.catalog.skus,recheck.links).has(fileId))throw fail(409,"图片设置已变化");
+ await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:[{range:"MAIN!AF"+p.row,values:[[raw]]},{range:"MAIN!AE"+p.row,values:[[editedAt]]}]})});
+ const after=(await visualSnapshot(env)).catalog.products.find(x=>x.id===productId);
+ if(!after||after.galleryOrder!==raw||after.lastEditedAt!==editedAt)throw fail(409,"图片版本缓存标记保存未确认");
+}
+export const imageStudioRoute=createImageStudioApi({visualSnapshot,recordImageVersion});
+
 async function saveVisualCatalog(body,env){
  const readPlan=async()=>{const snapshot=await visualSnapshot(env);let plan;try{plan=planVisualSave({...snapshot,body,isCurrent:currentOption});}catch(e){throw fail(409,e.message);}return {snapshot,plan};};
  const first=await readPlan(),{plan}=first;
