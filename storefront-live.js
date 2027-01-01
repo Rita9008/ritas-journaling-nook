@@ -295,11 +295,11 @@ function reconcileSnapshot(raw,items){
  return {next,current,changes};
 }
 async function reviewSnapshot(raw,{code="",expiresAt="",order=false,anchor=null}={}){
- const items=await freshPublicItems();if(anchor&&!anchor.isConnected||!modal.open)return;const r=reconcileSnapshot(raw,items);
+ const items=await freshPublicItems(),verifiedAt=Date.now();if(anchor&&!anchor.isConnected||!modal.open)return;const r=reconcileSnapshot(raw,items);
  if(!r.next.length)throw Error(t("None of the saved items is currently available.","已保存商品目前均不可购买。"));
  bagOpen=false;checkoutOpen=false;opened="";setLink("");
  show('<h2>'+t(order?"Review a new bag":"Review saved cart",order?"审核新购物车":"审核已保存购物车")+'</h2>'+testWarning()+'<p>'+t("Prices and quantities below use current availability. Nothing is reserved. Confirm to replace this device’s existing bag.","以下价格和数量以当前库存为准，不预留库存。确认后将替换本设备原购物车。")+'</p>'+ (r.changes.length?'<div class="checkout-note rjn-bag-warning">'+r.changes.map(x=>'<p>'+esc(x)+'</p>').join("")+'<p>'+t("A changed cart needs a new saved code.","有变动的购物车需要新保存编号。")+'</p></div>':'')+orderLinesHTML(r.current.map((x,i)=>({...r.next[i],...x})))+'<div class="checkout-note">'+t("Current merchandise subtotal","当前商品小计")+' · '+fmt(r.current.reduce((n,x)=>n+x.unitPrice*x.qty,0))+'</div><button type="button" id="rjnRestoreConfirm" class="primary">'+t("Confirm and replace bag","确认并替换购物车")+'</button><button type="button" id="rjnRestoreBack">'+t("Cancel","取消")+'</button>');
- $("rjnRestoreConfirm").onclick=()=>{cart=r.next;clearLocal(CART_KEY);if(!order&&!r.changes.length&&validCartCode(code)&&Date.parse(expiresAt)>Date.now())rememberCart(code,r.current,expiresAt);savePreviewBag();render();bag();};
+ $("rjnRestoreConfirm").onclick=()=>{cart=r.next;clearLocal(CART_KEY);if(!order&&!r.changes.length&&validCartCode(code)&&Date.parse(expiresAt)>Date.now())rememberCart(code,r.current,expiresAt);savePreviewBag();render();if(Date.now()-verifiedAt<30000){opened="";setLink("");checkoutOpen=false;bagOpen=true;bagCatalog=items;renderPreviewBag();}else bag();};
  $("rjnRestoreBack").onclick=()=>showTestReceipts(code);
 }
 const orderStatus=o=>({PAYMENT_PENDING:t("Pending simulated payment","等待模拟付款"),PAYMENT_OVERDUE:t("Simulated payment overdue","模拟付款逾期"),CANCELLED:t("Cancelled","已取消"),PAID:t("Simulated payment confirmed","模拟付款已确认"),READY_FOR_PICKUP:t("Ready for pickup (simulated)","模拟待自提"),SHIPPED:t("Shipped (simulated)","模拟已发货"),COMPLETED:t("Completed (simulated)","模拟已完成")})[o.status]||t("Status not available","状态暂不可用");
@@ -437,7 +437,7 @@ async function reload(){
   if(signature!==lastSignature){lastSignature=signature;const next=data.items.map(mapItem);navUpdate(next);products.splice(0,products.length,...next);render();if(opened){if(products.some(p=>p.id===opened))detail(opened,true);else modal.close()}}
   else paint();
   const id=q.get("product");if(id&&!opened&&products.some(p=>p.id===id)){q.delete("product");detail(id)}
- }catch{state="error";lastSignature="";products.splice(0);if(bagOpen&&!checkoutOpen){bagCatalog=null;renderPreviewBag();}else if(modal.open)modal.close();render()}
+ }catch{state="error";lastSignature="";products.splice(0);if(bagOpen&&!checkoutOpen){bagCatalog=null;renderPreviewBag();}else if(opened&&modal.open&&!checkoutOpen)modal.close();render()}
  finally{busy=false}
 }
 render();reload();setInterval(reload,45000);window.addEventListener("focus",reload);window.addEventListener("pageshow",reload);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reload()});
