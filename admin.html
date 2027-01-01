@@ -681,7 +681,7 @@ async function editMainOptions(x,render,{restoreY=null}={}){
   (initial.legacy&&!initial.blocked?'<label class="option-review-checkbox"><input id="normalizeLegacy" type="checkbox">即使规格内容不变，也确认将历史记录规范成当前后台结构。</label>':'')+
   (initial.blocked?'<label class="option-review-checkbox"><input id="confirmRebuild" type="checkbox">我已核实下方草稿，确认用结构化规格替代无法解析的历史 MAIN 记录。</label><details><summary>查看原始历史记录（仅供对照）</summary><p>'+esc(x.style)+'</p><p>'+esc(x.spec)+'</p></details>':'')+
   '<div class="option-preview" id="optionPreview" role="status" aria-live="polite"></div></section><section class="option-editor"><h3>采购价、数量、售价</h3><p class="admin-help">同款填一次购入价，分装与整件分别计算；特殊情况展开手动调整。</p><div class="row"><p class="muted grow" id="editorConfigStatus" role="status">'+esc(pricingConfigLabel())+'</p><button type="button" id="editorRefreshRate">刷新定价配置</button></div><p class="admin-help muted" id="legacyPriceRef"></p><div id="priceRows"></div><p id="priceState" class="muted"></p><button type="button" id="discardUnboundPrice" hidden>清除未绑定的临时价格输入</button></section>'+
-  '<div class="option-save-row"><p class="admin-help">一次保存并同步 SKU；旧编号、库存及未修改的价格均保留。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存并同步 SKU</button><button id="preflightSku" type="button">补同步已保存资料</button><button id="advancedSku" type="button">高级诊断</button><button id="cancelEdit" type="button">取消</button></div><p id="editStatus" class="muted" role="status"></p></div>';
+  '<div class="option-save-row"><p class="admin-help">一次保存并同步 SKU；旧编号、库存及未修改的价格均保留。</p><div class="actions"><button id="saveEdit" class="primary" type="button">保存并同步 SKU</button><button id="preflightSku" type="button">补同步已保存资料</button><button id="advancedSku" type="button">高级诊断</button><button id="cancelEdit" type="button">取消</button><button id="deleteProduct" type="button" style="font-size:12px;color:#923f4c;border-color:#d6b7bf">彻底删除商品</button></div><p id="editStatus" class="muted" role="status"></p></div>';
  function readForm(){
   const nodes=[...root.querySelectorAll("[data-option-row]")];
   if(nodes.length!==draft.rows.length)return;
@@ -979,6 +979,17 @@ async function editMainOptions(x,render,{restoreY=null}={}){
   finally{editorRefreshing=false;if(button?.isConnected){button.disabled=false;button.textContent="刷新 SKU 表";}}
  };
  $("reloadCurrentSku").onclick=()=>void root.refreshFromSheet(true);
+ $("deleteProduct").onclick=async()=>{
+  if(catalogBusy||!catalogLive)return;if(ownerDraftDirty()){$("editStatus").textContent="先保存或取消当前未保存修改，再删除商品。";return;}
+  catalogBusy=true;const button=$("deleteProduct"),msg=$("editStatus");button.disabled=true;msg.textContent="核对该商品和订单引用…";
+  try{const p=await catalogRequest("PATCH",{action:"delete_preview",id:x.id});if(!p.ok||!p.digest)throw Error("删除预览不完整");
+   const confirmation=prompt("彻底删除 "+p.id+"？\n将移除商品及 "+p.counts.skus+" 条 SKU、导入/研究/图片引用记录，其中 "+p.nonzeroStock+" 条有库存。\n不删除原始图片、历史流水；不会自动改其他商品编号。\n请输入完整编号确认：", "");
+   if(confirmation!==p.id){msg.textContent="已取消删除，未更改表格。";return;}
+   msg.textContent="正在删除并回读…";const d=await catalogRequest("PATCH",{action:"delete_apply",id:x.id,confirmId:confirmation,digest:p.digest});if(!d.ok||!d.catalog)throw Error("删除结果未确认");
+   SNAP=d.catalog;catalogLive=true;catalogError="";catalogReadAt=Date.now();catalogNeedsRefresh=false;if(active==="products"&&$("editPanel")===root){render({returnFrom:x.id,next:true});$("catalogState").textContent="已彻底删除 "+x.id+" · "+d.counts.skus+" 条 SKU；原始图片与历史流水保留。";}
+  }catch(e){if(msg.isConnected)msg.textContent="删除未确认："+e.message;}finally{catalogBusy=false;if(button.isConnected)button.disabled=false;}
+ };
+
  $("cancelEdit").onclick=()=>{closeCatalogEditor(root);};
  $("saveEdit").onclick=async()=>{
   if(!catalogLive||catalogBusy)return;readForm();const changes={},expected={},msg=$("editStatus");
