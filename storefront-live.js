@@ -129,7 +129,7 @@ function expandedSkuRows(items,filter,sortValue){
    const words=[p.en,p.zh,p.brand,p.sourceName,p.brand==="Molinta"?"Molinta ZZOTON 卓大王":"",label,g.key,pack,o.pack,spec,o.spec,o.specEn,composition,o.composition?.en,o.composition?.zh,description,...keywords].join(" ").toLowerCase();
    const searchTokens=needle.match(/\d+(?:\.\d+)?\s*(?:paper pieces?|stickers?|pieces?|pcs|sheets?|pages?|cm|mm|m|枚|张|页|厘米|毫米|米)\b|\S+/gi)||[];
    if(searchTokens.some(w=>!words.includes(w)))return;
-   seen.add(o.id);result.push({p,o,label,pack,spec,keywords,composition,description,photo:displayImage(o.image)||g.visual?.url||p.img});
+   seen.add(o.id);result.push({p,o,label,pack,spec,keywords,composition,description,photo:p.img||displayImage(o.image)||g.visual?.url});
   };
   for(const g of model.groups)for(const o of g.rows)push(o,g);
   for(const o of model.shared)push(o,{key:"整套",label:t("Full set","整套"),d:null},true);
