@@ -1,5 +1,5 @@
 {
-  "release": "20270101-replace-029-delete",
+  "release": "20270101-taobao-034-060",
   "inventory": "sheet-read-sync",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
@@ -7,5 +7,5 @@
   "customerStyles": "verified-base-alias",
   "productNavigation": "filtered-prev-next",
   "catalogDeletion": "typed-id-confirmed",
-  "media": "029-film-collage"
+  "media": "034-060-import-and-014-additions"
 }
