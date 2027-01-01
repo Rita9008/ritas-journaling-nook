@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {skuQrMatrix,skuQrSvg} from "../sku-qr.js";
-import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages} from "../sku-labels.js";
+import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages,deriveLabelGeometry,migrateLabelTemplate,applyUniformQuantity,paperSizes} from "../sku-labels.js";
 import {scanCode} from "../inventory-core.js";
 const a={p:{id:"Molinta_003",name:"测试胶带"},s:{id:"Molinta_003-N75D13BC53EF9",parent:"Molinta_003",stock:2,style:"雾面PET",pack:"分装",price:2.8},detail:{material:"PET"},spec:"100cm",pricing:{price:2.8}},b={...a,s:{...a.s,id:"Molinta_003-NF84BF942215A",stock:0}},c={...a,s:{...a.s,id:"Molinta_003-NED100220E2E8",stock:""}};
 assert.equal(actualLabelCount(a),2);assert.equal(actualLabelCount(b),0);assert.equal(actualLabelCount(c),0);
@@ -12,10 +12,24 @@ const html=renderLabelPages(plan);assert.equal((html.match(/class="sku-label /g)
 const rich=planLabelPages([{row:a,qty:1}],{...exampleTemplate,fields:["name","material","style","pack","spec"]},1);assert.ok(renderLabelPages(rich).includes("测试胶带"));assert.ok(renderLabelPages(rich).includes("100cm"));
 assert.throws(()=>validateTemplate({...exampleTemplate,paperW:40},1),/超出/);
 assert.throws(()=>validateTemplate(exampleTemplate,31),/起印/);
-assert.throws(()=>validateTemplate({...exampleTemplate,width:80},1),/间距/);
+assert.equal(validateTemplate({...exampleTemplate,width:80},1).cols,2);
 assert.throws(()=>planLabelPages([{row:b,qty:0}],exampleTemplate),/尚无/);
 assert.throws(()=>planLabelPages([{row:a,qty:-1}],exampleTemplate),/无效/);
 assert.throws(()=>planLabelPages([{row:a,qty:2001}],exampleTemplate),/无效/);
 for(const row of [a,b,c]){const m=skuQrMatrix(row.s.id);assert.equal(m.length,29);assert.ok(m.every(x=>x.length===29));assert.equal(scanCode(row.s.id,[a.s,b.s,c.s])[0].id,row.s.id);assert.ok(skuQrSvg(row.s.id).includes('viewBox="0 0 37 37"'));}
 console.log("SKU QR matrix, scanner exact lookup, current-stock print count, manual zero-stock reprint, custom fields, and partially used page placement passed");
 const design=planLabelPages([{row:a,qty:1}],{...exampleTemplate,theme:"wisteria",accent:"#8165a2",ink:"#49435b",background:"#f1faf6",icon:true,shop:"Rita’s Journaling Nook",contact:"test contact",fields:["shop","contact","price"]},1);const artwork=renderLabelPages(design);assert.ok(artwork.includes("Rita’s Journaling Nook")&&artwork.includes("test contact")&&artwork.includes("#f1faf6")&&artwork.includes("✿")&&artwork.includes("fill=\"white\""));
+
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+" != "+b);
+const letter=deriveLabelGeometry({...exampleTemplate,layoutMode:"grid",paperW:215.9,paperH:279.4,left:5,right:6,top:8,bottom:9,gapX:3,gapY:2,cols:3,rows:8});
+near(letter.width,(215.9-5-6-6)/3);near(letter.height,(279.4-8-9-14)/8);near(letter.slackX,0);near(letter.slackY,0);assert.equal(letter.capacity,24);
+const a4=deriveLabelGeometry({...exampleTemplate,layoutMode:"size",paperW:210,paperH:297,left:4,right:4,top:5,bottom:5,gapX:2,gapY:3,width:50,height:25});
+assert.equal(a4.cols,3);assert.equal(a4.rows,10);assert.equal(a4.width,50);assert.equal(a4.height,25);near(a4.slackX,48);near(a4.slackY,10);
+const custom=deriveLabelGeometry({...exampleTemplate,layoutMode:"size",paperW:101.6,paperH:152.4,left:2,right:2,top:2,bottom:2,gapX:1.2,gapY:2.4,width:32,height:48});
+assert.equal(custom.cols,2);assert.equal(custom.rows,2);near(custom.width,32);near(custom.height,48);
+const switched=deriveLabelGeometry({...letter,layoutMode:"size"});assert.equal(switched.rows,letter.rows);assert.equal(switched.cols,letter.cols);near(switched.width,letter.width);
+const old={...exampleTemplate};for(const k of ["layoutMode","paperPreset","orientation","right","bottom","gapX","gapY"])delete old[k];const migrated=deriveLabelGeometry(migrateLabelTemplate(old));assert.equal(migrated.cols,3);assert.equal(migrated.rows,10);near(migrated.width,63.5);near(migrated.height,25.4);near(migrated.gapX,3.2);near(migrated.left,7.3);
+assert.throws(()=>deriveLabelGeometry({...letter,gapX:500}),/超出/);assert.throws(()=>deriveLabelGeometry({...letter,left:220}),/边距/);assert.throws(()=>deriveLabelGeometry({...letter,rows:0}),/不合法/);assert.throws(()=>validateTemplate({...exampleTemplate,layoutMode:"size",width:500},1),/超出/);assert.throws(()=>validateTemplate({...exampleTemplate,layoutMode:"grid",rows:2,cols:3},7),/起印/);
+assert.deepEqual(paperSizes.Letter,[215.9,279.4]);assert.deepEqual(paperSizes.A4,[210,297]);
+const selection=new Map([[a.s.id,{qty:2,manual:false}],[b.s.id,{qty:0,manual:false}]]);applyUniformQuantity(selection,[a,b,c],"uniform",5);assert.equal(selection.get(a.s.id).qty,5);assert.equal(selection.get(b.s.id).qty,5);assert.equal(selection.has(c.s.id),false);applyUniformQuantity(selection,[a,b,c],"uniform",0);assert.equal(selection.get(a.s.id).qty,0);applyUniformQuantity(selection,[a,b,c],"stock");assert.equal(selection.get(a.s.id).qty,2);assert.equal(selection.get(b.s.id).qty,0);assert.equal(selection.get(a.s.id).manual,false);assert.throws(()=>applyUniformQuantity(new Map(),[a],"uniform",1),/勾选/);assert.throws(()=>applyUniformQuantity(selection,[a],"uniform",NaN),/整数/);
+console.log("Bidirectional label geometry, legacy presets, exact dimensions, asymmetric margins, remaining slack, and selected-only uniform quantity passed");
