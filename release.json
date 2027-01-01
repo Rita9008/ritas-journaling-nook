@@ -1,5 +1,5 @@
 {
-  "release": "20270101-mobile-admin-thermal-labels",
+  "release": "20270101-live-label-designer",
   "inventory": "default-zero-explicit-publish-persistent-audit",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -17,6 +17,6 @@
   "brandTitles": "molinta-zzoton",
   "ownerVisual": "authoritative-gallery-order-cover-and-sku-image",
   "catalogPrint": "adaptive-print-width-fit-minimum-8.5pt",
-  "skuLabels": "exact-sku-qr-sheet-and-single-thermal-label-pages",
+  "skuLabels": "live-master-design-per-field-typography-alignment-decorations-stable-batch",
   "adminMobile": "iphone-touch-safe-area-drawer-and-local-scroll"
 }
