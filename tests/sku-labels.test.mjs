@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import {skuQrMatrix,skuQrSvg} from "../sku-qr.js";
+import {actualLabelCount,exampleTemplate,validateTemplate,planLabelPages,renderLabelPages} from "../sku-labels.js";
+import {scanCode} from "../inventory-core.js";
+const a={p:{id:"Molinta_003",name:"测试胶带"},s:{id:"Molinta_003-N75D13BC53EF9",parent:"Molinta_003",stock:2,style:"雾面PET",pack:"分装",price:2.8},detail:{material:"PET"},spec:"100cm",pricing:{price:2.8}},b={...a,s:{...a.s,id:"Molinta_003-NF84BF942215A",stock:0}},c={...a,s:{...a.s,id:"Molinta_003-NED100220E2E8",stock:""}};
+assert.equal(actualLabelCount(a),2);assert.equal(actualLabelCount(b),0);assert.equal(actualLabelCount(c),0);
+const template=validateTemplate(exampleTemplate,29);assert.equal(template.capacity,30);assert.ok(template.qrMM>=12);
+const plan=planLabelPages([{row:a,qty:2},{row:b,qty:0},{row:c,qty:2}],exampleTemplate,30);
+assert.equal(plan.total,4);assert.equal(plan.pages.length,2);assert.equal(plan.pages[0][0].slot,29);assert.equal(plan.pages[1][0].slot,0);
+assert.ok(Math.abs(plan.pages[0][0].x-140.7)<1e-5);assert.equal(plan.pages[1][0].x,7.3);assert.equal(plan.pages[1][0].y,12.7);
+const html=renderLabelPages(plan);assert.equal((html.match(/class="sku-label /g)||[]).length,4);assert.ok(html.includes("$2.80")&&html.includes(a.s.id)&&html.includes(c.s.id)&&!html.includes(b.s.id));assert.ok(!html.includes("测试胶带"));
+const rich=planLabelPages([{row:a,qty:1}],{...exampleTemplate,fields:["name","material","style","pack","spec"]},1);assert.ok(renderLabelPages(rich).includes("测试胶带"));assert.ok(renderLabelPages(rich).includes("100cm"));
+assert.throws(()=>validateTemplate({...exampleTemplate,paperW:40},1),/超出/);
+assert.throws(()=>validateTemplate(exampleTemplate,31),/起印/);
+assert.throws(()=>validateTemplate({...exampleTemplate,width:80},1),/间距/);
+assert.throws(()=>planLabelPages([{row:b,qty:0}],exampleTemplate),/尚无/);
+assert.throws(()=>planLabelPages([{row:a,qty:-1}],exampleTemplate),/无效/);
+assert.throws(()=>planLabelPages([{row:a,qty:2001}],exampleTemplate),/无效/);
+for(const row of [a,b,c]){const m=skuQrMatrix(row.s.id);assert.equal(m.length,29);assert.ok(m.every(x=>x.length===29));assert.equal(scanCode(row.s.id,[a.s,b.s,c.s])[0].id,row.s.id);assert.ok(skuQrSvg(row.s.id).includes('viewBox="0 0 37 37"'));}
+console.log("SKU QR matrix, scanner exact lookup, current-stock print count, manual zero-stock reprint, custom fields, and partially used page placement passed");
+const design=planLabelPages([{row:a,qty:1}],{...exampleTemplate,theme:"wisteria",accent:"#8165a2",ink:"#49435b",background:"#f1faf6",icon:true,shop:"Rita’s Journaling Nook",contact:"test contact",fields:["shop","contact","price"]},1);const artwork=renderLabelPages(design);assert.ok(artwork.includes("Rita’s Journaling Nook")&&artwork.includes("test contact")&&artwork.includes("#f1faf6")&&artwork.includes("✿")&&artwork.includes("fill=\"white\""));
