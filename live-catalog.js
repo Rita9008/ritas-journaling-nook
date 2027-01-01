@@ -35,11 +35,28 @@ function projectedStyles(p,rows,extra,options,products,skus,local,names){
   return {style,styleEn:local.styleEn(style),...(urls.size===1?{styleImage:[...urls][0]}:{})};
  });
 }
-function option(s,p,products,skus,owner,local){
+// A composition is customer-safe only when the owner's saved material summary
+// is unambiguously for this exact SKU's style, edition, and sold piece total.
+export function skuComposition(p,s,details,spec=s.spec){
+ if(!/^Pack_/.test(clean(p.id))||!/^整包(?:\(.+\))?$/.test(clean(s.pack).normalize("NFKC")))return null;
+ const matched=details.filter(d=>styleIdentity(d.style)===styleIdentity(s.style));if(matched.length!==1)return null;
+ const totalMatch=clean(spec).normalize("NFKC").match(/^(\d+)\s*(?:枚|张|片|件)$/);
+ if(!totalMatch)return null;const total=Number(totalMatch[1]);if(!Number.isSafeInteger(total)||total<=0)return null;
+ const edition=clean(s.pack).normalize("NFKC").match(/^整包\((.+)\)$/)?.[1]||"";
+ const clauses=clean(matched[0].detailSummary).normalize("NFKC").split(/[;；]/).map(x=>x.trim()).filter(Boolean);
+ const candidates=clauses.map(c=>{const m=c.match(/^([^:：]+)[:：]\s*(.+)$/);return {label:m?m[1].trim():"",body:m?m[2]:c};}).filter(c=>edition?c.label===edition:(clauses.length===1&&!c.label));
+ if(candidates.length!==1)return null;
+ const body=candidates[0].body;
+ const parts=body.match(/^(\d+)\s*枚纸质素材\s*[·・+]\s*(\d+)\s*枚贴纸(?:\s*[·・+]\s*(\d+)\s*枚其他素材)?$/);
+ if(parts){const paper=Number(parts[1]),stickers=Number(parts[2]),other=Number(parts[3]||0);if(paper+stickers+other!==total)return null;const en=[paper+" paper "+(paper===1?"piece":"pieces"),stickers+" "+(stickers===1?"sticker":"stickers"),...(other?[other+" other "+(other===1?"piece":"pieces")]:[])].join(" + "),zh=[paper+"枚纸质素材",stickers+"枚贴纸",...(other?[other+"枚其他素材"]:[])].join(" + ");return {en,zh};}
+ const mixed=body.match(/^共\s*(\d+)\s*枚混合素材$/);if(mixed&&Number(mixed[1])===total)return {en:total+" assorted pieces",zh:total+"枚混合素材"};
+ return null;
+}
+function option(s,p,products,skus,owner,local,details){
  const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=isPublicSku(s,products,skus);
  if(!owner&&!valid)return null;
- const spec=sale?.text||clean(s.spec);
- return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),saleQuantity:typeof s.saleQuantity==="number"&&Number.isFinite(s.saleQuantity)?s.saleQuantity:null,packTotal:typeof s.packTotal==="number"&&Number.isFinite(s.packTotal)?s.packTotal:null,unit:clean(s.unit),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)?s.weight:null,status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
+ const spec=sale?.text||clean(s.spec),composition=linked?skuComposition(p,s,details,spec):null;
+ return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...(composition?{composition}:{}),...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),saleQuantity:typeof s.saleQuantity==="number"&&Number.isFinite(s.saleQuantity)?s.saleQuantity:null,packTotal:typeof s.packTotal==="number"&&Number.isFinite(s.packTotal)?s.packTotal:null,unit:clean(s.unit),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)?s.weight:null,status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
 }
 export function buildLiveCatalog(catalog,{owner=false}={}){
  const products=catalog.products||[],skus=catalog.skus||[];
@@ -52,7 +69,7 @@ export function buildLiveCatalog(catalog,{owner=false}={}){
   const names=confirmedStyleNames(p,rows,extra);
   const verified=verifiedCommonDetails[p.id];if(verified&&!extra.length&&!clean(p.styleDetails))extra=[...names].map(style=>({style,material:"",dimensions:verified.dimensions,texture:"",finish:verified.finish,detailSummary:""}));
   const local=createProductLocalizer(p,[...names,...rows.map(s=>s.style),...extra.map(d=>d.style)]);
-  const options=rows.map(s=>option(s,p,products,skus,owner,local)).filter(Boolean);
+  const options=rows.map(s=>option(s,p,products,skus,owner,local,extra)).filter(Boolean);
   const styles=projectedStyles(p,rows,extra,options,products,skus,local,names);
   extra=extra.map(d=>({...d,...local.detail(d)}));
   return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(p.image),details:extra,styles,options,...(owner?{legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
