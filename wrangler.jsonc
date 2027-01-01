@@ -16,6 +16,7 @@
       "/api/catalog-sort",
       "/api/catalog-details",
       "/api/catalog-live",
+      "/api/test-orders",
       "/media/*",
       "/api/themes",
       "/theme-settings.js",
