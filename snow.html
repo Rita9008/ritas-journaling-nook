@@ -39,12 +39,11 @@ const rows=`001|memos|6|8|163vGHpaA-Cex2bANC7g5Slo3UQVGsGWg|各种各样的混�
 026|tapes|2|5|1uRxFxX0KpXiYweOkPljUCBCdk4KIYqzJ|阿卓拼贴|Collage stickers
 027|tapes|2|5|1DNKBkqSOKWSTikf-VcFeZ-jyHfOjka2t|阿卓邮票|Foil postage stickers|金羽浮光（烫金）;银雪静影（烫银）
 028|tapes|2|5|1tyPKn6wrfx1jZSooiaYq6eW7-Qs7ysWs|阿卓水彩涂鸦|Watercolour doodles
-029|tapes|2|5|1worrrh1Y6Hx_FyEeJtwL0QUAXLxXKSTe|阿卓好多美食|Food tape sample
+029|tapes|2|5|1rIDsS3frj2NUDhweHQdwFfZevLRmzkbN|阿卓菲林絮语|Film collage tape sample
 030|tapes|2|5|1e9aEKP1yRehy-I7cxcm2oKEkjz1M_NR0|阿卓温柔光景|Gentle scenery PET tape
 031|tapes|2|5|1gNWQAWjEggBHwwAikozQ7qG5zdfffhA4|阿卓炫彩巡游|Colourful parade tape
 032|tapes|2|5|1sC1IQQxwnhiSOGXG19X1NUbSF-mHpBjV|阿卓美丽画框|Pretty frames
-033|memos|2|5|1982wQM1-sZLYgqZV44nWWs5p1kqngICy|阿卓翻页机关书|Interactive book stickers
-034|tapes|2|5|1rIDsS3frj2NUDhweHQdwFfZevLRmzkbN|阿卓菲林絮语|Film collage tape sample`;
+033|memos|2|5|1982wQM1-sZLYgqZV44nWWs5p1kqngICy|阿卓翻页机关书|Interactive book stickers`;
 const STOCK_API = 'https://script.google.com/macros/s/AKfycbwhkUj-M7sJKUM0_8JJ5LaVjXiX65JC2UT87GNO1GmmGAiimHhgUdhGKK_FAD9siCWgPQ/exec';
 let stockSyncState='loading', stockUpdatedAt=null, stockMissing=0;
 const products=rows.split('\n').map(r=>{let [n,kind,price,stock,img,zh,en,v]=r.split('|');return {id:'Molinta_'+n,tab:n==='033'?'jp':'hot',sub:n==='033'?'sanrio':'molinta',kind,price:+price,stock:+stock,img:new URL('/media/'+encodeURIComponent(img),location.origin).href,zh,en,variants:v?v.split(';'):[]}});
