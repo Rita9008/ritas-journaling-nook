@@ -7,9 +7,14 @@ const text=v=>String(v??"").trim();
 const norm=v=>text(v).normalize("NFKC").toLowerCase().replace(/\s+/g,"");
 const validDriveId=id=>/^[A-Za-z0-9_-]{15,100}$/.test(id||"");
 function driveId(v){try{const u=new URL(v,location.origin);let id="";if(u.origin===location.origin)id=u.pathname.match(/^\/media\/([A-Za-z0-9_-]+)$/)?.[1]||"";else if(u.hostname==="drive.google.com")id=u.searchParams.get("id")||u.pathname.match(/\/d\/([^/]+)/)?.[1]||"";return validDriveId(id)?id:""}catch{return ""}}
-const drive=id=>validDriveId(id)?new URL("/media/"+encodeURIComponent(id),location.origin).href:"";
-const url=v=>{if(!v)return "";try{const id=driveId(v);if(id)return drive(id);const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
-document.addEventListener("error",e=>{const img=e.target;if(!img||img.tagName!=="IMG"||img.dataset.rjnMediaFallback==="1")return;try{const u=new URL(img.src,location.origin),id=driveId(u.href);if(u.origin!==location.origin||!id||!u.pathname.startsWith("/media/"))return;img.dataset.rjnMediaFallback="1";img.src="https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w1200";}catch{}},true);
+const proxy=id=>validDriveId(id)?new URL("/media/"+encodeURIComponent(id),location.origin).href:"";
+const drive=(id,size=1200)=>validDriveId(id)?"https://drive.google.com/thumbnail?id="+encodeURIComponent(id)+"&sz=w"+([160,360,600,1200].includes(size)?size:1200):"";
+const url=(v,size=1200)=>{if(!v)return "";try{const id=driveId(v);if(id)return drive(id,size);const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
+// Avoid a long chain of failed network requests (and expensive media proxy fan-out).
+// Direct Drive is the preferred route for public shared product images. One same-ID
+// alternate is allowed; no unrelated image is ever substituted.
+let proxyFallbacks=0;const MAX_PROXY_FALLBACKS=6;
+document.addEventListener("error",e=>{const img=e.target;if(!img||img.tagName!=="IMG"||img.dataset.rjnMediaFallback==="1")return;try{const u=new URL(img.src,location.origin),id=driveId(u.href);if(!id)return;img.dataset.rjnMediaFallback="1";img.referrerPolicy="no-referrer";if(u.origin===location.origin){img.src=drive(id);return;}if(proxyFallbacks<MAX_PROXY_FALLBACKS){proxyFallbacks++;img.src=proxy(id);}}catch{}},true);
 const photo=id=>({url:drive(id)});
 const crop=(id,W,H,x,y,w,h)=>({url:drive(id),crop:[x/W,y/H,w/W,h/H],ratio:w/h});
 const known={
@@ -91,9 +96,9 @@ function styleVisual(id,style,rows=[],explicit=""){
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function visualMarkup(v,alt=""){
  if(!v||!url(v.url))return "";
- if(!v.crop)return '<img class="rjn-style-img" src="'+esc(v.url)+'" loading="lazy" alt="'+esc(alt)+'">';
+ if(!v.crop)return '<img class="rjn-style-img" src="'+esc(v.url)+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'">';
  const [x,y,w,h]=v.crop;if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||x<0||y<0||x+w>1.001||y+h>1.001)return "";
- return '<span class="rjn-style-crop" style="--rjn-crop-ratio:'+v.ratio+';aspect-ratio:'+v.ratio+'"><img src="'+esc(v.url)+'" loading="lazy" alt="'+esc(alt)+'" style="width:'+(100/w)+'%;height:'+(100/h)+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%"></span>';
+ return '<span class="rjn-style-crop" style="--rjn-crop-ratio:'+v.ratio+';aspect-ratio:'+v.ratio+'"><img src="'+esc(v.url)+'" loading="lazy" referrerpolicy="no-referrer" alt="'+esc(alt)+'" style="width:'+(100/w)+'%;height:'+(100/h)+'%;left:'+(-100*x/w)+'%;top:'+(-100*y/h)+'%"></span>';
 }
 function gallery(id,primary,others=[],options=[]){
  const fromMedia=(window.RITA_MEDIA?.[id]||[]).map(f=>Array.isArray(f)?drive(f[1]):"");
