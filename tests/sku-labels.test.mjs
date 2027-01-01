@@ -50,7 +50,7 @@ assert.ok(admin.includes('viewport-fit=cover')&&admin.includes('aria-expanded="f
 assert.ok(admin.includes('@media screen and (max-width:390px)')&&admin.includes('min-height:44px')&&admin.includes('overflow:auto;overscroll-behavior-inline:contain'));
 assert.ok(labelSource.includes('热敏卷纸 · 每张独立标签')&&labelSource.includes('grid-template-columns:26px minmax(0,1fr) 76px')&&labelSource.includes('@page{size:')&&labelSource.includes('break-after:page'));
 
-const designOrder=normalizeFieldOrder(["shop","price","sku"],["shop","price","sku"]);assert.deepEqual(designOrder.slice(0,3),["shop","price","sku"]);
+const designOrder=normalizeFieldOrder(["shop","price","sku"],["shop","price","sku"]);assert.deepEqual(designOrder.slice(0,4),["qr","shop","price","sku"]);
 const moved=moveLabelField(designOrder,["shop","price","sku"],"sku",-1);assert.deepEqual(moved.filter(k=>["shop","price","sku"].includes(k)),["shop","sku","price"]);
 const styles=normalizeFieldStyles({shop:{size:7,color:"#a86477",weight:"700"},price:{size:18,color:"#123456",weight:"600"},sku:{size:99,color:"javascript:bad",weight:"x"}});
 assert.equal(styles.shop.size,7);assert.equal(styles.price.size,18);assert.equal(styles.sku,undefined);
@@ -65,3 +65,14 @@ console.log("Master design field ordering, independent colors and size/weight, t
 const decorated={...customized,layoutZone:"left",borderStyle:"dashed",borderWidth:.4,borderColor:"#aa3366",custom2:"✿ custom",fields:["shop","price","sku","custom2"],fieldStyles:{...styles,shop:{...styles.shop,align:"left"},custom2:{size:9,align:"right"}}};
 const dv=validateTemplate(decorated),dh=renderLabelPages(planLabelPages([{row:a,qty:1}],decorated));assert.equal(dv.direction,"row-reverse");assert.equal(dv.borderWidth,.4);assert.ok(dh.includes("border:0.4mm dashed #aa3366"));assert.ok(dh.includes("text-align:left"));assert.ok(dh.includes("✿ custom"));assert.equal(validateTemplate({...decorated,outputMode:"roll",rollW:50,rollH:30}).borderColor,"#000000");
 assert.ok(labelSource.includes("label-design-left")&&labelSource.includes("position:sticky;top:66px")&&labelSource.includes("应用并预览整批"));
+
+const stack={...exampleTemplate,outputMode:"roll",rollW:30,rollH:40,designLayout:"stack",fields:["shop","price","sku"],fieldOrder:["shop","qr","sku","price"],fieldStyles:{shop:{size:7,font:"script",align:"center"},price:{size:9,weight:"700"}},qrSize:14};
+const stackV=validateTemplate(stack),stackH=renderLabelPages(planLabelPages([{row:a,qty:1}],stack));assert.deepEqual(stackV.elements,["shop","qr","sku","price"]);assert.ok(stackH.indexOf('data-label-element="shop"')<stackH.indexOf('data-label-element="qr"'));assert.ok(stackH.indexOf('data-label-element="qr"')<stackH.indexOf('data-label-element="sku"'));assert.ok(stackH.includes("Snell Roundhand"));assert.equal(stackV.qrMM,14);
+const qrFirst=moveLabelField(stack.fieldOrder,stack.fields,"qr",-1);assert.equal(qrFirst[0],"qr");const qrNext=moveLabelField(qrFirst,stack.fields,"qr",1);assert.deepEqual(qrNext.slice(0,2),["shop","qr"]);
+for(const side of ["right","left"]){const col={...stack,designLayout:"columns",layoutZone:side,rollW:40,rollH:30,qrSize:12};const cv=validateTemplate(col);assert.equal(cv.horizontal,true);assert.equal(cv.direction,side==="left"?"row-reverse":"row");assert.equal(cv.qrMM,12);}
+const zones={...stack,designLayout:"zones",rollW:40,rollH:40,qrSize:12,fieldStyles:{shop:{zone:1,font:"script"},qr:{zone:3},sku:{zone:2},price:{zone:4}}};
+const zv=validateTemplate(zones),zh=renderLabelPages(planLabelPages([{row:a,qty:1}],zones));assert.deepEqual(zv.positions,{shop:1,qr:3,sku:2,price:4});assert.equal((zh.match(/class="label-zone" data-zone=/g)||[]).length,4);assert.ok(zh.includes('data-zone="3"><div class="label-qr" data-label-element="qr"'));assert.throws(()=>validateTemplate({...zones,rollH:20},1),/二维码区太小/);
+const zoneBack=validateTemplate(JSON.parse(JSON.stringify(zones)));assert.deepEqual(zoneBack.positions,zv.positions);assert.equal(zoneBack.fieldStyles.shop.font,"script");
+const oldLayout={...exampleTemplate,fieldOrder:["shop","price","sku"],fields:["shop","price","sku"]};delete oldLayout.designLayout;const legacyV=validateTemplate(oldLayout);assert.equal(legacyV.designLayout,"auto");assert.equal(legacyV.elements[0],"qr");assert.equal(legacyV.qrMM>=12,true);
+assert.ok(labelSource.includes("data-field-font")&&labelSource.includes("data-field-zone")&&labelSource.includes("label-design-right")&&labelSource.includes('labelOverflow(label)'));
+console.log("Mandatory sortable QR, brand above QR, left/right columns, four independent zones, font families, legacy layout, and unsafe QR size rejection passed");
