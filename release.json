@@ -1,9 +1,11 @@
 {
-  "release": "20270101-product-navigation",
+  "release": "20270101-replace-029-delete",
   "inventory": "sheet-read-sync",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
   "customerStyles": "verified-base-alias",
-  "productNavigation": "filtered-prev-next"
+  "productNavigation": "filtered-prev-next",
+  "catalogDeletion": "typed-id-confirmed",
+  "media": "029-film-collage"
 }
