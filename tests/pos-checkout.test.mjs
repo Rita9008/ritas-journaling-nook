@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {posQuote,posCatalogRows,changePosQuantity,deletePosQuantity} from "../pos-checkout.js";
+import {scanCode} from "../inventory-core.js";
+const fixture={isTest:true,items:[{id:"Molinta_003",name:"胶带",options:[{id:"Molinta_003-S",style:"和纸",pack:"分装",spec:"100cm",material:"Washi",price:5,stock:12,realStock:15,pendingQty:3},{id:"Molinta_003-R",style:"和纸",pack:"整卷",spec:"5m",price:15,stock:2}]}]};
+let rows=posCatalogRows(fixture),a=rows[0],b=rows[1],cart=new Map();
+assert.equal(rows.length,2);assert.equal(a.material,"Washi");assert.equal(scanCode("Molinta_003-S",rows)[0].id,a.id);assert.equal(scanCode("Molinta_003",rows).length,2);assert.equal(scanCode("invalid",rows).length,0);
+changePosQuantity(cart,a,1);changePosQuantity(cart,a,2);assert.equal(cart.get(a.id).qty,2);changePosQuantity(cart,b,2);assert.equal(posQuote([...cart.values()]).subtotal,4000);assert.equal(posQuote([...cart.values()]).autoDiscount,0);
+changePosQuantity(cart,a,4);const threshold=posQuote([...cart.values()]);assert.equal(threshold.subtotal,5000);assert.equal(threshold.autoDiscount,500);assert.equal(threshold.due,4500);
+const stack=posQuote([...cart.values()],5);assert.equal(stack.manualDiscount,225);assert.equal(stack.due,4275);assert.equal(cart.get(a.id).unitPrice,5);deletePosQuantity(cart,a.id,1);assert.equal(posQuote([...cart.values()],5).subtotal,4500);assert.equal(posQuote([...cart.values()],5).autoDiscount,0);assert.equal(posQuote([...cart.values()],5).due,4275);
+deletePosQuantity(cart,a.id,3);assert.equal(cart.has(a.id),false);assert.throws(()=>deletePosQuantity(cart,a.id,1),/不在/);assert.throws(()=>changePosQuantity(cart,b,3),/库存/);assert.throws(()=>posQuote([...cart.values()],101),/折扣/);assert.throws(()=>posCatalogRows({...fixture,isTest:false}),/测试/);
+const source=readFileSync(new URL("../pos-checkout.js",import.meta.url),"utf8"),admin=readFileSync(new URL("../admin.html",import.meta.url),"utf8"),manifest=JSON.parse(readFileSync(new URL("../pos-manifest.webmanifest",import.meta.url),"utf8"));
+assert.ok(source.includes("/api/admin/pos-order")&&source.includes("/api/admin/pos-catalog")&&source.includes("uncertain=data")&&source.includes("重试同一订单"));
+assert.equal(manifest.start_url,"/admin/?app=pos#pos");assert.equal(manifest.scope,"/admin/");assert.equal(manifest.display,"standalone");assert.ok(admin.includes('id="adminManifest"')&&admin.includes('/pos-manifest.webmanifest')&&admin.includes('mountPosHub'));
+console.log("POS exact SKU search, duplicate add, quantity delete, stock limits, $50 threshold, stacked percentage, test guard, and independent PWA entry passed");
