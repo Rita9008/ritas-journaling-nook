@@ -1,7 +1,7 @@
 {
-  "release": "20270101-ephemera-categories",
+  "release": "20270101-ephemera-level3-editions",
   "inventory": "atomic-selected-parent-and-sku",
-  "catalog": "manual-sku-authoritative",
+  "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
   "customerStyles": "verified-base-alias",
