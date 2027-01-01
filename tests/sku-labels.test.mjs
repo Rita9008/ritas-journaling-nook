@@ -124,3 +124,15 @@ const grouped=groupLabelErrors(Array.from({length:20},()=>({id:b.s.id,reason:"ov
 const perBg={...exampleTemplate,backgroundImage:bg,skuOverrides:{[b.s.id]:{backgroundOpacity:70,padLeft:2}}};const perBgH=renderLabelPages(planLabelPages([{row:a,qty:15},{row:b,qty:15}],perBg));assert.ok(perBgH.includes("--label-bg-opacity:0.3")&&perBgH.includes("--label-bg-opacity:0.7"));assert.equal((perBgH.match(/class="label-bg-art"/g)||[]).length,30);
 assert.ok(labelSource.includes("labelApplyAll")&&labelSource.includes("data-overflow-sku")&&labelSource.includes("labelResetSku")&&labelSource.includes("标签内部边距"));
 console.log("Master inheritance and exact-SKU overrides: 20 errors grouped, 299 unaffected, padding/QR/custom text, property inheritance, persistence, and per-SKU images passed");
+
+// Compact automatic QR includes the necessary four-module quiet zone, not a large extra frame.
+for(const [w,h] of [[20,30],[30,20],[30,40],[40,30]]){
+ const compact={...exampleTemplate,outputMode:"roll",rollW:w,rollH:h,textPt:7,fields:["sku","price","style","spec"],qrSize:"",padTop:.5,padRight:.5,padBottom:.5,padLeft:.5};
+ const v=validateTemplate(compact);assert.equal(v.qrMM,12.5);assert.ok(v.qrLimit>=v.qrMM);
+ const result=planLabelPages([{row:a,qty:1}],compact);assert.equal(result.errors.length,0);const compactHtml=renderLabelPages(result);assert.ok(compactHtml.includes("--qr-mm:12.5mm"));assert.ok(compactHtml.includes('viewBox="0 0 37 37"'));
+ assert.ok(validateTemplate({...compact,fields:[]}).qrMM>12.5);assert.equal(validateTemplate({...compact,qrSize:12,padTop:1}).padding.padTop,1);
+}
+assert.equal(validateTemplate({...exampleTemplate,outputMode:"roll",rollW:50,rollH:30,qrSize:18,padTop:2}).qrMM,18);
+assert.throws(()=>validateTemplate({...exampleTemplate,qrSize:11}),/至少12/);
+assert.ok(labelSource.includes("padding:0!important;border:0!important;box-shadow:none!important;margin:0!important"));
+console.log("Compact auto QR: 20×30 and 30×40 portrait/landscape, manual size/padding preserved, quiet zone retained, shared render and overflow constraints.");
