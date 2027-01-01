@@ -1,9 +1,10 @@
+import {EDITION_PACKAGES} from "./catalog-options.js";
 import {sameSpecIdentity} from "./catalog-pricing.js";
 // Pure ordering plan, shared in spirit with the Apps Script implementation.
 // Moves whole rows only; never copies/replaces SKU attributes or prices.
 const clean=v=>String(v??"").trim();
 const norm=v=>clean(v)==="默认款"?"":clean(v);
-const packs=new Set(["分装","整卷","整本","整盒","整包","完整包装（待确认）"]);
+const packs=new Set(["分装","整卷","整本","整盒","整包","完整包装（待确认）",...EDITION_PACKAGES]);
 const wholeLabels=new Set(["整包","整套","全套"]);
 const pair=(s,p)=>JSON.stringify([norm(s),clean(p)]);
 export function skuOrderKeys(parent){
