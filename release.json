@@ -1,5 +1,5 @@
 {
-  "release": "20270101-pending-parent-publish",
+  "release": "20270101-ephemera-categories",
   "inventory": "atomic-selected-parent-and-sku",
   "catalog": "manual-sku-authoritative",
   "skuOrdering": "atomic-numeric-id",
@@ -7,5 +7,6 @@
   "customerStyles": "verified-base-alias",
   "productNavigation": "filtered-prev-next",
   "catalogDeletion": "typed-id-confirmed",
-  "media": "034-060-import-and-014-additions"
+  "media": "034-060-import-and-014-additions",
+  "navigation": "ephemera-mixed-four-themes"
 }
