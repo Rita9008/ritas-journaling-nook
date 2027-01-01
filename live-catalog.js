@@ -39,7 +39,7 @@ function option(s,p,products,skus,owner,local){
  const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=isPublicSku(s,products,skus);
  if(!owner&&!valid)return null;
  const spec=sale?.text||clean(s.spec);
- return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
+ return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),image:image(s.image),...(owner?{rawSpec:clean(s.spec),saleQuantity:typeof s.saleQuantity==="number"&&Number.isFinite(s.saleQuantity)?s.saleQuantity:null,packTotal:typeof s.packTotal==="number"&&Number.isFinite(s.packTotal)?s.packTotal:null,unit:clean(s.unit),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)?s.weight:null,status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
 }
 export function buildLiveCatalog(catalog,{owner=false}={}){
  const products=catalog.products||[],skus=catalog.skus||[];
