@@ -1,6 +1,7 @@
 import {validDiscountPercent,discountPercent,priceForDiscount,planDiscountBatch} from "./catalog-discount.js";
 import {validEnglishTitle} from "./catalog-localization.js";
 import {buildLiveCatalog} from "./live-catalog.js";
+import {planVisualSave} from "./visual-media.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
 import {currentOption} from "./inventory-core.js";
@@ -53,7 +54,7 @@ function parseGrid(values,kind){
  const [headers=[],...rows]=values||[];
  verify(headers,kind==="main"?mainHeaders:skuHeaders);
  const data=rows.map((r,i)=>kind==="main"?
- {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):"",lastEditedAt:headers[30]==="last_edited_at"?str(r[30]):"",discountPercent:headers[29]==="discount_percent"?discountPercent(r[29]):0,discountInvalid:headers[29]==="discount_percent"&&r[29]!==undefined&&r[29]!==""&&!validDiscountPercent(r[29])}:
+ {row:i+2,id:str(r[3]),name:str(r[6]),style:str(r[7]),spec:str(r[8]),status:str(r[12]),syncCheck:str(r[19]),tab:str(r[0]),sub:str(r[1]),kind:str(r[2]),brand:str(r[4]),image:str(r[9]),styleDetails:headers[25]==="style_details_json"?str(r[25]):"",pendingPricing:headers[26]==="pending_price_json"?str(r[26]):"",legacySeriesPrice:cell(r[10]),legacySeriesStock:cell(r[11]),displayNameEn:headers[27]==="display_name_en"?str(r[27]):"",englishTranslations:headers[28]==="english_translation_json"?str(r[28]):"",lastEditedAt:headers[30]==="last_edited_at"?str(r[30]):"",galleryOrder:headers[31]==="gallery_order_json"?str(r[31]):"",discountPercent:headers[29]==="discount_percent"?discountPercent(r[29]):0,discountInvalid:headers[29]==="discount_percent"&&r[29]!==undefined&&r[29]!==""&&!validDiscountPercent(r[29])}:
  {row:i+2,id:str(r[10]),parent:str(r[11]),name:str(r[0]),style:str(r[1]),pack:str(r[2]),spec:str(r[3]),price:effectiveSkuPrice(r[4],r[5]),priceFormulaValue:cell(r[4]),priceOverride:cell(r[5]),stock:cell(r[6]),notes:str(r[9]),weight:cell(r[7]),weightSource:headers[25]==="weight_source"?str(r[25]):"",status:str(r[8]),image:str(r[18]),purchaseRmb:cell(r[13]),packTotal:cell(r[14]),saleQuantity:cell(r[15]),unit:str(r[16]),legacyPriceRef:cell(r[22]),customSplitSourceId:headers[24]==="custom_split_source_id"?str(r[24]):""}
  ).filter(r=>r.id&&(kind==="sku"||r.name));
  const ids=new Set();for(const r of data){if(ids.has(r.id))throw fail(409,"发现重复编号，暂停编辑，请检查表格");ids.add(r.id)}
@@ -85,14 +86,14 @@ async function getPricingConfig(env){
  }catch{return {pricingConfig:null,boxWeightG:250};}
 }
 async function getCatalog(env,includeReview=false){
- const p=new URLSearchParams();p.append("ranges","MAIN!A1:AE");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
+ const p=new URLSearchParams();p.append("ranges","MAIN!A1:AF");p.append("ranges","SKU!A1:Z");p.set("valueRenderOption","UNFORMATTED_VALUE");
  const data=await sheets(env,"/values:batchGet?"+p.toString());
  const products=parseGrid(data.valueRanges?.[0]?.values,"main"),skus=parseGrid(data.valueRanges?.[1]?.values,"sku");
  const byId=new Map(products.map(p=>[p.id,p]));
  const groups=new Map();for(const s of skus){if(!groups.has(s.parent))groups.set(s.parent,[]);groups.get(s.parent).push(s);}
  for(const p of products){try{const resolved=serializeOptions(reconcileMainOptions(p,groups.get(p.id)||[]));p.resolvedStyle=resolved.style;p.resolvedSpec=resolved.spec;}catch{p.resolvedStyle=p.style;p.resolvedSpec=p.spec;}}
  for(const s of skus){if(s.customSplitSourceId)s.customSplitValid=currentOption(s,products,skus);const priced=priceForDiscount(s.price,byId.get(s.parent)?.discountPercent);s.salePrice=priced.price;s.originalPrice=priced.originalPrice;s.discountPercent=priced.discountPercent;}
- return {date:new Date().toISOString(),discountReady:data.valueRanges?.[0]?.values?.[0]?.[29]==="discount_percent",lastEditedReady:data.valueRanges?.[0]?.values?.[0]?.[30]==="last_edited_at",detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
+ return {date:new Date().toISOString(),galleryReady:data.valueRanges?.[0]?.values?.[0]?.[31]==="gallery_order_json",discountReady:data.valueRanges?.[0]?.values?.[0]?.[29]==="discount_percent",lastEditedReady:data.valueRanges?.[0]?.values?.[0]?.[30]==="last_edited_at",detailsReady:data.valueRanges?.[0]?.values?.[0]?.[25]==="style_details_json",englishReady:data.valueRanges?.[0]?.values?.[0]?.[27]==="display_name_en"&&data.valueRanges?.[0]?.values?.[0]?.[28]==="english_translation_json",weightReady:data.valueRanges?.[1]?.values?.[0]?.[25]==="weight_source",pricingReady:data.valueRanges?.[0]?.values?.[0]?.[26]==="pending_price_json"&&["purchase_rmb","pack_total","sale_quantity","unit"].every((h,i)=>data.valueRanges?.[1]?.values?.[0]?.[13+i]===h),products,skus,...(includeReview?{...await getReviewSuggestions(env),...await getPricingConfig(env)}:{})};
 }
 const skuFields={priceOverride:["F",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=100000&&Math.abs(v*100-Math.round(v*100))<1e-6],weight:["H",v=>v===""||typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000000&&Math.abs(v*10-Math.round(v*10))<1e-6],weightSource:["Z",v=>v===""||["manual","estimated"].includes(v)]};
 const mainFields={name:["G",v=>typeof v==="string"&&v.trim().length>0&&v.length<=1000],displayNameEn:["AB",validEnglishTitle],style:["H",v=>typeof v==="string"&&v.length<=2000],spec:["I",v=>typeof v==="string"&&v.length<=5000],status:["M",v=>["Active","Hidden","Pending"].includes(v)],styleDetails:["Z",v=>typeof v==="string"&&v.length<=40000],pendingPricing:["AA",v=>typeof v==="string"&&v.length<=40000]};
@@ -157,6 +158,28 @@ async function deleteCatalogProduct(body,env){
  const after=await readDeleteSnapshot(env);if(!deletionAbsent(after,id))throw fail(409,"已发送删除但回读不一致，请刷新核实，不要重复删除。");
  return out({ok:true,id,counts:next.counts,catalog:await getCatalog(env,true)});
 }
+// Runs inside the same authenticated owner Durable Object writer as all admin edits.
+// Sheets has no CAS; reread immediately before a scoped RAW batch and verify afterward.
+async function visualSnapshot(env){
+ const q=new URLSearchParams();for(const range of ["MAIN!A1:AF","SKU!A1:Z","Product_Input!A1:J","drive_links!A1:D"])q.append("ranges",range);q.set("valueRenderOption","UNFORMATTED_VALUE");
+ const values=(await sheets(env,"/values:batchGet?"+q.toString())).valueRanges||[];
+ const m=values[0]?.values||[],s=values[1]?.values||[],input=values[2]?.values||[],links=values[3]?.values||[];
+ if(input[0]?.[0]!=="id"||input[0]?.[9]!=="cover_override"||links[0]?.[0]!=="id"||links[0]?.[3]!=="direct_url")throw fail(409,"图片数据表头已变化，未保存");
+ return {catalog:{products:parseGrid(m,"main"),skus:parseGrid(s,"sku"),galleryReady:m[0]?.[31]==="gallery_order_json",lastEditedReady:m[0]?.[30]==="last_edited_at"},input:input.slice(1).map((r,i)=>({row:i+2,id:str(r[0]),image:str(r[9])})).filter(r=>r.id),links:links.slice(1)};
+}
+async function saveVisualCatalog(body,env){
+ const readPlan=async()=>{const snapshot=await visualSnapshot(env);let plan;try{plan=planVisualSave({...snapshot,body,isCurrent:currentOption});}catch(e){throw fail(409,e.message);}return {snapshot,plan};};
+ const first=await readPlan(),{plan}=first;
+ if(!plan.writes.length)return out({ok:true,noOp:true,id:plan.id});
+ const second=await readPlan();
+ const signature=x=>JSON.stringify([x.plan.p.row,x.plan.pi.row,x.plan.pi.image,x.plan.p.image,x.plan.p.galleryOrder,x.plan.p.lastEditedAt,x.plan.expectedRows,x.plan.writes]);
+ if(signature(first)!==signature(second))throw fail(409,"图片记录在核对期间变化，请刷新后保存");
+ const editedAt=new Date().toISOString(),data=[...plan.writes,{range:"MAIN!AE"+plan.p.row,values:[[editedAt]]}];
+ await sheets(env,"/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data})});
+ const after=await visualSnapshot(env),p=after.catalog.products.find(r=>r.id===plan.id),pi=after.input.find(r=>r.id===plan.id);
+ if(!p||!pi||p.lastEditedAt!==editedAt||(plan.coverChanged&&(p.image!==plan.cover||pi.image!==plan.cover))||p.galleryOrder!==plan.galleryRaw||plan.expectedRows.some(e=>after.catalog.skus.find(s=>s.id===e.id)?.image!==e.value))throw fail(409,"已发出图片保存，但回读未匹配；请刷新核实，不要重复提交");
+ return out({ok:true,id:plan.id,updated:plan.writes.length,editedAt});
+}
 async function editCatalog(request,env,url){
  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")throw fail(403,"禁止跨站写入");
  if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))throw fail(415,"需要 JSON");
@@ -164,6 +187,7 @@ async function editCatalog(request,env,url){
  let b;try{b=JSON.parse(raw)}catch{throw fail(400,"无效 JSON")}
  if(b?.action==="delete_preview"||b?.action==="delete_apply")return deleteCatalogProduct(b,env);
  if(b?.action==="discount_batch")return batchDiscount(b,env,url);
+ if(b?.action==="visual_save")return saveVisualCatalog(b,env);
  if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair")return syncCatalogAction(b,env,url);
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
