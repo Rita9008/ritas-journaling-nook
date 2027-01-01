@@ -14,7 +14,7 @@ const avail=p=>{let opts=getOpts(p),n=opts.filter(x=>x.stock>0).length;return !o
 const image=(src,id,name)=>src?'<img class="photo" loading="lazy" referrerpolicy="no-referrer" src="'+esc(window.RitaCustomerPresentation?.imageURL(src,360)||src)+'" alt="'+esc(name)+'" data-detail="'+esc(id)+'">':'<button type="button" class="photo rjn-no-image" data-detail="'+esc(id)+'" aria-label="'+esc(name)+'">✿</button>';
 const legacy=window.RitaLegacyMedia||new Map();const BAG_KEY="ritaPublicPreviewBagV1";cart=[];orders=[];
 try{const v=JSON.parse(localStorage.getItem(BAG_KEY)||"[]");if(Array.isArray(v))cart=v.filter(x=>x&&typeof x.id==="string"&&typeof x.skuId==="string"&&Number.isSafeInteger(x.qty)&&x.qty>0).slice(0,500);}catch{}
-function savePreviewBag(){try{localStorage.setItem(BAG_KEY,JSON.stringify(cart));}catch{}$("cartBtn").textContent=t("Bag","购物车")+" ("+cart.reduce((n,x)=>n+x.qty,0)+")";}
+function savePreviewBag(){const saved=getLocal(CART_KEY,null);if(saved&&saved.qty!==qtySignature(cart))clearLocal(CART_KEY);try{localStorage.setItem(BAG_KEY,JSON.stringify(cart));}catch{}$("cartBtn").textContent=t("Bag","购物车")+" ("+cart.reduce((n,x)=>n+x.qty,0)+")";}
 function cartQuantity(skuId){return cart.filter(x=>x.skuId===skuId).reduce((n,x)=>n+x.qty,0);}
 function canAddSku(o){return state==="ready"&&o&&Number.isSafeInteger(o.stock)&&o.stock>cartQuantity(o.id)&&Number.isFinite(o.price)&&o.price>0;}
 function queueSku(p,o,qty=1){if(!canAddSku(o)||!Number.isSafeInteger(qty)||qty<1||cartQuantity(o.id)+qty>o.stock){toast(t("Stock has changed — unavailable","库存已发生变化，暂不可购买"));return false;}const existing=cart.find(x=>x.skuId===o.id);if(existing)existing.qty+=qty;else{const model=productGroups(p),g=model.groups.find(g=>g.rows.includes(o));cart.push({id:p.id,skuId:o.id,qty,name:displayName(p),style:g?.label||t("Full set","整套"),pack:t(packName(o),o.pack),spec:specText(o)});}savePreviewBag();toast(t("Added to your test bag","已加入测试购物车"));return true;}
@@ -98,7 +98,7 @@ const card=p=>{const name=displayName(p),stock=avail(p),pending=!prices(p).lengt
 window.RitaPublicLive={card};
 function paint(){
  status.textContent=state==="error"?t("Catalog temporarily unavailable. Please refresh to try again.","商品暂时无法加载，请刷新重试。"):state==="loading"?t("Loading the collection…","正在读取商品…"):t("TEST MODE · Orders are simulations only. Do not enter real personal details or send payment.","测试模式 · 所有订单仅为模拟。请勿填写真实个人资料或付款。");
- $("cartBtn").hidden=false;$("lookup").hidden=false;$("lookup").textContent=t("Test orders","测试订单");savePreviewBag();
+ $("cartBtn").hidden=false;$("lookup").hidden=false;$("lookup").textContent=t("Cart / order lookup","购物车／订单查询");savePreviewBag();
  $("sparkBtn").textContent=t("✧ Spark Inspiration","✧ 灵感火花");$("sparkBtn").disabled=products.length<1;
 }
 // Mode is local to this visit; the attractive large-image view remains the default.
@@ -228,10 +228,10 @@ function renderPreviewBag(){
  if(!bagOpen||checkoutOpen)return;
  const rows=cart.map((line,i)=>{const {p,o,valid}=bagLine(line,bagCatalog),label=p?displayName(p):line.name,style=p&&o?productGroups(p).groups.find(g=>g.rows.includes(o))?.label||line.style:line.style;
  return {line,i,p,o,valid,html:'<div class="rjn-preview-bag-line"><div><b>'+esc(label||t("Unavailable item","不可售商品"))+'</b><small>'+esc([style,o?t(packName(o),o.pack):line.pack,o?specText(o):line.spec].filter(Boolean).join(" · "))+'</small>'+(!valid&&bagCatalog&&!bagRefreshing?'<small class="rjn-bag-warning">'+esc(t("Stock has changed — unavailable","库存已发生变化，暂不可购买"))+'</small>':'')+'</div><div class="rjn-bag-qty"><button type="button" data-bag-minus="'+i+'" '+(line.qty<=1?"disabled":"")+'>−</button><span>'+line.qty+'</span><button type="button" data-bag-plus="'+i+'" '+(!o||!valid||cartQuantity(line.skuId)>=o.stock?"disabled":"")+'>+</button></div><div>'+ (o&&Number.isFinite(o.price)?window.RitaCustomerPresentation.salePriceMarkup(o,{qty:line.qty}):"—")+'<button type="button" data-bag-remove="'+i+'">'+t("Remove","删除")+'</button></div></div>'};});
- const valid=!!bagCatalog&&rows.every(r=>r.valid),total=valid?rows.reduce((n,r)=>n+r.o.price*r.line.qty,0):null;
- show('<h2>'+t("Your shopping bag","购物车")+'</h2>'+testWarning()+(bagRefreshing?'<p role="status">'+t("Checking current availability…","正在核对库存…")+'</p>':!bagCatalog&&cart.length?'<p class="rjn-bag-warning">'+t("Could not verify current availability. Refresh before continuing.","无法核实现有库存，请刷新后继续。")+'</p>':'')+rows.map(r=>r.html).join("")+(!rows.length?'<p>'+t("Your bag is empty.","购物车为空。")+'</p>':'')+'<div class="rjn-bag-footer"><b>'+t("Subtotal","小计")+' '+(total===null?"—":fmt(total))+'</b><button id="rjnBagRefresh" '+(bagRefreshing?"disabled":"")+'>'+t("Recheck availability","重新核对库存")+'</button><button type="button" id="rjnCheckout" class="primary" '+(!valid||!rows.length||bagRefreshing?"disabled":"")+' >'+t("Test checkout","测试结账")+'</button><button type="button" id="rjnBagReceipts">'+t("Test order receipts","测试订单回执")+'</button></div>');
+ const valid=!!bagCatalog&&rows.every(r=>r.valid),total=valid?rows.reduce((n,r)=>n+r.o.price*r.line.qty,0):null,saved=valid&&rows.length?activeCartCode(rowsToLines(rows)):"";
+ show('<h2>'+t("Your shopping bag","购物车")+'</h2>'+testWarning()+(bagRefreshing?'<p role="status">'+t("Checking current availability…","正在核对库存…")+'</p>':!bagCatalog&&cart.length?'<p class="rjn-bag-warning">'+t("Could not verify current availability. Refresh before continuing.","无法核实现有库存，请刷新后继续。")+'</p>':'')+rows.map(r=>r.html).join("")+(!rows.length?'<p>'+t("Your bag is empty.","购物车为空。")+'</p>':'')+(saved?'<div class="checkout-note"><b>'+t("Saved cart code","购物车保存编号")+' · '+esc(saved)+'</b> <button type="button" id="rjnCopySaved">'+t("Copy code","复制编号")+'</button><p>'+t("Keep this code to restore the bag. No inventory is reserved.","请保留编号恢复购物车，不预留库存。")+'</p></div>':currentSaved()?'<p class="rjn-bag-warning">'+t("Price or availability changed; save a new code before sharing.","价格或库存有变动，请重新保存编号。")+'</p>':'')+'<div class="rjn-bag-footer"><b>'+t("Subtotal","小计")+' '+(total===null?"—":fmt(total))+'</b><button id="rjnBagRefresh" '+(bagRefreshing?"disabled":"")+'>'+t("Recheck availability","重新核对库存")+'</button><button type="button" id="rjnCheckout" class="primary" '+(!valid||!rows.length||bagRefreshing||savingCart?"disabled":"")+' >'+t("Test checkout","测试结账")+'</button><button type="button" id="rjnSaveCart" '+(!valid||!rows.length||bagRefreshing||savingCart?"disabled":"")+' >'+t("Save cart code","保存购物车编号")+'</button><button type="button" id="rjnBagReceipts">'+t("Cart / order lookup","购物车／订单查询")+'</button></div>');
  const bind=(name,fn)=>$("content").querySelectorAll("[data-bag-"+name+"]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset["bag"+name[0].toUpperCase()+name.slice(1)]),line=cart[i];if(line)fn(line,i);savePreviewBag();renderPreviewBag();if(displayMode==="list")drawSkuList();});
- bind("minus",line=>{if(line.qty>1)line.qty--;});bind("plus",line=>{const {o,valid}=bagLine(line,bagCatalog);if(valid&&cartQuantity(line.skuId)<o.stock)line.qty++;});bind("remove",(line,i)=>cart.splice(i,1));$("rjnBagRefresh").onclick=refreshPreviewBag;const receipts=$("rjnBagReceipts");if(receipts)receipts.onclick=showTestReceipts;const checkout=$("rjnCheckout");if(checkout&&!checkout.disabled)checkout.onclick=()=>openCheckout(rows);
+ bind("minus",line=>{if(line.qty>1)line.qty--;});bind("plus",line=>{const {o,valid}=bagLine(line,bagCatalog);if(valid&&cartQuantity(line.skuId)<o.stock)line.qty++;});bind("remove",(line,i)=>cart.splice(i,1));$("rjnBagRefresh").onclick=refreshPreviewBag;const save=$("rjnSaveCart");if(save&&!save.disabled)save.onclick=()=>saveCartSnapshot(rows);if($("rjnCopySaved"))$("rjnCopySaved").onclick=()=>copyCode(saved);const receipts=$("rjnBagReceipts");if(receipts)receipts.onclick=()=>showTestReceipts();const checkout=$("rjnCheckout");if(checkout&&!checkout.disabled)checkout.onclick=()=>openCheckout(rows);
 }
 async function refreshPreviewBag(){
  if(bagRefreshing)return;bagRefreshing=true;bagCatalog=null;renderPreviewBag();
@@ -244,6 +244,94 @@ const testWarning=()=>'<p class="notice rjn-test-warning" role="note"><b>'+t("TE
 const getLocal=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback;}};
 const putLocal=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v));}catch{}};
 const clearLocal=key=>{try{localStorage.removeItem(key)}catch{}};
+
+const CART_KEY="ritaSavedTestCartV1", CART_PENDING="ritaSavedTestCartPendingV1";
+const validCartCode=v=>typeof v==="string"&&/^RJN[A-Z0-9]{4}\d{4}$/.test(v);
+const validOrderCode=v=>validCartCode(v)||typeof v==="string"&&/^TEST-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(v);
+const normalCode=v=>String(v??"").trim().toUpperCase();
+const qtySignature=lines=>JSON.stringify(lines.map(x=>[x.skuId,x.qty]).sort((a,b)=>a[0].localeCompare(b[0])));
+const lineSignature=lines=>JSON.stringify(lines.map(x=>[x.skuId,x.qty,Math.round(x.unitPrice*100)]).sort((a,b)=>a[0].localeCompare(b[0])));
+const currentSaved=()=>{const c=getLocal(CART_KEY,null);return c&&validCartCode(c.code)&&Date.parse(c.expiresAt)>Date.now()&&c.qty===qtySignature(cart)?c:null;};
+const activeCartCode=lines=>{const c=currentSaved();return c&&c.sig===lineSignature(lines)?c.code:"";};
+const rememberCart=(code,lines,expiresAt)=>putLocal(CART_KEY,{code,expiresAt,qty:qtySignature(lines),sig:lineSignature(lines)});
+const rowsToLines=rows=>rows.map(({o,line})=>({skuId:o.id,qty:line.qty,unitPrice:o.price}));
+async function copyCode(code){try{await navigator.clipboard.writeText(code);toast(t("Code copied","编号已复制"));}catch{toast(t("Copy the displayed code manually.","请手动复制显示的编号。"));}}
+let savingCart=false;
+async function saveCartSnapshot(rows){
+ if(savingCart||!rows.length||!rows.every(r=>r.valid))return;
+ const lines=rowsToLines(rows),old=activeCartCode(lines);
+ if(old){await copyCode(old);return;}
+ if(lines.length>100||lines.some(x=>x.qty>99)){toast(t("Save up to 100 different items, 99 per item.","每份购物车最多100款，每款最多99件。"));return;}
+ const sig=lineSignature(lines),pending=getLocal(CART_PENDING,null),requestId=pending?.sig===sig&&typeof pending.id==="string"?pending.id:crypto.randomUUID();
+ putLocal(CART_PENDING,{id:requestId,sig});savingCart=true;
+ const button=$("rjnSaveCart");if(button){button.disabled=true;button.textContent=t("Saving…","正在保存…");}
+ try{
+  const response=await fetch("/api/test-carts",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,lines})});
+  const d=await response.json().catch(()=>null);
+  if(!response.ok||d?.ok!==true||!validCartCode(d.code)||!Number.isFinite(Date.parse(d.expiresAt)))throw Error(t("Could not save the cart. Retry after checking availability.","无法保存购物车，请重新核对库存后重试。"));
+  clearLocal(CART_PENDING);
+  if(qtySignature(cart)===qtySignature(lines))rememberCart(d.code,lines,d.expiresAt);
+  else toast(t("A snapshot was saved, but your bag has since changed. Code: ","已保存快照，但购物车已发生变化。编号：")+d.code);
+  if(bagOpen&&!checkoutOpen)renderPreviewBag();
+ }catch(err){toast(String(err?.message||err));}finally{savingCart=false;if(bagOpen&&!checkoutOpen)renderPreviewBag();}
+}
+async function freshPublicItems(){
+ const r=await fetch("/api/catalog-live",{cache:"no-store",credentials:"omit"});if(!r.ok)throw Error("unavailable");const d=await r.json();if(d.mode!=="public"||!Array.isArray(d.items))throw Error("invalid data");return d.items.map(mapItem);
+}
+function reconcileSnapshot(raw,items){
+ const next=[],current=[],changes=[];let seen=new Set();
+ for(const x of Array.isArray(raw)?raw:[]){
+  if(!x||typeof x.skuId!=="string"||seen.has(x.skuId)||!Number.isSafeInteger(x.qty)||x.qty<1||x.qty>99)continue;seen.add(x.skuId);
+  const p=items.find(p=>getOpts(p).some(o=>o.id===x.skuId)),o=p&&getOpts(p).find(o=>o.id===x.skuId);
+  const label=p?displayName(p):x.name||x.skuId;
+  if(!o||!Number.isSafeInteger(o.stock)||o.stock<1||!Number.isFinite(o.price)||o.price<=0){changes.push(label+" · "+t("Unavailable; omitted","无库存，未加入"));continue;}
+  const qty=Math.min(x.qty,o.stock);
+  if(qty!==x.qty)changes.push(label+" · "+t("Quantity","数量")+" "+x.qty+" → "+qty);
+  if(Math.round(x.unitPrice*100)!==Math.round(o.price*100))changes.push(label+" · "+t("Price","价格")+" "+fmt(x.unitPrice)+" → "+fmt(o.price));
+  const g=productGroups(p).groups.find(g=>g.rows.includes(o));
+  next.push({id:p.id,skuId:o.id,qty,name:label,style:g?.label||t("Full set","整套"),pack:t(packName(o),o.pack),spec:specText(o)});
+  current.push({skuId:o.id,qty,unitPrice:o.price});
+ }
+ return {next,current,changes};
+}
+async function reviewSnapshot(raw,{code="",expiresAt="",order=false,anchor=null}={}){
+ const items=await freshPublicItems();if(anchor&&!anchor.isConnected||!modal.open)return;const r=reconcileSnapshot(raw,items);
+ if(!r.next.length)throw Error(t("None of the saved items is currently available.","已保存商品目前均不可购买。"));
+ bagOpen=false;checkoutOpen=false;opened="";setLink("");
+ show('<h2>'+t(order?"Review a new bag":"Review saved cart",order?"审核新购物车":"审核已保存购物车")+'</h2>'+testWarning()+'<p>'+t("Prices and quantities below use current availability. Nothing is reserved. Confirm to replace this device’s existing bag.","以下价格和数量以当前库存为准，不预留库存。确认后将替换本设备原购物车。")+'</p>'+ (r.changes.length?'<div class="checkout-note rjn-bag-warning">'+r.changes.map(x=>'<p>'+esc(x)+'</p>').join("")+'<p>'+t("A changed cart needs a new saved code.","有变动的购物车需要新保存编号。")+'</p></div>':'')+orderLinesHTML(r.current.map((x,i)=>({...r.next[i],...x})))+'<div class="checkout-note">'+t("Current merchandise subtotal","当前商品小计")+' · '+fmt(r.current.reduce((n,x)=>n+x.unitPrice*x.qty,0))+'</div><button type="button" id="rjnRestoreConfirm" class="primary">'+t("Confirm and replace bag","确认并替换购物车")+'</button><button type="button" id="rjnRestoreBack">'+t("Cancel","取消")+'</button>');
+ $("rjnRestoreConfirm").onclick=()=>{cart=r.next;clearLocal(CART_KEY);if(!order&&!r.changes.length&&validCartCode(code)&&Date.parse(expiresAt)>Date.now())rememberCart(code,r.current,expiresAt);savePreviewBag();render();bag();};
+ $("rjnRestoreBack").onclick=()=>showTestReceipts(code);
+}
+const orderStatus=o=>({PAYMENT_PENDING:t("Pending simulated payment","等待模拟付款"),PAYMENT_OVERDUE:t("Simulated payment overdue","模拟付款逾期"),CANCELLED:t("Cancelled","已取消"),PAID:t("Simulated payment confirmed","模拟付款已确认"),READY_FOR_PICKUP:t("Ready for pickup (simulated)","模拟待自提"),SHIPPED:t("Shipped (simulated)","模拟已发货"),COMPLETED:t("Completed (simulated)","模拟已完成")})[o.status]||t("Status not available","状态暂不可用");
+function safeTrackURL(v){
+ try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password||!u.hostname.includes(".")||/^(?:localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(u.hostname)||/\.(?:local|internal|localhost)$/i.test(u.hostname))return "";return u.href;}catch{return "";}
+}
+const proofMime=new Set(["image/jpeg","image/png","application/pdf"]);
+async function downloadSharedProof(code,email,name){
+ const b=$("rjnSharedProof");if(b)b.disabled=true;
+ try{
+  const r=await fetch("/api/test-order-proof",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,email})});
+  const mime=(r.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase();
+  if(!r.ok||!proofMime.has(mime)||Number(r.headers.get("Content-Length")||0)>2*1024*1024)throw Error("unavailable");
+  const blob=await r.blob();if(blob.size<1||blob.size>2*1024*1024)throw Error("invalid proof");
+  const url=URL.createObjectURL(blob),a=document.createElement("a"),ext=({"image/jpeg":"jpg","image/png":"png","application/pdf":"pdf"})[mime];
+  a.href=url;a.download="TEST-"+code+"-dispatch-proof."+ext;a.rel="noopener";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch{toast(t("Shared dispatch proof is unavailable. Verify the order again.","共享发货凭证暂不可用，请重新验证订单。"));}finally{if(b)b.disabled=false;}
+}
+function verifiedOrder(o,code,email){
+ const track=o.tracking||{},url=safeTrackURL(track.url),delivery=o.delivery||{},hasTracking=!!track.number&&!!url;
+ const shipping=delivery.method==="pickup"?t("Pickup","自提")+(delivery.date?" · "+delivery.date+" "+(Number.isInteger(delivery.hour)?delivery.hour+":00":""):""):delivery.method==="letter"?t("Letter mail","信件邮寄"):delivery.method==="courier"?t("Courier","快递"):t("Delivery pending","交付待定");
+ const pay=({emt:t("EMT","电子转账"),cash:t("Cash","现金"),other:t("Other","其他")})[o.paymentMethod]||t("Not recorded","未记录");
+ const amountRows=[[t("Submitted order total","原提交总额"),fmt(o.submittedTotal)],...(Number.isFinite(o.adminDiscount)&&o.adminDiscount>0?[[t("Owner adjustment","店主折扣")+" ("+Number(o.adminDiscountPercent||0)+"%)","−"+fmt(o.adminDiscount)]]:[]),[t("Adjusted amount due","调整后应付金额"),fmt(o.due)],[t("Simulated payment received","模拟实收"),Number.isFinite(o.received)?fmt(o.received):t("Not recorded","未记录")],[t("Payment method","模拟付款方式"),pay]];
+ const proof=o.proof?.share&&proofMime.has(o.proof.mime);
+ bagOpen=false;checkoutOpen=false;opened="";setLink("");
+ show('<h2>'+t("Verified test order","已验证测试订单")+'</h2>'+testWarning()+'<p><b>'+esc(o.id||code)+'</b> <button type="button" id="rjnCopyVerified">'+t("Copy code","复制编号")+'</button></p><p><b>'+esc(orderStatus(o))+'</b> · '+esc(shipping)+'</p>'+orderLinesHTML(Array.isArray(o.lines)?o.lines:[])+testTotalHTML(o)+'<div class="checkout-note">'+amountRows.map(([k,v])=>'<div class="total-row"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>').join("")+'</div><div class="checkout-note"><h3>'+t("Dispatch / tracking","发货与物流")+'</h3><p>'+t("Status is manually recorded by the owner; no live carrier scans or actual shipment.","此状态由店主手动记录，不是实时物流轨迹，也不实际发货。")+'</p>'+(hasTracking?'<p>'+esc(track.carrier||"")+' · <b>'+esc(track.number)+'</b> <button type="button" id="rjnCopyTracking">'+t("Copy tracking number","复制运单号")+'</button></p><p><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+t("Open recorded carrier tracking page","打开已记录物流查询页")+'</a> · '+esc(new URL(url).hostname)+'</p>'+(track.pasteRequired?'<p>'+t("Paste the tracking number on the carrier page.", "请在物流网站粘贴运单号。")+'</p>':''):track.number?'<p>'+esc(track.number)+' · '+t("No tracking link recorded.","暂无查询链接。")+'</p>':'<p>'+t(delivery.method==="letter"?"Untracked letter / no tracking recorded.":"No tracking recorded.",delivery.method==="letter"?"无追踪信件／未记录运单号。":"尚未记录运单号。")+'</p>')+(proof?'<button type="button" id="rjnSharedProof">'+t("Download shared dispatch proof","下载共享发货凭证")+'</button>':'')+'</div><div class="delivery-options"><button type="button" id="rjnReorder">'+t("Review items for a new bag","按当前库存重新选购")+'</button><button type="button" id="rjnLookupAgain">'+t("Back to lookup","返回查询")+'</button></div><p role="alert" id="rjnLookupResult" class="rjn-bag-warning"></p>');
+ $("rjnCopyVerified").onclick=()=>copyCode(o.id||code);if($("rjnCopyTracking"))$("rjnCopyTracking").onclick=()=>copyCode(track.number);
+ if($("rjnSharedProof"))$("rjnSharedProof").onclick=()=>downloadSharedProof(code,email,o.proof.name);
+ $("rjnLookupAgain").onclick=()=>showTestReceipts(code);
+ $("rjnReorder").onclick=async()=>{const b=$("rjnReorder");b.disabled=true;try{await reviewSnapshot(o.lines,{order:true,anchor:b});}catch{if($("rjnLookupResult"))$("rjnLookupResult").textContent=t("No available items or catalog temporarily unavailable.","暂无可购买商品或商品列表暂不可用。");b.disabled=false;}};
+}
+
 function testTotals(lines,method){
  const subtotal=lines.reduce((n,c)=>n+Math.round(c.unitPrice*100)*c.qty,0);
  const discount=subtotal>=5000?Math.round(subtotal*.05):0;
@@ -268,13 +356,23 @@ function rememberReceipt(order,lines,totals){
 }
 function showReceipt(o){
  bagOpen=false;checkoutOpen=false;opened="";setLink("");
- show('<h2>'+t("Test order received","测试订单已提交")+'</h2>'+testWarning()+'<p><b>'+esc(o.id)+'</b> · '+t("Pending simulated payment","等待模拟付款")+'</p><p>'+t("Saved to the shop's test order management. Do not send money.","已记录到店主的测试订单管理。请勿转账。")+'</p>'+orderLinesHTML(Array.isArray(o.lines)?o.lines:[])+testTotalHTML(o)+'<div class="delivery-options"><button id="rjnContinueTest">'+t("Continue browsing","继续浏览")+'</button><button id="rjnReceiptList">'+t("This device’s test orders","本设备的测试订单")+'</button></div>');
- $("rjnContinueTest").onclick=()=>modal.close();$("rjnReceiptList").onclick=showTestReceipts;
+ show('<h2>'+t("Test order received","测试订单已提交")+'</h2>'+testWarning()+'<p><b>'+esc(o.id)+'</b> <button type="button" id="rjnCopyReceipt">'+t("Copy code","复制编号")+'</button> · '+t("Submitted receipt (not live status)","提交回执（非实时状态）")+'</p><p>'+t("Saved to the shop's test order management. Do not send money.","已记录到店主的测试订单管理。请勿转账。")+'</p>'+orderLinesHTML(Array.isArray(o.lines)?o.lines:[])+testTotalHTML(o)+'<div class="delivery-options"><button id="rjnContinueTest">'+t("Continue browsing","继续浏览")+'</button><button id="rjnReceiptList">'+t("This device’s test orders","本设备的测试订单")+'</button></div>');
+ $("rjnContinueTest").onclick=()=>modal.close();$("rjnCopyReceipt").onclick=()=>copyCode(o.id);$("rjnReceiptList").onclick=()=>showTestReceipts(o.id);
 }
-function showTestReceipts(){
+
+function showTestReceipts(prefill=""){
  if(submitting)return;checkoutOpen=false;bagOpen=false;opened="";setLink("");
- const a=localReceipts();show('<h2>'+t("Test order receipts","测试订单回执")+'</h2>'+testWarning()+'<p>'+t("Only receipts from this browser are shown; live status remains in the owner dashboard.","仅显示本浏览器提交的回执；订单状态由店主后台管理。")+'</p>'+(a.map((o,i)=>'<div class="checkout-note"><b>'+esc(o.id)+'</b> · '+fmt(o.submittedTotal)+' <button type="button" data-receipt="'+i+'">'+t("Details","明细")+'</button></div>').join("")||'<p>'+t("No test orders on this device.","本设备暂无测试订单。")+'</p>')+'<button id="rjnReceiptBag">'+t("Back to bag","返回购物车")+'</button>');
- $("content").querySelectorAll("[data-receipt]").forEach(b=>b.onclick=()=>showReceipt(a[Number(b.dataset.receipt)]));$("rjnReceiptBag").onclick=bag;
+ const a=localReceipts(),saved=currentSaved(),code=typeof prefill==="string"?normalCode(prefill):"";
+ show('<h2>'+t("Cart / test order lookup","购物车／测试订单查询")+'</h2>'+testWarning()+'<div class="checkout-note rjn-test-fields"><label>'+t("Saved cart or order code","购物车／订单编号")+'<input id="rjnLookupCode" maxlength="41" autocomplete="off" placeholder="RJNABCD1234" value="'+esc(validOrderCode(code)?code:"")+'"></label><button type="button" id="rjnRestoreCart">'+t("Restore saved cart","恢复已保存购物车")+'</button><hr><label>'+t("Order email (for verification)","订单邮箱（用于验证）")+'<input id="rjnLookupEmail" type="email" maxlength="150" autocomplete="off" placeholder="customer@example.invalid"></label><button type="button" class="primary" id="rjnVerifyOrder">'+t("Verify and view submitted order","验证并查看已提交订单")+'</button><p class="muted">'+t("A submitted order requires its code and matching email. Cart codes alone contain only saved item selections.","已提交订单必须使用编号和匹配邮箱验证；购物车编号仅保存商品选择。")+'</p><p id="rjnLookupError" role="alert" class="rjn-bag-warning"></p></div>'+(saved?'<div class="checkout-note"><b>'+t("This device’s saved cart","本设备已保存购物车")+' · '+esc(saved.code)+'</b> <button id="rjnUseSaved" type="button">'+t("Use code","使用编号")+'</button> <button id="rjnCopyLocalCart" type="button">'+t("Copy","复制")+'</button></div>':'')+'<h3>'+t("Receipts on this device","本设备回执")+'</h3><p class="muted">'+t("These are submission receipts, not live status. Verify the order for current status.","以下为提交时回执，非实时状态。验证订单后查看当前状态。")+'</p>'+(a.map((o,i)=>'<div class="checkout-note"><b>'+esc(o.id)+'</b> · '+fmt(o.submittedTotal)+' <button type="button" data-receipt="'+i+'">'+t("Receipt","回执")+'</button> <button type="button" data-lookup-receipt="'+i+'">'+t("Use code","使用编号")+'</button></div>').join("")||'<p>'+t("No test orders on this device.","本设备暂无测试订单。")+'</p>')+'<button id="rjnReceiptBag">'+t("Back to bag","返回购物车")+'</button>');
+ const field=$("rjnLookupCode"),emailField=$("rjnLookupEmail"),error=$("rjnLookupError"),restore=$("rjnRestoreCart"),verify=$("rjnVerifyOrder");
+ function getCode(){const c=normalCode(field.value);field.value=c;return c;}
+ let inProgress=false;
+ async function locked(fn){if(inProgress)return;inProgress=true;error.textContent="";restore.disabled=verify.disabled=true;try{await fn();}catch(err){if($("rjnLookupError")===error)error.textContent=String(err?.message||err);}finally{inProgress=false;restore.disabled=verify.disabled=false;}}
+ restore.onclick=()=>locked(async()=>{const c=getCode();if(!validCartCode(c))throw Error(t("Enter a valid saved-cart code.","请输入有效购物车编号。"));const r=await fetch("/api/test-carts?code="+encodeURIComponent(c),{credentials:"omit",cache:"no-store"}),d=await r.json().catch(()=>null);if(!r.ok||d?.ok!==true||d.cart?.code!==c||!Array.isArray(d.cart?.lines))throw Error(t("Cart unavailable or already submitted. For submitted orders, verify with the matching email.","购物车不可用或已提交；已提交订单需使用匹配邮箱验证。"));if($("rjnLookupCode")!==field||!modal.open)return;await reviewSnapshot(d.cart.lines,{code:c,expiresAt:d.cart.expiresAt,anchor:field});});
+ verify.onclick=()=>locked(async()=>{const c=getCode(),email=emailField.value.trim();if(!validOrderCode(c)||!email||!emailField.reportValidity())throw Error(t("Enter an order code and valid matching email.","请输入订单编号和有效匹配邮箱。"));const r=await fetch("/api/test-order-lookup",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:c,email})}),d=await r.json().catch(()=>null);if(!r.ok||d?.ok!==true||!d.order||d.order.isTest!==true||!validOrderCode(d.order.id))throw Error(t("Unable to verify order. Check the code and email, then try again.","无法验证订单，请核对编号和邮箱后重试。"));if($("rjnLookupCode")!==field)return;verifiedOrder(d.order,c,email);});
+ if($("rjnUseSaved"))$("rjnUseSaved").onclick=()=>{field.value=saved.code;field.focus();};
+ if($("rjnCopyLocalCart"))$("rjnCopyLocalCart").onclick=()=>copyCode(saved.code);
+ $("content").querySelectorAll("[data-receipt]").forEach(b=>b.onclick=()=>showReceipt(a[Number(b.dataset.receipt)]));$("content").querySelectorAll("[data-lookup-receipt]").forEach(b=>b.onclick=()=>{field.value=a[Number(b.dataset.lookupReceipt)].id;emailField.focus();});$("rjnReceiptBag").onclick=bag;
 }
 async function requestTicket(payload){
  const bytes=new TextEncoder().encode(JSON.stringify(payload));
@@ -285,11 +383,11 @@ async function requestTicket(payload){
  const id=crypto.randomUUID();putLocal(PENDING_KEY,{id,hash:sha});return id;
 }
 function openCheckout(rows){
- if(submitting||!rows.length||!rows.every(r=>r.valid))return;
+ if(submitting||savingCart||!rows.length||!rows.every(r=>r.valid))return;
  checkoutOpen=true;bagOpen=true;
  const lines=rows.map(({p,o,line})=>({skuId:o.id,qty:line.qty,unitPrice:o.price,name:displayName(p),style:productGroups(p).groups.find(g=>g.rows.includes(o))?.label||line.style,packType:o.pack,pack:t(packName(o),o.pack),spec:specText(o),weight:o.weight}));
- const consent=window.RitaCustomerPresentation;let method="pickup";
- show('<h2>'+t("Test checkout","测试结账")+'</h2>'+testWarning()+orderLinesHTML(lines)+'<form id="orderForm"><h3>'+t("Delivery method","交付方式")+'</h3><div class="delivery-options">'+[["pickup",t("Pickup","自提"),t("Free · Ancaster","免费 · Ancaster")],["letter",t("Untracked letter","无追踪信件"),t("From $3.99","起步 $3.99")],["courier",t("Tracked courier","有追踪快递"),t("Ontario · $10 flat","安省 · 固定 $10")]].map(([k,a,b])=>'<button type="button" data-test-method="'+k+'"><b>'+a+'</b><small>'+b+'</small></button>').join("")+'</div><div id="pickupFields" class="pickup-fields"><label>'+t("Pickup date","自提日期")+'<input type="date" id="pickupDate"></label><label>'+t("Pickup time","自提时段")+'<select id="pickupTime"></select></label></div><p id="pickupHelp" class="muted">'+t("Toronto time · 10:00–17:00, slots at or before now + 2 hours unavailable.","多伦多时间 · 10:00–17:00，当前时间＋2小时及以前不可预约。")+'</p><div class="checkout-note rjn-test-fields"><h3>'+t("Fictional contact details (editable)","虚构联系人资料（可编辑）")+'</h3><label>'+t("Name","姓名")+'<input id="rjnTestName" required maxlength="100" autocomplete="off" value="Example Customer"></label><label>'+t("Email","邮箱")+'<input id="rjnTestEmail" type="email" maxlength="150" required autocomplete="off" value="customer@example.invalid"></label><label id="rjnTestShip">'+t("Shipping address (Ontario test estimate)","邮寄地址（模拟安省运费）")+'<textarea id="rjnTestAddress" maxlength="500" rows="2" autocomplete="off">100 Example Avenue, Sample City, ON, A0A 0A0</textarea></label><label>'+t("Order note (optional)","订单备注（可选）")+'<textarea id="rjnTestNote" maxlength="500" rows="2"></textarea></label><label>'+t("Preferred payment (simulated)","预选付款方式（模拟）")+'<select id="rjnTestPayment"><option value="emt">Interac e-Transfer (TEST)</option><option value="cash">'+t("Cash at pickup (TEST)","自提现金（测试）")+'</option></select></label></div><div id="rjnTestTotals"></div>'+consent.portionConsentMarkup(lines)+'<button type="submit" id="rjnTestSubmit" class="primary submit-order">'+t("Submit test order","提交测试订单")+'</button><p id="rjnTestError" role="alert" class="rjn-bag-warning"></p></form><button type="button" id="rjnTestBack">'+t("Back to bag","返回购物车")+'</button>');
+ const checkoutCode=activeCartCode(lines);const consent=window.RitaCustomerPresentation;let method="pickup";
+ show('<h2>'+t("Test checkout","测试结账")+'</h2>'+testWarning()+(checkoutCode?'<p><b>'+t("Order will use saved cart code","订单将沿用购物车编号")+' · '+esc(checkoutCode)+'</b></p>':'')+orderLinesHTML(lines)+'<form id="orderForm"><h3>'+t("Delivery method","交付方式")+'</h3><div class="delivery-options">'+[["pickup",t("Pickup","自提"),t("Free · Ancaster","免费 · Ancaster")],["letter",t("Untracked letter","无追踪信件"),t("From $3.99","起步 $3.99")],["courier",t("Tracked courier","有追踪快递"),t("Ontario · $10 flat","安省 · 固定 $10")]].map(([k,a,b])=>'<button type="button" data-test-method="'+k+'"><b>'+a+'</b><small>'+b+'</small></button>').join("")+'</div><div id="pickupFields" class="pickup-fields"><label>'+t("Pickup date","自提日期")+'<input type="date" id="pickupDate"></label><label>'+t("Pickup time","自提时段")+'<select id="pickupTime"></select></label></div><p id="pickupHelp" class="muted">'+t("Toronto time · 10:00–17:00, slots at or before now + 2 hours unavailable.","多伦多时间 · 10:00–17:00，当前时间＋2小时及以前不可预约。")+'</p><div class="checkout-note rjn-test-fields"><h3>'+t("Fictional contact details (editable)","虚构联系人资料（可编辑）")+'</h3><label>'+t("Name","姓名")+'<input id="rjnTestName" required maxlength="100" autocomplete="off" value="Example Customer"></label><label>'+t("Email","邮箱")+'<input id="rjnTestEmail" type="email" maxlength="150" required autocomplete="off" value="customer@example.invalid"></label><label id="rjnTestShip">'+t("Shipping address (Ontario test estimate)","邮寄地址（模拟安省运费）")+'<textarea id="rjnTestAddress" maxlength="500" rows="2" autocomplete="off">100 Example Avenue, Sample City, ON, A0A 0A0</textarea></label><label>'+t("Order note (optional)","订单备注（可选）")+'<textarea id="rjnTestNote" maxlength="500" rows="2"></textarea></label><label>'+t("Preferred payment (simulated)","预选付款方式（模拟）")+'<select id="rjnTestPayment"><option value="emt">Interac e-Transfer (TEST)</option><option value="cash">'+t("Cash at pickup (TEST)","自提现金（测试）")+'</option></select></label></div><div id="rjnTestTotals"></div>'+consent.portionConsentMarkup(lines)+'<button type="submit" id="rjnTestSubmit" class="primary submit-order">'+t("Submit test order","提交测试订单")+'</button><p id="rjnTestError" role="alert" class="rjn-bag-warning"></p></form><button type="button" id="rjnTestBack">'+t("Back to bag","返回购物车")+'</button>');
  const form=$("orderForm"),date=$("pickupDate"),hour=$("pickupTime"),address=$("rjnTestAddress"),payment=$("rjnTestPayment"),submit=$("rjnTestSubmit"),error=$("rjnTestError");
  date.min=firstPickupDay();date.value=datePlus(torontoParts(new Date()).date,3);
  function slots(clear=false){const previous=hour.value,valid=availableSlots(date.value,new Date());date.min=firstPickupDay();hour.innerHTML='<option value="">'+t("Select time","选择时段")+'</option>'+Array.from({length:7},(_,i)=>i+10).map(h=>'<option value="'+h+'" '+(!valid.includes(h)?"disabled":"")+'>'+h+':00 – '+(h+1)+':00</option>').join("");hour.value=valid.includes(Number(previous))&&!clear?previous:String(valid[0]||"");}
@@ -302,7 +400,7 @@ function openCheckout(rows){
   e.preventDefault();if(submitting)return;error.textContent="";
   if(!form.reportValidity()||!consent.portionConsentValid(lines,$("rjnPortionConsent")))return;
   if(method==="pickup"&&!availableSlots(date.value,new Date()).includes(Number(hour.value))){slots(true);error.textContent=t("Pickup time expired; choose another slot.","自提时间已不可预约，请重新选择。");return;}
-  const body={lines:lines.map(({skuId,qty,unitPrice})=>({skuId,qty,unitPrice})),customer:{name:$("rjnTestName").value.trim(),email:$("rjnTestEmail").value.trim(),address:method==="pickup"?"":address.value.trim(),note:$("rjnTestNote").value.trim()},delivery:{method,date:method==="pickup"?date.value:"",hour:method==="pickup"?Number(hour.value):null},payment:payment.value,portionAcknowledged:$("rjnPortionConsent")?.checked===true};
+  const code=checkoutCode;const body={...(code?{cartCode:code}:{}),lines:lines.map(({skuId,qty,unitPrice})=>({skuId,qty,unitPrice})),customer:{name:$("rjnTestName").value.trim(),email:$("rjnTestEmail").value.trim(),address:method==="pickup"?"":address.value.trim(),note:$("rjnTestNote").value.trim()},delivery:{method,date:method==="pickup"?date.value:"",hour:method==="pickup"?Number(hour.value):null},payment:payment.value,portionAcknowledged:$("rjnPortionConsent")?.checked===true};
   if(!body.customer.name||!body.customer.email||(method!=="pickup"&&!body.customer.address)){error.textContent=t("Fill in fictional contact and delivery details.","请填写虚构联系人及交付资料。");return;}
   const totals=testTotals(lines,method);submitting=true;submit.disabled=true;submit.textContent=t("Submitting test order…","正在提交测试订单…");
   try{
@@ -310,8 +408,8 @@ function openCheckout(rows){
    const resp=await fetch("/api/test-orders",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,...body})});
    const data=await resp.json().catch(()=>null);
    if(!resp.ok||data?.ok!==true){if(resp.status>=400&&resp.status<500&&data?.ok!==true)clearLocal(PENDING_KEY);throw Error(typeof data?.error==="string"?data.error:t("Test submission unavailable. Retry; your bag has not been cleared.","测试提交暂不可用，请重试；购物车未清空。"));}
-   const order=data.order;if(!order||typeof order.id!=="string"||!Number.isFinite(order.submittedTotal))throw Error(t("Could not confirm receipt. Retry the same submission.","无法确认回执，请以相同资料重试。"));
-   const receipt=rememberReceipt(order,lines,totals);clearLocal(PENDING_KEY);cart=[];savePreviewBag();checkoutOpen=false;bagOpen=false;render();showReceipt(receipt);
+   const order=data.order;if(!order||!validOrderCode(order.id)||order.isTest!==true||!Number.isFinite(order.submittedTotal))throw Error(t("Could not confirm receipt. Retry the same submission.","无法确认回执，请以相同资料重试。"));
+   const receipt=rememberReceipt(order,lines,totals);clearLocal(PENDING_KEY);clearLocal(CART_KEY);cart=[];savePreviewBag();checkoutOpen=false;bagOpen=false;render();showReceipt(receipt);
   }catch(err){error.textContent=String(err?.message||err);toast(t("Test order not confirmed; bag retained.","测试订单尚未确认，已保留购物车。"));}
   finally{submitting=false;submit.disabled=false;submit.textContent=t("Submit test order","提交测试订单");}
  };
