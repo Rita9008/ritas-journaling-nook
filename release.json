@@ -1,5 +1,5 @@
 {
-  "release": "20270101-owner-hierarchy-live",
+  "release": "20270101-selected-sku-composition",
   "inventory": "atomic-selected-parent-and-sku",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -9,5 +9,6 @@
   "catalogDeletion": "typed-id-confirmed",
   "media": "ephemera-reference-and-numbered-photo-crops",
   "navigation": "ephemera-mixed-four-themes",
-  "ownerTest": "protected-actual-inventory-style-sku"
+  "ownerTest": "protected-actual-inventory-style-sku",
+  "customerComposition": "sku-verified-material-counts"
 }
