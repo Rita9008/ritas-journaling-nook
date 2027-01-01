@@ -64,7 +64,7 @@ export async function mountOfflinePos(root){
 }
 export async function mountPosHub(root,initial="pos"){
  if(!styleEl){styleEl=document.createElement("style");styleEl.textContent=css;document.head.append(styleEl);}
- root.innerHTML='<div class="pos-tabs"><button id="posHubSales" class="primary">线下扫码收银</button><button id="posHubLabels">SKU 标签设计</button><button id="posHubInventory">扫码库存</button><a href="/admin/?app=pos#pos">手机独立收银入口 ↗</a></div><div id="posSalesMount"></div><div id="labelWorkspace" hidden></div>';
+ root.innerHTML='<div class="pos-tabs"><button id="posHubSales" class="primary">线下扫码收银</button><button id="posHubLabels">SKU 标签设计</button><button id="posHubInventory">扫码库存</button><a href="/admin/?app=pos#pos">手机独立收银入口 ↗</a><small class="admin-help">iPhone Safari：打开独立入口 → 分享 → 添加到主屏幕。</small></div><div id="posSalesMount"></div><div id="labelWorkspace" hidden></div>';
  const q=id=>root.querySelector("#"+id);let salesLoaded=false,labelsLoaded=false,loadingLabels=null;
  async function activate(k){if(!root.isConnected)return;q("posSalesMount").hidden=k!=="pos";q("labelWorkspace").hidden=k==="pos";for(const [id,key] of [["posHubSales","pos"],["posHubLabels","labels"],["posHubInventory","inventory"]]){q(id).classList.toggle("primary",k===key);q(id).setAttribute("aria-pressed",String(k===key));}
  if(k==="pos"){if(!salesLoaded){salesLoaded=true;await mountOfflinePos(q("posSalesMount"));}return;}
