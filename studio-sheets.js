@@ -388,3 +388,6 @@ export async function storeCatalogLive(request,env,owner=false){
  try{return out(buildLiveCatalog(await getCatalog(env),{owner}));}
  catch{return out({error:"Live catalog temporarily unavailable"},503);}
 }
+
+// Public-safe current options only, private configuration stays on server.
+export async function readTestOrderCatalog(env){const catalog=buildLiveCatalog(await getCatalog(env),{owner:false});const cfg=await getPricingConfig(env);return {...catalog,boxWeightG:cfg.boxWeightG};}
