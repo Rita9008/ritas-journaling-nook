@@ -1,6 +1,6 @@
 import {trackingInfo} from "./tracking-carriers.js";
-// TEST-only order state. Real Orders/Stock_Log, money, reservations, email, shipping are not touched.
-const H=3600000, CENTS_MAX=100000000, MAX_ROWS=2000, CART_TTL=7*24*H, MAX_CARTS=5000, PROOF_MAX=2*1024*1024;
+// TEST-only order state and simulated inventory ledger. Real Sheets/Stock_Log, money, shipments and messages are never touched.
+const H=3600000, HOLD_HOURS=24, CENTS_MAX=100000000, MAX_ROWS=2000, CART_TTL=7*24*H, MAX_CARTS=5000, PROOF_MAX=2*1024*1024;
 const CART_CODE=/^RJN(?=[A-Z0-9]{0,3}[A-Z])(?=[A-Z0-9]{0,3}\d)[A-Z0-9]{4}\d{4}$/;
 const LEGACY_CODE=/^TEST-[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}$/;
 const orderCodeValid=id=>typeof id==="string"&&(CART_CODE.test(id)||LEGACY_CODE.test(id));
@@ -35,6 +35,15 @@ export function normalizedSubmission(body,now){
  if(typeof body.portionAcknowledged!=="boolean")fail(400,"Test acknowledgement required");
  return {requestId:body.requestId.toLowerCase(),cartCode,lines,customer,delivery,payment:body.payment,portionAcknowledged:body.portionAcknowledged};
 }
+export function normalizedPosSubmission(body){
+ if(!body||!UUID.test(body.requestId)||typeof body.paid!=="boolean"||!["emt","cash"].includes(body.payment)||typeof body.portionAcknowledged!=="boolean")fail(400,"Invalid TEST POS submission");
+ const c=body.customer||{},customer={name:clean(c.name||"TEST Walk-in",100,true),email:clean(c.email||"pos@example.invalid",150,true),address:"",note:clean(c.note??"",500)};
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email))fail(400,"Invalid test email");
+ const manualDiscountPercent=body.manualDiscountPercent??0;if(typeof manualDiscountPercent!=="number"||!Number.isFinite(manualDiscountPercent)||manualDiscountPercent<0||manualDiscountPercent>100||Math.abs(manualDiscountPercent*100-Math.round(manualDiscountPercent*100))>1e-6)fail(400,"Invalid POS discount percent");
+ if(!body.paid&&body.received!=null)fail(400,"Unpaid POS orders cannot record a received payment");
+ const received=body.received==null?null:dollars(cents(body.received));
+ return {requestId:body.requestId.toLowerCase(),cartCode:null,orderType:"POS",lines:normalizeLines(body.lines),customer,delivery:{method:"pickup",date:"",hour:null},payment:body.payment,paid:body.paid,manualDiscountPercent,received,portionAcknowledged:body.portionAcknowledged};
+}
 function authoritativeLines(requested,catalog,portionAcknowledged=true){
  const opts=new Map();for(const p of catalog.items||[])for(const o of p.options||[]){if(opts.has(o.id))fail(503,"Catalog integrity error");opts.set(o.id,{p,o})}
  return requested.map(x=>{const match=opts.get(x.skuId),p=match?.p,o=match?.o;if(!o||!Number.isSafeInteger(o.stock)||o.stock<x.qty||o.stock<=0)fail(409,"An item is unavailable or stock has changed");
@@ -46,17 +55,19 @@ function authoritativeLines(requested,catalog,portionAcknowledged=true){
 export function createTestOrder(input,catalog,now,id){
  const lines=authoritativeLines(input.lines,catalog,input.portionAcknowledged);
  const subtotal=lines.reduce((n,x)=>n+cents(x.unitPrice)*x.qty,0);if(subtotal>CENTS_MAX)fail(400,"Test order amount too large");
- const discount=subtotal>=5000?Math.round(subtotal*.05):0;
+ const pos=input.orderType==="POS",discount=subtotal>=5000?Math.round(subtotal*(pos ? .10 : .05)):0;
  const method=input.delivery.method,shipping=method==="pickup"||subtotal>=9900?0:method==="letter"?399+300*Math.max(0,Math.ceil(lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*6:80)*x.qty,0)/480)-1):1000;
  const knownG=lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*x.qty:0),0),unknownUnits=lines.reduce((n,x)=>n+(knownWeight(x.weight)?0:x.qty),0),boxG=method==="pickup"?0:knownWeight(catalog.boxWeightG)?catalog.boxWeightG:250;
  const orderWeight={knownG,unknownUnits,boxG,totalG:unknownUnits?null:knownG+boxG,minimumG:knownG+boxG};
- const total=dollars(subtotal-discount+shipping);
- return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+48*H).toISOString(),status:"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines,orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),submittedTotal:total,adminDiscountPercent:0,adminDiscount:0,adjustedSubtotal:dollars(subtotal-discount),due:total,received:null,paymentMethod:null,paymentPlatform:null,paidAt:null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED"}]};
+ const total=dollars(subtotal-discount+shipping),manual=pos?input.manualDiscountPercent:0,adminDiscount=Math.round((subtotal-discount)*manual/100),adjustedSubtotal=dollars(subtotal-discount-adminDiscount),due=dollars(subtotal-discount-adminDiscount+shipping),paid=pos&&input.paid;
+ return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,orderType:pos?"POS":"ONLINE",reservationMode:"overlay-v1",createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+HOLD_HOURS*H).toISOString(),status:paid?"PAID":"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines,orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),submittedTotal:total,adminDiscountPercent:manual,adminDiscount:dollars(adminDiscount),adjustedSubtotal,due,received:paid?(input.received??due):null,paymentMethod:paid?input.payment:null,paymentPlatform:null,paidAt:paid?new Date(now).toISOString():null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED",status:paid?"PAID":"PAYMENT_PENDING"}]};
 }
 const pending=o=>["PAYMENT_PENDING","PAYMENT_OVERDUE"].includes(o.status);
+const cancelDeadline=o=>Number.isFinite(Date.parse(o.autoCancelAt))?Date.parse(o.autoCancelAt):Date.parse(o.createdAt)+(o.reservationMode==="overlay-v1"?HOLD_HOURS:48)*H;
+const paymentDeadline=o=>Number.isFinite(Date.parse(o.paymentDueAt))?Date.parse(o.paymentDueAt):Date.parse(o.createdAt)+12*H;
 export function advanceTestOrder(o,now){
  if(!pending(o))return o;
- const age=now-Date.parse(o.createdAt),status=age>=48*H?"CANCELLED":age>=12*H?"PAYMENT_OVERDUE":o.status;
+ const deadline=cancelDeadline(o),dueDeadline=paymentDeadline(o),status=now>=deadline?"CANCELLED":now>=dueDeadline?"PAYMENT_OVERDUE":o.status;
  if(status===o.status)return o;
  const at=new Date(now).toISOString();return {...o,status,revision:o.revision+1,updatedAt:at,events:[...o.events,{at,action:status==="CANCELLED"?"AUTO_CANCEL_TEST":"PAYMENT_OVERDUE_TEST"}]};
 }
@@ -86,13 +97,46 @@ export function changeTestOrder(o,b,now){
  }else fail(400,"Invalid test order action");
  return {...next,revision:o.revision+1,updatedAt:at,events:[...o.events,{at,action:b.action,status:next.status,adminDiscountPercent:next.adminDiscountPercent,received:next.received}]};
 }
-const table="test_orders_v1", carts="test_carts_v1", proofs="test_proofs_v1", limits="test_order_rate_v1";
-function initialize(ctx){ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+table+" (id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, request_json TEXT NOT NULL, data TEXT NOT NULL)");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+carts+" (code TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, request_json TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL, consumed INTEGER NOT NULL DEFAULT 0)");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+proofs+" (order_id TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(order_id,part))");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+limits+" (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, n INTEGER NOT NULL)");}
+const table="test_orders_v1", carts="test_carts_v1", proofs="test_proofs_v1", limits="test_order_rate_v1",holds="test_inventory_holds_v1";
+function initialize(ctx){ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+table+" (id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, request_json TEXT NOT NULL, data TEXT NOT NULL)");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+carts+" (code TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, request_json TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL, consumed INTEGER NOT NULL DEFAULT 0)");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+proofs+" (order_id TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(order_id,part))");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+limits+" (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, n INTEGER NOT NULL)");ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS "+holds+" (order_id TEXT NOT NULL, sku_id TEXT NOT NULL, qty INTEGER NOT NULL CHECK(qty>0), kind TEXT NOT NULL CHECK(kind IN ('pending','paid','released')), expires INTEGER NOT NULL, PRIMARY KEY(order_id,sku_id))");ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS test_hold_expiry ON "+holds+" (kind,expires)");}
 function readRows(ctx){return ctx.storage.sql.exec("SELECT id,data FROM "+table).toArray().map(r=>JSON.parse(r.data));}
-function put(ctx,o){ctx.storage.sql.exec("UPDATE "+table+" SET data=? WHERE id=?",JSON.stringify(o),o.id);}
-function expire(ctx,now){ctx.storage.sql.exec("DELETE FROM "+carts+" WHERE expires<=?",now);ctx.storage.sql.exec("DELETE FROM "+limits+" WHERE expires<=?",now);for(const o of readRows(ctx)){const next=advanceTestOrder(o,now);if(next!==o)put(ctx,next);}}
+function put(ctx,o){
+ ctx.storage.sql.exec("UPDATE "+table+" SET data=? WHERE id=?",JSON.stringify(o),o.id);
+ // Conditional transitions are idempotent; paid rows can never become released.
+ if(o.reservationMode==="overlay-v1"&&o.status==="CANCELLED")ctx.storage.sql.exec("UPDATE "+holds+" SET kind='released' WHERE order_id=? AND kind='pending'",o.id);
+ else if(o.reservationMode==="overlay-v1"&&["PAID","READY_FOR_PICKUP","SHIPPED","COMPLETED"].includes(o.status))ctx.storage.sql.exec("UPDATE "+holds+" SET kind='paid' WHERE order_id=? AND kind='pending'",o.id);
+}
+function reserveOrder(ctx,o){
+ const kind=o.status==="PAID"?"paid":"pending",expires=cancelDeadline(o);
+ for(const l of o.lines)ctx.storage.sql.exec("INSERT INTO "+holds+"(order_id,sku_id,qty,kind,expires) VALUES(?,?,?,?,?)",o.id,l.skuId,l.qty,kind,expires);
+}
+function expireHolds(ctx,now){
+ const due=ctx.storage.sql.exec("SELECT DISTINCT order_id FROM "+holds+" WHERE kind='pending' AND expires<=?",now).toArray();
+ for(const {order_id:id} of due){const o=byCode(ctx,id);if(!o||o.reservationMode!=="overlay-v1")fail(503,"TEST inventory ledger requires review");
+  const next=advanceTestOrder(o,now);if(next.status!=="CANCELLED")fail(503,"TEST inventory hold requires review");put(ctx,next);
+ }
+}
+function ledger(ctx){
+ return ctx.storage.sql.exec("SELECT sku_id,SUM(CASE WHEN kind='pending' THEN qty ELSE 0 END) AS pendingQty,SUM(CASE WHEN kind='paid' THEN qty ELSE 0 END) AS paidTestQty,MIN(CASE WHEN kind='pending' THEN expires ELSE NULL END) AS earliest FROM "+holds+" WHERE kind IN ('pending','paid') GROUP BY sku_id").toArray().map(x=>({skuId:x.sku_id,pendingQty:x.pendingQty,paidTestQty:x.paidTestQty,pendingExpiresAt:x.earliest==null?null:new Date(x.earliest).toISOString()}));
+}
+export function applyTestOverlay(catalog,rows){
+ const map=new Map((rows||[]).map(x=>[x.skuId,x]));
+ return {...catalog,isTest:true,testAvailability:true,items:(catalog.items||[]).map(p=>({...p,options:(p.options||[]).map(o=>{
+  const state=map.get(o.id)||{},realStock=Number.isSafeInteger(o.stock)&&o.stock>=0?o.stock:null,pendingQty=state.pendingQty||0,paidTestQty=state.paidTestQty||0;
+  return {...o,realStock,pendingQty,paidTestQty,pendingExpiresAt:state.pendingExpiresAt||null,stock:realStock===null?null:Math.max(0,realStock-pendingQty-paidTestQty)};
+ })}))};
+}
+function posCatalog(catalog){
+ const key=v=>String(v||"").trim().replace(/^默认款$/,"");
+ return {...catalog,items:catalog.items.map(p=>({...p,options:p.options.map(o=>{
+  const details=(p.details||[]).filter(d=>key(d.style)===key(o.style)),d=details.length===1?details[0]:null;
+  return {...o,portion:portion(o.pack),material:d?.material||"",dimensions:d?.dimensions||""};
+ })}))};
+}
+
+function expire(ctx,now){ctx.storage.sql.exec("DELETE FROM "+carts+" WHERE expires<=?",now);ctx.storage.sql.exec("DELETE FROM "+limits+" WHERE expires<=?",now);expireHolds(ctx,now);for(const o of readRows(ctx)){const next=advanceTestOrder(o,now);if(next!==o)put(ctx,next);}}
 async function schedule(ctx,now){
- const times=readRows(ctx).filter(pending).map(o=>Date.parse(o.createdAt)+(o.status==="PAYMENT_PENDING"?12:48)*H).filter(t=>t>now);
+ const times=readRows(ctx).filter(pending).flatMap(o=>[cancelDeadline(o),...(o.status==="PAYMENT_PENDING"?[paymentDeadline(o)]:[])]).filter(t=>t>now);
  const nextCart=ctx.storage.sql.exec("SELECT MIN(expires) AS next FROM "+carts+" WHERE expires>?",now).toArray()[0]?.next;if(typeof nextCart==="number")times.push(nextCart);if(times.length)await ctx.storage.setAlarm(Math.min(...times));else await ctx.storage.deleteAlarm();
 }
 export async function testOrdersAlarm(ctx){const has=ctx.storage.sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name=?",table).toArray().length;if(!has)return false;initialize(ctx);const now=Date.now();ctx.storage.transactionSync(()=>expire(ctx,now));await schedule(ctx,now);return true;}
@@ -137,9 +181,9 @@ function proofResponse(ctx,o){
 }
 export function customerOrder(o){
  if(!o?.isTest)fail(404,"Test order unavailable");
- const keys=["id","isTest","createdAt","status","lines","subtotal","discount","shipping","submittedTotal","adminDiscountPercent","adminDiscount","adjustedSubtotal","due","received","paymentMethod","orderWeight","paymentDueAt","autoCancelAt","paidAt","fulfilledAt","tracking"];
+ const keys=["id","isTest","orderType","reservationMode","createdAt","status","lines","subtotal","discount","shipping","submittedTotal","adminDiscountPercent","adminDiscount","adjustedSubtotal","due","received","paymentMethod","orderWeight","paymentDueAt","autoCancelAt","paidAt","fulfilledAt","tracking"];
  const result=Object.fromEntries(keys.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
- result.delivery={method:o.delivery.method,date:o.delivery.date,hour:o.delivery.hour};result.proof=o.proof?.share?o.proof:null;return result;
+ result.orderType=o.orderType||"ONLINE";result.reservationMode=o.reservationMode||"legacy-unreserved";result.delivery={method:o.delivery.method,date:o.delivery.date,hour:o.delivery.hour};result.proof=o.proof?.share?o.proof:null;return result;
 }
 function verifiedOrder(ctx,b,now){
  const code=normalizeCode(b?.code),email=typeof b?.email==="string"&&b.email.length<=150?b.email.trim().toLowerCase():"";
@@ -151,12 +195,14 @@ const safeCart=o=>({code:o.code,lines:o.lines,expiresAt:o.expiresAt});
 export async function testOrdersStorage(ctx,request,readCatalog){
  initialize(ctx);const url=new URL(request.url),path=url.pathname,now=Date.now();
  try{
+  if(path==="/internal/test-orders/ledger"&&request.method==="GET")return out(ctx.storage.transactionSync(()=>{expireHolds(ctx,now);return {rows:ledger(ctx)}}));
+  if(path==="/internal/test-orders/pos-catalog"&&request.method==="GET"){const catalog=await readCatalog();return out(ctx.storage.transactionSync(()=>{expireHolds(ctx,Date.now());return posCatalog(applyTestOverlay(catalog,ledger(ctx)))}));}
   if(path==="/internal/test-orders/cart-save"&&request.method==="POST"){
    rate(ctx,request,"cartSave",now);const body=await parseBody(request);if(!UUID.test(body?.requestId))fail(400,"Invalid request ID");const id=body.requestId.toLowerCase(),lines=normalizeLines(body.lines),canonical=jsonStable(lines);
    const get=()=>ctx.storage.sql.exec("SELECT request_json,data,expires,consumed FROM "+carts+" WHERE request_id=?",id).toArray()[0];
    const replay=row=>{if(row.request_json!==canonical||row.consumed||row.expires<=now)fail(409,"Saved cart no longer available");return out({ok:true,...safeCart(JSON.parse(row.data)),replayed:true})};
-   const prior=get();if(prior)return replay(prior);const checked=authoritativeLines(lines,await readCatalog());
-   const result=ctx.storage.transactionSync(()=>{const again=get();if(again)return replay(again);
+   const prior=get();if(prior)return replay(prior);const catalog=await readCatalog();
+   const result=ctx.storage.transactionSync(()=>{const again=get();if(again)return replay(again);expireHolds(ctx,Date.now());const checked=authoritativeLines(lines,applyTestOverlay(catalog,ledger(ctx)));
     ctx.storage.sql.exec("DELETE FROM "+carts+" WHERE expires<=?",Date.now());if(ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM "+carts).toArray()[0].n>=MAX_CARTS)fail(503,"Test cart storage full");
     const code=allocateCode(ctx),expires=Date.now()+CART_TTL,data={code,lines:checked.map(({skuId,qty,unitPrice,name,style,pack,spec})=>({skuId,qty,unitPrice,name,style,pack,spec})),expiresAt:new Date(expires).toISOString()};
     ctx.storage.sql.exec("INSERT INTO "+carts+"(code,request_id,request_json,data,expires,consumed) VALUES(?,?,?,?,?,0)",code,id,canonical,JSON.stringify(data),expires);return out({ok:true,...safeCart(data)});
@@ -172,12 +218,12 @@ export async function testOrdersStorage(ctx,request,readCatalog){
    if(proof){if(!o.proof?.share)fail(404,"Test order not found or receipt not shared");return proofResponse(ctx,o);}
    return out({ok:true,order:customerOrder(o)});
   }
-  if(path==="/internal/test-orders/submit"&&request.method==="POST"){
-   rate(ctx,request,"submit",now);const body=await parseBody(request);if(!UUID.test(body?.requestId))fail(400,"Invalid request ID");
-   const existing=ctx.storage.sql.exec("SELECT request_json,data FROM "+table+" WHERE request_id=?",body.requestId.toLowerCase()).toArray()[0],canonical=jsonStable(body);
+  if(["/internal/test-orders/submit","/internal/test-orders/pos-submit"].includes(path)&&request.method==="POST"){
+   const pos=path.endsWith("pos-submit");if(!pos)rate(ctx,request,"submit",now);const body=await parseBody(request);if(!UUID.test(body?.requestId))fail(400,"Invalid request ID");
+   const existing=ctx.storage.sql.exec("SELECT request_json,data FROM "+table+" WHERE request_id=?",body.requestId.toLowerCase()).toArray()[0],canonical=jsonStable(pos?{orderType:"POS",body}:body);
    if(existing){if(existing.request_json!==canonical)fail(409,"Request ID already used for another test order");return out({ok:true,order:customerOrder(JSON.parse(existing.data)),replayed:true});}
-   const input=normalizedSubmission(body,now),catalog=await readCatalog();
-   if(input.delivery.method==="pickup"&&!pickupValid(input.delivery.date,input.delivery.hour,Date.now()))fail(409,"Pickup slot no longer available");
+   const input=pos?normalizedPosSubmission(body):normalizedSubmission(body,now),catalog=await readCatalog();
+   if(!pos&&input.delivery.method==="pickup"&&!pickupValid(input.delivery.date,input.delivery.hour,Date.now()))fail(409,"Pickup slot no longer available");
    const result=ctx.storage.transactionSync(()=>{
     const again=ctx.storage.sql.exec("SELECT request_json,data FROM "+table+" WHERE request_id=?",input.requestId).toArray()[0];if(again){if(again.request_json!==canonical)fail(409,"Request ID already used");return {order:customerOrder(JSON.parse(again.data)),replayed:true};}
     if(ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM "+table).toArray()[0].n>=MAX_ROWS)fail(503,"Test order storage full; contact the shop owner");
@@ -186,8 +232,8 @@ export async function testOrdersStorage(ctx,request,readCatalog){
      const identity=a=>jsonStable(a.map(({skuId,qty})=>({skuId,qty})).sort((a,b)=>a.skuId.localeCompare(b.skuId)));
      if(identity(JSON.parse(row.data).lines)!==identity(input.lines))fail(409,"Saved cart contents changed; save a new cart");
     }
-    const order=createTestOrder(input,catalog,Date.now(),id);
-    ctx.storage.sql.exec("INSERT INTO "+table+"(id,request_id,request_json,data) VALUES(?,?,?,?)",order.id,input.requestId,canonical,JSON.stringify(order));
+    expireHolds(ctx,Date.now());const order=createTestOrder(input,applyTestOverlay(catalog,ledger(ctx)),Date.now(),id);
+    ctx.storage.sql.exec("INSERT INTO "+table+"(id,request_id,request_json,data) VALUES(?,?,?,?)",order.id,input.requestId,canonical,JSON.stringify(order));reserveOrder(ctx,order);
     if(input.cartCode)ctx.storage.sql.exec("UPDATE "+carts+" SET consumed=1 WHERE code=?",id);
     return {order:customerOrder(order)};
    });await schedule(ctx,Date.now());return out({ok:true,...result});
@@ -200,7 +246,7 @@ export async function testOrdersStorage(ctx,request,readCatalog){
   const result=ctx.storage.transactionSync(()=>{
    expire(ctx,now);
    if(request.method==="GET")return {orders:readRows(ctx).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
-   if(request.method==="POST"&&b?.action==="clear"&&b.confirm==="CLEAR TEST ORDERS"){const cleared=readRows(ctx).length;ctx.storage.sql.exec("DELETE FROM "+proofs);ctx.storage.sql.exec("DELETE FROM "+table);return {ok:true,cleared};}
+   if(request.method==="POST"&&b?.action==="clear"&&b.confirm==="CLEAR TEST ORDERS"){const cleared=readRows(ctx).length;ctx.storage.sql.exec("DELETE FROM "+proofs);ctx.storage.sql.exec("DELETE FROM "+holds);ctx.storage.sql.exec("DELETE FROM "+table);return {ok:true,cleared};}
    if(request.method==="PATCH"){
     if(typeof b?.id!=="string"||!internalCode(b.id))fail(404,"Test order not found");
     const old=byCode(ctx,b.id);if(!old)fail(404,"Test order not found");
@@ -212,7 +258,7 @@ export async function testOrdersStorage(ctx,request,readCatalog){
 }
 export async function testOrderRoute(request,env,admin=false){
  const url=new URL(request.url),routes={"/api/test-orders":["submit",["POST"]],"/api/test-carts":["cart",["GET","POST"]],"/api/test-order-lookup":["lookup",["POST"]],"/api/test-order-proof":["customer-proof",["POST"]]};
- const route=admin?["admin",["GET","PATCH","POST"]]:routes[url.pathname];
+ const adminRoutes={"/api/admin/test-orders":["admin",["GET","PATCH","POST"]],"/api/admin/pos-catalog":["pos-catalog",["GET"]],"/api/admin/pos-order":["pos-submit",["POST"]]};const route=admin?adminRoutes[url.pathname]:routes[url.pathname];
  if(!route||!route[1].includes(request.method))return out({error:"Method not allowed"},405);
  if(request.method!=="GET"&&(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site"))return out({error:"Invalid origin"},403);
  const headers={"Content-Type":request.headers.get("Content-Type")||"application/json"};
@@ -223,4 +269,10 @@ export async function testOrderRoute(request,env,admin=false){
  if(endpoint==="cart-read")target.searchParams.set("code",url.searchParams.get("code")||"");
  if(admin&&url.searchParams.has("proof"))target.searchParams.set("proof",url.searchParams.get("proof"));
  return stub.fetch(new Request(target,{method:request.method,headers,...(request.method==="GET"?{}:{body:request.body})}));
+}
+
+// Public catalog retains current Sheets metadata, while a private DO supplies only aggregate TEST quantities.
+export async function testCatalogOverlay(catalog,env){
+ const ns=env.SURPRISE_QUOTA,stub=ns.get(ns.idFromName("isolated-test-orders-v1"));
+ const r=await stub.fetch(new Request("https://orders.internal/internal/test-orders/ledger"));if(!r.ok)throw Error("TEST ledger unavailable");const d=await r.json();if(!Array.isArray(d.rows))throw Error("TEST ledger malformed");return applyTestOverlay(catalog,d.rows);
 }
