@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {planInventory,skuSignature,parentSignature,stockPending,isPublicSku,STOCK_PENDING_MARKER} from "../inventory-core.js";
+const p={id:"Molinta_999",name:"fixture",style:"蓝色",spec:"蓝色：分装@100cm、整卷@5m",status:"Active"};
+const s={id:p.id+"-S",parent:p.id,name:p.name,style:"蓝色",pack:"分装",spec:"100cm",stock:"",status:"Draft",price:2.5,priceOverride:"",purchaseRmb:20,packTotal:500,saleQuantity:100,unit:"cm",row:2,notes:"原备注"};
+const plan=(sku,item)=>planInventory({products:[p],skus:[sku]},{kind:"batch_review",items:[{id:sku.id,...item}],expected:{[sku.id]:skuSignature(sku)},parentExpected:{[p.id]:parentSignature(p)}});
+const publish=plan(s,{status:"Active"});
+assert.deepEqual(publish.updates[0].fields,{stock:0,notes:"原备注\n"+STOCK_PENDING_MARKER,status:"Active"});
+assert.equal(publish.events[0].note.mode,"default_zero");const active={...s,...publish.updates[0].fields};
+assert.equal(stockPending(active),true);assert.equal(isPublicSku(active,[p],[active]),true);
+assert.equal(stockPending({...active,stock:4}),false);
+const counted=plan(active,{stock:0});assert.deepEqual(counted.updates[0].fields,{stock:0,notes:"原备注"});assert.equal(counted.events[0].note.mode,"count");
+assert.equal(stockPending({...active,...counted.updates[0].fields}),false);
+assert.deepEqual(plan({...s,stock:7},{status:"Active"}).updates[0].fields,{status:"Active"});
+assert.throws(()=>plan({...s,price:""},{status:"Active"}),/售价待确认/);
+assert.throws(()=>plan({...s,stock:-1},{status:"Active"}),/库存数量无效/);
+console.log("PASS default-zero publish, persistent marker, counted 0 removal, existing numeric stock and price gate");
