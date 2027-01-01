@@ -9,6 +9,12 @@
   "theme_color": "#6b5388",
   "icons": [
     {
+      "src": "/studio-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "/studio-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
