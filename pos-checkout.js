@@ -1,4 +1,4 @@
-import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270101-scan1";
+import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270102-hdscan1";
 import {scanCode} from "./inventory-core.js";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const text=v=>String(v??"").trim(),num=v=>Number(v),cents=v=>Math.round(Number(v)*100),money=v=>"$"+(v/100).toFixed(2);
@@ -68,7 +68,7 @@ export async function mountPosHub(root,initial="pos"){
  const q=id=>root.querySelector("#"+id);let salesLoaded=false,labelsLoaded=false,loadingLabels=null;
  async function activate(k){if(!root.isConnected)return;q("posSalesMount").hidden=k!=="pos";q("labelWorkspace").hidden=k==="pos";for(const [id,key] of [["posHubSales","pos"],["posHubLabels","labels"],["posHubInventory","inventory"]]){q(id).classList.toggle("primary",k===key);q(id).setAttribute("aria-pressed",String(k===key));}
  if(k==="pos"){if(!salesLoaded){salesLoaded=true;await mountOfflinePos(q("posSalesMount"));}return;}
- if(!labelsLoaded){if(!loadingLabels)loadingLabels=import("./sku-labels.js?v=20270102-directprint1").then(m=>{if(q("labelWorkspace").isConnected){labelsLoaded=true;return m.mountSkuLabels(q("labelWorkspace"));}});try{await loadingLabels;}catch{q("labelWorkspace").textContent="标签工具加载失败，请刷新。";return;}}
+ if(!labelsLoaded){if(!loadingLabels)loadingLabels=import("./sku-labels.js?v=20270102-hdscan1").then(m=>{if(q("labelWorkspace").isConnected){labelsLoaded=true;return m.mountSkuLabels(q("labelWorkspace"));}});try{await loadingLabels;}catch{q("labelWorkspace").textContent="标签工具加载失败，请刷新。";return;}}
  const tab=q("labelWorkspace").querySelector(k==="inventory"?"#scanTab":"#labelTab");if(tab)tab.click();
  }
  q("posHubSales").onclick=()=>activate("pos");q("posHubLabels").onclick=()=>activate("labels");q("posHubInventory").onclick=()=>activate("inventory");await activate(initial);
