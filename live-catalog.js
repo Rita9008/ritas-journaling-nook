@@ -1,7 +1,7 @@
 // Read-only storefront projection. Never return supplier, pricing inputs, notes or review evidence.
 import {parseGalleryOrder,parseGalleryConfig,versionedVisualUrl} from "./visual-media.js";
 import {priceForDiscount} from "./catalog-discount.js";
-import {currentOption,activationIssues,saleSpecification,isPublicSku} from "./inventory-core.js";
+import {currentOption,activationIssues,saleSpecification,isPublicSku,isOfflineOnlySku,isOfflineOnlyParent,isOfflinePosSku} from "./inventory-core.js";
 import {reconcileMainOptions} from "./catalog-options.js";
 import {publicDetails,parseDetails,validDetailStyles} from "./style-details.js";
 import {createProductLocalizer} from "./catalog-localization.js";
@@ -53,27 +53,27 @@ export function skuComposition(p,s,details,spec=s.spec){
  const mixed=body.match(/^共\s*(\d+)\s*枚混合素材$/);if(mixed&&Number(mixed[1])===total)return {en:total+" assorted pieces",zh:total+"枚混合素材"};
  return null;
 }
-function option(s,p,products,skus,owner,local,details){
+function option(s,p,products,skus,owner,local,details,pos=false){
  const linked=currentOption(s,products,skus),sale=saleSpecification(s,products,skus),issues=activationIssues(s,products,skus),valid=isPublicSku(s,products,skus);
- if(!owner&&!valid)return null;
+ const offline=isOfflineOnlySku(s),posEligible=pos&&isOfflinePosSku(s,products,skus);if(!owner&&!valid&&!posEligible)return null;
  const spec=sale?.text||clean(s.spec),composition=linked?skuComposition(p,s,details,spec):null;
- return {id:clean(s.id),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...(composition?{composition}:{}),...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)&&s.weight>0?s.weight:null,image:image(versionedVisualUrl(s.image,parseGalleryConfig(p.galleryOrder).versions)),...(owner?{imageRaw:clean(s.image),rawSpec:clean(s.spec),saleQuantity:typeof s.saleQuantity==="number"&&Number.isFinite(s.saleQuantity)?s.saleQuantity:null,packTotal:typeof s.packTotal==="number"&&Number.isFinite(s.packTotal)?s.packTotal:null,unit:clean(s.unit),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)?s.weight:null,status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
+ return {id:clean(s.id),...(offline?{offlineOnly:true}:{}),style:clean(s.style),styleEn:local.styleEn(s.style),pack:clean(s.pack),spec,specEn:local.specEn(spec),specSource:sale?.source||"pending",...(composition?{composition}:{}),...priceForDiscount(price(s.price),p.discountPercent),stock:stock(s.stock),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)&&s.weight>0?s.weight:null,image:image(versionedVisualUrl(s.image,parseGalleryConfig(p.galleryOrder).versions)),...(owner?{imageRaw:clean(s.image),rawSpec:clean(s.spec),saleQuantity:typeof s.saleQuantity==="number"&&Number.isFinite(s.saleQuantity)?s.saleQuantity:null,packTotal:typeof s.packTotal==="number"&&Number.isFinite(s.packTotal)?s.packTotal:null,unit:clean(s.unit),weight:typeof s.weight==="number"&&Number.isFinite(s.weight)?s.weight:null,status:clean(s.status),current:linked,publicVisible:valid,reason:valid?"":s.status!=="Active"?"SKU 未上架":issues.join("／")}:{})};
 }
-export function buildLiveCatalog(catalog,{owner=false}={}){
+export function buildLiveCatalog(catalog,{owner=false,pos=false}={}){
  const products=catalog.products||[],skus=catalog.skus||[];
  const skuBy=new Map();for(const s of skus){if(!skuBy.has(s.parent))skuBy.set(s.parent,[]);skuBy.get(s.parent).push(s)}
  const details=new Map(publicDetails(products).map(x=>[x.id,x.details]));
- const items=products.filter(p=>owner||p.status==="Active").map(p=>{
+ const items=products.filter(p=>owner||(!isOfflineOnlyParent(p)&&p.status==="Active")||(pos&&isOfflineOnlyParent(p))).map(p=>{
   let extra=details.get(p.id)||[];
   if(owner&&p.status!=="Active"){try{const allowed=validDetailStyles(p.style);extra=parseDetails(p.styleDetails).filter(x=>allowed.has(x.style))}catch{}}
   const rows=skuBy.get(p.id)||[];
   const names=confirmedStyleNames(p,rows,extra);
   const verified=verifiedCommonDetails[p.id];if(verified&&!extra.length&&!clean(p.styleDetails))extra=[...names].map(style=>({style,material:"",dimensions:verified.dimensions,texture:"",finish:verified.finish,detailSummary:""}));
   const local=createProductLocalizer(p,[...names,...rows.map(s=>s.style),...extra.map(d=>d.style)]);
-  const options=rows.map(s=>option(s,p,products,skus,owner,local,extra)).filter(Boolean);
+  const options=rows.map(s=>option(s,p,products,skus,owner,local,extra,pos)).filter(Boolean);
   const styles=projectedStyles(p,rows,extra,options,products,skus,local,names);
   extra=extra.map(d=>({...d,...local.detail(d)}));
-  return {id:clean(p.id),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(versionedVisualUrl(p.image,parseGalleryConfig(p.galleryOrder).versions)),galleryOrder:parseGalleryOrder(p.galleryOrder),imageFit:parseGalleryConfig(p.galleryOrder).fit,imageVersions:parseGalleryConfig(p.galleryOrder).versions,details:extra,styles,options,...(owner?{imageRaw:clean(p.image),galleryOrderRaw:clean(p.galleryOrder),lastEditedAt:clean(p.lastEditedAt),galleryReady:catalog.galleryReady===true,legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
+  return {id:clean(p.id),...(isOfflineOnlyParent(p)?{offlineOnly:true}:{}),name:clean(p.name),...local.names,brand:clean(p.brand),tab:clean(p.tab),sub:clean(p.sub),kind:clean(p.kind),image:image(versionedVisualUrl(p.image,parseGalleryConfig(p.galleryOrder).versions)),galleryOrder:parseGalleryOrder(p.galleryOrder),imageFit:parseGalleryConfig(p.galleryOrder).fit,imageVersions:parseGalleryConfig(p.galleryOrder).versions,details:extra,styles,options,...(owner?{imageRaw:clean(p.image),galleryOrderRaw:clean(p.galleryOrder),lastEditedAt:clean(p.lastEditedAt),galleryReady:catalog.galleryReady===true,legacySeriesPrice:price(p.legacySeriesPrice),legacySeriesStock:stock(p.legacySeriesStock),rawName:clean(p.name),status:clean(p.status),mainStyle:clean(p.style),mainSpec:clean(p.spec)}:{})};
  });
  const summary={series:items.length,verifiedOptions:items.reduce((n,p)=>n+p.options.filter(s=>!owner||s.publicVisible).length,0)};
  if(owner){summary.skuRows=skus.length;summary.unlinkedSkuRows=skus.filter(s=>!products.some(p=>p.id===s.parent)).length;summary.activeSeries=items.filter(p=>p.status==="Active").length;}
