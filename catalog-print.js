@@ -1,4 +1,4 @@
-import {partitionInventorySkus,saleSpecification,isOfflineOnlySku} from "./inventory-core.js";
+import {partitionInventorySkus,saleSpecification,isOfflineOnlySku} from "./inventory-core.js?v=20270102-offline1";
 import {parseDetails,detailStyle} from "./style-details.js";
 import {priceForDiscount} from "./catalog-discount.js";
 const txt=v=>String(v??"").trim(),esc=v=>txt(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
