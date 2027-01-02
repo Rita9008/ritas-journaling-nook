@@ -28,8 +28,8 @@ export function bindScanSound(button,gestureTarget){
  if(gestureTarget){gestureTarget.addEventListener("pointerdown",unlock,{passive:true});gestureTarget.addEventListener("keydown",unlock);}
 }
 export function createCameraGate({releaseMs=650,repeatMs=550}={}){
- let code="",seen=0,first=0,notified=false,accepted=false;
- return {clear(){code="";seen=first=0;notified=accepted=false;},observe(value,now){const v=String(value||"").trim();if(!v){if(code&&now-seen>=releaseMs)this.clear();return "none";}
+ let code="",seen=0,first=0,notified=false,accepted=false,blocked=new Set();
+ return {clear(){code="";seen=first=0;notified=accepted=false;blocked.clear();},resume(now,extra=""){blocked=new Set([code,String(extra||"").trim()].filter(Boolean));seen=first=now;notified=true;},observe(value,now){const v=String(value||"").trim();if(!v){if((code||blocked.size)&&now-seen>=releaseMs)this.clear();return "none";}if(blocked.has(v)){seen=now;return "none";}if(blocked.size)blocked.clear();
    if(v!==code||now-seen>=releaseMs){code=v;first=seen=now;notified=false;accepted=false;return "accept";}
    seen=now;if(accepted&&!notified&&now-first>=repeatMs){notified=true;return "duplicate";}return "none";
   },markAccepted(ok){accepted=!!ok;}};
@@ -47,11 +47,13 @@ let cameraStyle=null;
 export function bindQrCamera({button,video,status,onScan,onDuplicate,onError}){
  if(!button||!video)return ()=>{};
  if(!cameraStyle){cameraStyle=document.createElement("style");cameraStyle.textContent=".scan-camera-status video{display:block;width:min(100%,420px);max-height:260px;object-fit:contain;background:#111;border-radius:8px;margin:6px 0}.scan-camera-status video[hidden]{display:none!important}.scan-camera-status small{display:block;font-size:12px;overflow-wrap:anywhere}.scan-camera-status small:empty{display:none}";document.head.append(cameraStyle);}
- let stream=null,token=0,running=false,timer=0,observer=null,gate=createCameraGate();
+ let stream=null,token=0,epoch=0,running=false,paused=false,timer=0,observer=null,frameLoop=null,gate=createCameraGate();
  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
  const state=text=>{if(status)status.textContent=text;};
- function stop(){token++;running=false;clearTimeout(timer);timer=0;for(const track of stream?.getTracks()||[])track.stop();stream=null;video.srcObject=null;video.hidden=true;button.textContent="相机扫码";button.disabled=false;gate.clear();}
+ function stop(){token++;epoch++;running=false;paused=false;frameLoop=null;clearTimeout(timer);timer=0;for(const track of stream?.getTracks()||[])track.stop();stream=null;video.srcObject=null;video.hidden=true;button.textContent="相机扫码";button.disabled=false;gate.clear();}
  function error(text){state(text);void sound.cue(false);if(onError)onError(text);}
+ function pause(){if(!running||paused)return false;paused=true;epoch++;clearTimeout(timer);timer=0;for(const track of stream?.getVideoTracks()||[])track.enabled=false;video.pause();state("相机已暂停，返回扫码后继续。");return true;}
+ async function resume(suppress=""){if(!running||!paused)return false;paused=false;epoch++;gate.resume(performance.now(),suppress);if(!stream)return true;for(const track of stream?.getVideoTracks()||[])track.enabled=true;try{await video.play();if(running&&!paused){state("继续扫码，请移开刚才的二维码。");void frameLoop?.();}return true;}catch(e){stop();error("相机无法恢复，请重新开启："+e.message);return false;}}
  async function start(){if(running){stop();state("相机已停止，仍可手工扫码。");return;}void sound.unlock();const mine=++token;running=true;button.textContent="停止相机";state("等待相机授权…");video.hidden=false;
   try{if(!navigator.mediaDevices?.getUserMedia)throw Error("此浏览器未提供相机权限，请在 HTTPS Safari 中打开");
    // Permission is requested synchronously from this explicit button action.
@@ -62,19 +64,19 @@ export function bindQrCamera({button,video,status,onScan,onDuplicate,onError}){
    let detector=null,decode=null;try{if(typeof BarcodeDetector==="function"){const formats=await BarcodeDetector.getSupportedFormats();if(formats.includes("qr_code"))detector=new BarcodeDetector({formats:["qr_code"]});}}catch{}
    try{decode=await loadJsQr();}catch(e){if(!detector)throw e;}if(mine!==token)return;
    state("请将二维码放在画面中央，慢慢靠近直到清晰；勿贴得太近。同一件移开后可再次扫码。"+(video.videoWidth?"（相机 "+video.videoWidth+"×"+video.videoHeight+"）":""));let frames=0;
-   async function frame(){if(mine!==token||!running)return;if(!button.isConnected||button.closest("[hidden]")||document.hidden){stop();return;}let raw="";
+   async function frame(){const currentEpoch=epoch;if(mine!==token||!running||paused)return;if(!button.isConnected||button.closest("[hidden]")||document.hidden){stop();return;}let raw="";
     try{if(video.readyState>=2&&video.videoWidth){frames++;if(detector){try{const result=await detector.detect(video);raw=result[0]?.rawValue||"";}catch(e){detector=null;if(!decode)decode=await loadJsQr();}}if(!raw&&decode){const center=frames%3!==0;raw=decodeCameraJsQr(video,canvas,ctx,decode,center);}}}
-    catch(e){if(mine!==token)return;stop();error("相机扫码失败："+e.message);return;}
-    if(mine!==token)return;
+    catch(e){if(mine!==token||paused||currentEpoch!==epoch)return;stop();error("相机扫码失败："+e.message);return;}
+    if(mine!==token||paused||currentEpoch!==epoch)return;
     const outcome=gate.observe(raw,performance.now());if(outcome==="accept"){try{const ok=onScan(raw);gate.markAccepted(ok===true);state(ok===true?"扫码成功，移开二维码后可继续。":"未加入，请核对 SKU 或选择具体款式。");}catch(e){gate.markAccepted(false);error("扫码处理失败："+e.message);}}
     else if(outcome==="duplicate"){state("同一码重复停留，请移开后再扫。");if(onDuplicate)onDuplicate();void sound.cue(false);}
-    timer=setTimeout(frame,160);
-   }void frame();
+    if(!paused&&currentEpoch===epoch)timer=setTimeout(frame,160);
+   }frameLoop=frame;if(paused){for(const track of requested.getVideoTracks())track.enabled=false;video.pause();}else void frame();
   }catch(e){if(mine!==token)return;stop();error("无法开启相机："+(e.message||"请核对浏览器权限"));}
  }
  button.onclick=start;video.hidden=true;
  const hide=()=>{if(document.hidden&&running)stop();};document.addEventListener("visibilitychange",hide);
  observer=new MutationObserver(()=>{if(!button.isConnected){stop();observer.disconnect();document.removeEventListener("visibilitychange",hide);}else if(running&&button.closest("[hidden]"))stop();});
  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
- return ()=>{stop();observer?.disconnect();document.removeEventListener("visibilitychange",hide);};
+ const dispose=()=>{stop();observer?.disconnect();document.removeEventListener("visibilitychange",hide);};dispose.pause=pause;dispose.resume=resume;dispose.isRunning=()=>running;dispose.isPaused=()=>paused;return dispose;
 }
