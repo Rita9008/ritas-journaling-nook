@@ -139,11 +139,24 @@ function expireHolds(ctx,now){
 function ledger(ctx){
  return ctx.storage.sql.exec("SELECT sku_id,SUM(CASE WHEN kind='pending' THEN qty ELSE 0 END) AS pendingQty,SUM(CASE WHEN kind='paid' THEN qty ELSE 0 END) AS paidTestQty,MIN(CASE WHEN kind='pending' THEN expires ELSE NULL END) AS earliest FROM "+holds+" WHERE kind IN ('pending','paid') GROUP BY sku_id").toArray().map(x=>({skuId:x.sku_id,pendingQty:x.pendingQty,paidTestQty:x.paidTestQty,pendingExpiresAt:x.earliest==null?null:new Date(x.earliest).toISOString()}));
 }
-export function applyTestOverlay(catalog,rows){
+// Temporary owner-authorized link-review stock baseline. TEST orders only;
+// never write these quantities to Sheets or use them in protected POS physical-stock view.
+export function molintaTestBaseline(p,o){
+ if(!/^Molinta_/i.test(String(p?.id||"")))return null;
+ if(o?.pack!=="分装")return 0;
+ const kind=String(p.kind||"").toLowerCase(),style=String(o.style||""),details=(p.details||[]).filter(d=>String(d.style||"")===style),material=details.length===1?String(details[0].material||""):"",spec=String(o.spec||"");
+ if(kind==="stickers")return 0;
+ if(kind==="tapes"||kind==="memos")return 5;
+ if(/贴纸|sticker|邮票|布贴|转印|不干胶/i.test(style+" "+material)&&!/胶带|tape|卷/i.test(style))return 0;
+ if(/\d(?:\s*[-–]\s*\d+)?\s*(?:cm|mm|m)\b/i.test(spec)||/胶带|tape|便签|memo/i.test(style)||/欧纯棉纸|蒙肯纸|书写纸|特种纸|牛皮纸/i.test(material))return 5;
+ return 0;
+}
+export function applyTestOverlay(catalog,rows,onlineLinkReview=false){
  const map=new Map((rows||[]).map(x=>[x.skuId,x]));
- return {...catalog,isTest:true,testAvailability:true,items:(catalog.items||[]).map(p=>({...p,options:(p.options||[]).map(o=>{
+ return {...catalog,isTest:true,testAvailability:true,...(onlineLinkReview?{testInventoryBaseline:true}:{}),items:(catalog.items||[]).map(p=>({...p,options:(p.options||[]).map(o=>{
   const state=map.get(o.id)||{},realStock=Number.isSafeInteger(o.stock)&&o.stock>=0?o.stock:null,pendingQty=state.pendingQty||0,paidTestQty=state.paidTestQty||0;
-  return {...o,realStock,pendingQty,paidTestQty,pendingExpiresAt:state.pendingExpiresAt||null,stock:realStock===null?null:Math.max(0,realStock-pendingQty-paidTestQty)};
+  const defaultStock=onlineLinkReview?molintaTestBaseline(p,o):null,base=defaultStock===null?realStock:defaultStock;
+  return {...o,realStock,...(defaultStock===null?{}:{testBaselineStock:defaultStock}),pendingQty,paidTestQty,pendingExpiresAt:state.pendingExpiresAt||null,stock:base===null?null:Math.max(0,base-pendingQty-paidTestQty)};
  })}))};
 }
 function posCatalog(catalog){
@@ -222,7 +235,7 @@ export async function testOrdersStorage(ctx,request,readCatalog){
    const get=()=>ctx.storage.sql.exec("SELECT request_json,data,expires,consumed FROM "+carts+" WHERE request_id=?",id).toArray()[0];
    const replay=row=>{if(row.request_json!==canonical||row.consumed||row.expires<=now)fail(409,"Saved cart no longer available");return out({ok:true,...safeCart(JSON.parse(row.data)),replayed:true})};
    const prior=get();if(prior)return replay(prior);const catalog=await readCatalog();
-   const result=ctx.storage.transactionSync(()=>{const again=get();if(again)return replay(again);expireHolds(ctx,Date.now());const checked=authoritativeLines(lines,applyTestOverlay(catalog,ledger(ctx)));
+   const result=ctx.storage.transactionSync(()=>{const again=get();if(again)return replay(again);expireHolds(ctx,Date.now());const checked=authoritativeLines(lines,applyTestOverlay(catalog,ledger(ctx),true));
     ctx.storage.sql.exec("DELETE FROM "+carts+" WHERE expires<=?",Date.now());if(ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM "+carts).toArray()[0].n>=MAX_CARTS)fail(503,"Test cart storage full");
     const code=allocateCode(ctx),expires=Date.now()+CART_TTL,data={code,lines:checked.map(({skuId,qty,unitPrice,name,style,pack,spec})=>({skuId,qty,unitPrice,name,style,pack,spec})),expiresAt:new Date(expires).toISOString()};
     ctx.storage.sql.exec("INSERT INTO "+carts+"(code,request_id,request_json,data,expires,consumed) VALUES(?,?,?,?,?,0)",code,id,canonical,JSON.stringify(data),expires);return out({ok:true,...safeCart(data)});
@@ -252,7 +265,7 @@ export async function testOrdersStorage(ctx,request,readCatalog){
      const identity=a=>jsonStable(a.map(({skuId,qty})=>({skuId,qty})).sort((a,b)=>a.skuId.localeCompare(b.skuId)));
      if(identity(JSON.parse(row.data).lines)!==identity(input.lines))fail(409,"Saved cart contents changed; save a new cart");
     }
-    expireHolds(ctx,Date.now());const order=createTestOrder(input,applyTestOverlay(catalog,ledger(ctx)),Date.now(),id);
+    expireHolds(ctx,Date.now());const order=createTestOrder(input,applyTestOverlay(catalog,ledger(ctx),!pos),Date.now(),id);
     ctx.storage.sql.exec("INSERT INTO "+table+"(id,request_id,request_json,data) VALUES(?,?,?,?)",order.id,input.requestId,canonical,JSON.stringify(order));reserveOrder(ctx,order);
     if(input.cartCode)ctx.storage.sql.exec("UPDATE "+carts+" SET consumed=1 WHERE code=?",id);
     return {order:customerOrder(order)};
@@ -294,5 +307,5 @@ export async function testOrderRoute(request,env,admin=false){
 // Public catalog retains current Sheets metadata, while a private DO supplies only aggregate TEST quantities.
 export async function testCatalogOverlay(catalog,env){
  const ns=env.SURPRISE_QUOTA,stub=ns.get(ns.idFromName("isolated-test-orders-v1"));
- const r=await stub.fetch(new Request("https://orders.internal/internal/test-orders/ledger"));if(!r.ok)throw Error("TEST ledger unavailable");const d=await r.json();if(!Array.isArray(d.rows))throw Error("TEST ledger malformed");return applyTestOverlay(catalog,d.rows);
+ const r=await stub.fetch(new Request("https://orders.internal/internal/test-orders/ledger"));if(!r.ok)throw Error("TEST ledger unavailable");const d=await r.json();if(!Array.isArray(d.rows))throw Error("TEST ledger malformed");return applyTestOverlay(catalog,d.rows,true);
 }
