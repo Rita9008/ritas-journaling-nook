@@ -40,6 +40,9 @@ function loadJsQr(){
  if(decoderPromise)return decoderPromise;
  decoderPromise=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="/vendor/jsQR.js?v=1.4.0";script.onload=()=>typeof globalThis.jsQR==="function"?resolve(globalThis.jsQR):reject(Error("二维码解码器未载入"));script.onerror=()=>reject(Error("二维码解码器载入失败"));document.head.append(script);}).catch(e=>{decoderPromise=null;throw e;});return decoderPromise;
 }
+// Center region keeps native camera pixels; cropping is not digital zoom or enlargement.
+export function cameraFrameRegion(width,height,center=false){const w=Number(width),h=Number(height);if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return null;const sw=center?Math.max(1,Math.round(w*.60)):w,sh=center?Math.max(1,Math.round(h*.60)):h,sx=center?Math.round((w-sw)/2):0,sy=center?Math.round((h-sh)/2):0,max=center?1600:1280,ratio=Math.min(1,max/Math.max(sw,sh));return {sx,sy,sw,sh,width:Math.max(1,Math.round(sw*ratio)),height:Math.max(1,Math.round(sh*ratio))};}
+export function decodeCameraJsQr(source,canvas,ctx,decode,center=false){const r=cameraFrameRegion(source.videoWidth,source.videoHeight,center);if(!r||!ctx||!decode)return "";if(canvas.width!==r.width)canvas.width=r.width;if(canvas.height!==r.height)canvas.height=r.height;ctx.drawImage(source,r.sx,r.sy,r.sw,r.sh,0,0,r.width,r.height);const data=ctx.getImageData(0,0,r.width,r.height);return decode(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}
 let cameraStyle=null;
 export function bindQrCamera({button,video,status,onScan,onDuplicate,onError}){
  if(!button||!video)return ()=>{};
@@ -52,18 +55,20 @@ export function bindQrCamera({button,video,status,onScan,onDuplicate,onError}){
  async function start(){if(running){stop();state("相机已停止，仍可手工扫码。");return;}void sound.unlock();const mine=++token;running=true;button.textContent="停止相机";state("等待相机授权…");video.hidden=false;
   try{if(!navigator.mediaDevices?.getUserMedia)throw Error("此浏览器未提供相机权限，请在 HTTPS Safari 中打开");
    // Permission is requested synchronously from this explicit button action.
-   const requested=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:960},height:{ideal:720}}});
-   if(mine!==token||!button.isConnected){for(const tr of requested.getTracks())tr.stop();return;}stream=requested;video.srcObject=stream;video.muted=true;video.playsInline=true;await video.play();
+   const requested=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
+   if(mine!==token||!button.isConnected){for(const tr of requested.getTracks())tr.stop();return;}stream=requested;video.muted=true;video.playsInline=true;video.srcObject=stream;await video.play();
+   // Continuous autofocus where the actual camera reports that capability. Unsupported iOS browsers keep their defaults.
+   try{const track=requested.getVideoTracks()[0],caps=track?.getCapabilities?.();if(caps?.focusMode?.includes("continuous"))await track.applyConstraints({advanced:[{focusMode:"continuous"}]});}catch{}
    let detector=null,decode=null;try{if(typeof BarcodeDetector==="function"){const formats=await BarcodeDetector.getSupportedFormats();if(formats.includes("qr_code"))detector=new BarcodeDetector({formats:["qr_code"]});}}catch{}
-   if(!detector)decode=await loadJsQr();if(mine!==token)return;
-   state("将二维码放入画面；同一件移开后可再次扫码。");
+   try{decode=await loadJsQr();}catch(e){if(!detector)throw e;}if(mine!==token)return;
+   state("请将二维码放在画面中央，慢慢靠近直到清晰；勿贴得太近。同一件移开后可再次扫码。"+(video.videoWidth?"（相机 "+video.videoWidth+"×"+video.videoHeight+"）":""));let frames=0;
    async function frame(){if(mine!==token||!running)return;if(!button.isConnected||button.closest("[hidden]")||document.hidden){stop();return;}let raw="";
-    try{if(video.readyState>=2&&video.videoWidth){if(detector){const result=await detector.detect(video);raw=result[0]?.rawValue||"";}else{const ratio=Math.min(1,560/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.max(1,Math.round(video.videoWidth*ratio));canvas.height=Math.max(1,Math.round(video.videoHeight*ratio));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=decode(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}}}
+    try{if(video.readyState>=2&&video.videoWidth){frames++;if(detector){try{const result=await detector.detect(video);raw=result[0]?.rawValue||"";}catch(e){detector=null;if(!decode)decode=await loadJsQr();}}if(!raw&&decode){const center=frames%3!==0;raw=decodeCameraJsQr(video,canvas,ctx,decode,center);}}}
     catch(e){if(mine!==token)return;stop();error("相机扫码失败："+e.message);return;}
     if(mine!==token)return;
     const outcome=gate.observe(raw,performance.now());if(outcome==="accept"){try{const ok=onScan(raw);gate.markAccepted(ok===true);state(ok===true?"扫码成功，移开二维码后可继续。":"未加入，请核对 SKU 或选择具体款式。");}catch(e){gate.markAccepted(false);error("扫码处理失败："+e.message);}}
     else if(outcome==="duplicate"){state("同一码重复停留，请移开后再扫。");if(onDuplicate)onDuplicate();void sound.cue(false);}
-    timer=setTimeout(frame,140);
+    timer=setTimeout(frame,160);
    }void frame();
   }catch(e){if(mine!==token)return;stop();error("无法开启相机："+(e.message||"请核对浏览器权限"));}
  }
