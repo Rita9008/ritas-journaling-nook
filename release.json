@@ -1,5 +1,5 @@
 {
-  "release": "20270102-mobile-camera-first-pos",
+  "release": "20270102-mobile-pos-receipt",
   "inventory": "default-zero-explicit-publish-persistent-audit",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -20,7 +20,7 @@
   "skuLabels": "english-master-inheritance-exact-sku-overrides-compact-auto-qr-four-module-quiet-zone--isolated-material-fit-and-preview-recovery--isolated-exact-mm-print--physical-mediabox-vector-qr-pdf--full-line-qr-alignment-opt-in-printer-calibration--direct-native-print-portal",
   "adminMobile": "iphone-touch-safe-area-drawer-and-local-scroll",
   "scanFeedback": "gesture-unlocked-local-single-double-cue-native-camera-jsqr-fallback--hd-native-crop-and-native-jsqr-fallback--pause-resume-suppress-held-code",
-  "offlinePos": "owner-only-exact-sku-camera-scan-cash-emt-test-orders-and-independent-pwa--dedicated-mobile-camera-first-modal-manual-entry",
+  "offlinePos": "owner-only-exact-sku-camera-scan-cash-emt-test-orders-and-independent-pwa--dedicated-mobile-camera-first-modal-manual-entry--viewport-locked-enlarged-fields-paid-receipt-idempotent",
   "testOrderOverlay": "24h-pending-reservation-12h-payment-due-paid-test-isolated",
   "imageStudio": "owner-only-source-linked-gallery-fit-local-crop-rotate-repair-batch-versioned-drive",
   "historySales": "owner-only-xlsx-local-mapping-preview-source-row-idempotent-history",
