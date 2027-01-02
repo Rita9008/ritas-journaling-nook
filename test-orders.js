@@ -1,3 +1,4 @@
+import {calculateCustoms} from "./tariff-rules.js";
 import {trackingInfo} from "./tracking-carriers.js";
 // TEST-only order state and simulated inventory ledger. Real Sheets/Stock_Log, money, shipments and messages are never touched.
 const H=3600000, HOLD_HOURS=24, CENTS_MAX=100000000, MAX_ROWS=2000, CART_TTL=7*24*H, MAX_CARTS=5000, PROOF_MAX=2*1024*1024;
@@ -37,7 +38,7 @@ export function normalizeShippingAddress(c,country){
  return {street,city,region,postalCode,address:street+", "+city+", "+region+" "+postalCode+", "+(country==="CA"?"Canada":"United States")};
 }
 export function deliveryFees({country,method,subtotal,discount,lines=[]}){
- if(country==="US"){if(method!=="courier")fail(400,"US orders require DDP express courier");const net=subtotal-discount;return {shipping:net>=20000?0:2000,duty:Math.round(net*.10)};}
+ if(country==="US"){if(method!=="courier")fail(400,"US orders require DDP express courier");const net=subtotal-discount;return {shipping:net>=20000?0:2000,...calculateCustoms(lines,subtotal,discount)};}
  if(country!=="CA")fail(400,"Only Canada and the US are supported");
  return {shipping:method==="pickup"||subtotal>=9900?0:method==="letter"?399+300*Math.max(0,Math.ceil(lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*6:80)*x.qty,0)/480)-1):1000,duty:0};
 }
@@ -67,18 +68,18 @@ function authoritativeLines(requested,catalog,portionAcknowledged=true){
  return requested.map(x=>{const match=opts.get(x.skuId),p=match?.p,o=match?.o;if(!o||!Number.isSafeInteger(o.stock)||o.stock<x.qty||o.stock<=0)fail(409,"An item is unavailable or stock has changed");
   if(cents(o.price)!==cents(x.unitPrice))fail(409,"An item price changed; refresh the cart");
   if(portion(o.pack)&&!portionAcknowledged)fail(400,"Confirm the repackaged portion notice");
-  return {...x,name:String(p.nameEn||p.name||p.id),style:String(o.styleEn||o.style||""),pack:String(o.pack||""),spec:String(o.specEn||o.spec||""),weight:knownWeight(o.weight)?o.weight:null};
+  return {...x,name:String(p.nameEn||p.name||p.id),style:String(o.styleEn||o.style||""),pack:String(o.pack||""),spec:String(o.specEn||o.spec||""),weight:knownWeight(o.weight)?o.weight:null,...(o.customsClassification?{customsClassification:o.customsClassification}:{})};
  });
 }
 export function createTestOrder(input,catalog,now,id){
  const lines=authoritativeLines(input.lines,catalog,input.portionAcknowledged);
  const subtotal=lines.reduce((n,x)=>n+cents(x.unitPrice)*x.qty,0);if(subtotal>CENTS_MAX)fail(400,"Test order amount too large");
  const pos=input.orderType==="POS",discount=subtotal>=5000?Math.round(subtotal*(pos ? .10 : .05)):0;
- const method=input.delivery.method,{shipping,duty}=deliveryFees({country:input.delivery.country||"CA",method,subtotal,discount,lines});
+ const method=input.delivery.method,{shipping,duty,customsLines}=deliveryFees({country:input.delivery.country||"CA",method,subtotal,discount,lines});
  const knownG=lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*x.qty:0),0),unknownUnits=lines.reduce((n,x)=>n+(knownWeight(x.weight)?0:x.qty),0),boxG=method==="pickup"?0:knownWeight(catalog.boxWeightG)?catalog.boxWeightG:250;
  const orderWeight={knownG,unknownUnits,boxG,totalG:unknownUnits?null:knownG+boxG,minimumG:knownG+boxG};
  const total=dollars(subtotal-discount+shipping+duty),manual=pos?input.manualDiscountPercent:0,adminDiscount=Math.round((subtotal-discount)*manual/100),adjustedSubtotal=dollars(subtotal-discount-adminDiscount),due=dollars(subtotal-discount-adminDiscount+shipping+duty),paid=pos&&input.paid;
- return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,orderType:pos?"POS":"ONLINE",reservationMode:"overlay-v1",createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+HOLD_HOURS*H).toISOString(),status:paid?"PAID":"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines,orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),duty:dollars(duty),submittedTotal:total,adminDiscountPercent:manual,adminDiscount:dollars(adminDiscount),adjustedSubtotal,due,received:paid?(input.received??due):null,paymentMethod:paid?input.payment:null,paymentPlatform:null,paidAt:paid?new Date(now).toISOString():null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED",status:paid?"PAID":"PAYMENT_PENDING"}]};
+ return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,orderType:pos?"POS":"ONLINE",reservationMode:"overlay-v1",createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+HOLD_HOURS*H).toISOString(),status:paid?"PAID":"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines:lines.map(({customsClassification,...line})=>line),...(customsLines?{customsLines}:{}),orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),duty:dollars(duty),submittedTotal:total,adminDiscountPercent:manual,adminDiscount:dollars(adminDiscount),adjustedSubtotal,due,received:paid?(input.received??due):null,paymentMethod:paid?input.payment:null,paymentPlatform:null,paidAt:paid?new Date(now).toISOString():null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED",status:paid?"PAID":"PAYMENT_PENDING"}]};
 }
 const pending=o=>["PAYMENT_PENDING","PAYMENT_OVERDUE"].includes(o.status);
 const cancelDeadline=o=>Number.isFinite(Date.parse(o.autoCancelAt))?Date.parse(o.autoCancelAt):Date.parse(o.createdAt)+(o.reservationMode==="overlay-v1"?HOLD_HOURS:48)*H;
