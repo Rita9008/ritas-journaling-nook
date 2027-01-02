@@ -409,3 +409,5 @@ export async function storeCatalogLive(request,env,owner=false,transform=null){
 
 // Public-safe current options only, private configuration stays on server.
 export async function readTestOrderCatalog(env){const catalog=buildLiveCatalog(await getCatalog(env),{owner:false});const cfg=await getPricingConfig(env);return {...catalog,boxWeightG:cfg.boxWeightG};}
+
+export async function readTariffOwnerCatalog(env){return buildLiveCatalog(await getCatalog(env),{owner:true});}
