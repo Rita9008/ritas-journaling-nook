@@ -5,7 +5,7 @@ import {planVisualSave,parseGalleryConfig,serializeGalleryConfig,visualSources} 
 import {createImageStudioApi} from "./image-studio-api.js";
 import {createCatalogSyncApi} from "./catalog-sync-api.js";
 import {createInventoryApi} from "./inventory-api.js";
-import {currentOption} from "./inventory-core.js";
+import {currentOption,isOfflineOnlySku,isOfflineOnlyParent} from "./inventory-core.js";
 import {DELETE_RANGES,buildDeleteSnapshot,planCatalogDeletion,deletionAbsent} from "./catalog-delete.js";
 import { validateCanonicalOptions,parseMainOptions,plannedOptions,reconcileMainOptions,serializeOptions } from "./catalog-options.js";
 import {PRICE_FIELDS,priceKey,checkedPriceChanges,validatePriceTuple,autoPrice,pricingMatch,parsePending,serializePending,pendingCanApply,isManualWeight} from "./catalog-pricing.js";
@@ -206,13 +206,14 @@ async function editCatalog(request,env,url){
  if(b?.action==="delete_preview"||b?.action==="delete_apply")return deleteCatalogProduct(b,env);
  if(b?.action==="discount_batch")return batchDiscount(b,env,url);
  if(b?.action==="visual_save")return saveVisualCatalog(b,env);
- if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair")return syncCatalogAction(b,env,url);
+ if(b?.action==="sync_preview"||b?.action==="sync_apply"||b?.action==="sync_repair"){if(isOfflineOnlyParent(b.id))throw fail(400,"仅线下尾货是固定单一 SKU，直接修改独立 SKU 售价及库存即可");return syncCatalogAction(b,env,url);}
  const kind=b?.kind, id=b?.id, changes=b?.changes, expected=b?.expected,pricingEdits=b?.pricingEdits||[],discardPendingKeys=b?.discardPendingKeys||[];
  if(!["main","sku"].includes(kind)||typeof id!=="string"||id.length>200||!changes||Array.isArray(changes)||typeof changes!=="object"||!expected||typeof expected!=="object")throw fail(400,"缺少有效编辑参数");
  const rules=kind==="sku"?skuFields:mainFields,keys=Object.keys(changes);
  if((!keys.length&&!pricingEdits.length&&!(kind==="main"&&b.syncSaved===true))||!Array.isArray(pricingEdits)||pricingEdits.length>200||!Array.isArray(discardPendingKeys)||discardPendingKeys.length>200||(kind!=="main"&&(pricingEdits.length||discardPendingKeys.length))||keys.some(k=>!Object.hasOwn(rules,k)||!rules[k][1](changes[k])||!Object.hasOwn(expected,k)))throw fail(400,"字段或输入值无效");
  const catalog=await getCatalog(env),row=(kind==="sku"?catalog.skus:catalog.products).find(r=>r.id===id);
  if(!row)throw fail(404,"编号不存在，请刷新");
+ if(kind==="main"&&isOfflineOnlyParent(row)&&(Object.hasOwn(changes,"status")&&changes.status!=="Hidden"||Object.hasOwn(changes,"style")&&changes.style!==row.style||Object.hasOwn(changes,"spec")&&changes.spec!==row.spec))throw fail(400,"仅线下尾货固定为一个独立 SKU，不可修改在线状态或增加款式");
  if(keys.some(k=>!equal(row[k],expected[k])))throw fail(409,"记录已变化，请刷新后再编辑");
  if(kind==="main"&&keys.some(k=>k==="style"||k==="spec")){
   if(!Object.hasOwn(changes,"style")||!Object.hasOwn(changes,"spec"))throw fail(400,"款式及规格须由后台表单一起提交");
@@ -293,6 +294,7 @@ async function editCatalog(request,env,url){
  const fresh=await getCatalog(env,url.searchParams.get("review")==="1");
  const saved=(kind==="sku"?fresh.skus:fresh.products).find(r=>r.id===id);
  if(!saved||(editedAt&&!equal(fresh.products.find(p=>p.id===editedParent.id)?.lastEditedAt,editedAt))||keys.some(k=>!equal(saved[k],changes[k]))||pricingWrites.some(({sku,fields})=>{const row=fresh.skus.find(s=>s.id===sku.id);return !row||Object.keys(fields).some(k=>!equal(row[k],fields[k]));}))throw fail(409,"已发出写入，但回读未匹配；请到表格核实，不要重复提交");
+ if(kind==="main"&&isOfflineOnlyParent(saved))return out({ok:true,catalog:fresh});
  if(kind==="main"){
   // Saving the MAIN editor is explicit authorization to synchronize its uniquely
   // identified sale options. No additional preview/confirmation is needed.
@@ -344,7 +346,7 @@ export function buildStoreSortMetadata(ranges){
  if(ids[0]?.[0]!=="id"||statuses[0]?.[0]!=="status")throw Error("Product columns changed");
  const dateReady=dates[0]?.[0]==="listed_at";
  const entries=new Map();
- for(let i=1;i<ids.length;i++){const id=String(ids[i]?.[0]??"").trim();if(id&&cleanStatus(statuses[i]?.[0])==="ACTIVE"&&!entries.has(id))entries.set(id,{id,listedAt:dateReady?listingDate(dates[i]?.[0]):null,salesCount:0})}
+ for(let i=1;i<ids.length;i++){const id=String(ids[i]?.[0]??"").trim();if(id&&!isOfflineOnlyParent(id)&&cleanStatus(statuses[i]?.[0])==="ACTIVE"&&!entries.has(id))entries.set(id,{id,listedAt:dateReady?listingDate(dates[i]?.[0]):null,salesCount:0})}
  const parentMap=new Map();
  const skuReady=sku[0]?.[0]==="sku_id"&&sku[0]?.[1]==="parent_id";
  if(skuReady)for(const [id,parent] of sku.slice(1)){if(id&&parent&&!parentMap.has(String(id)))parentMap.set(String(id),String(parent))}
@@ -397,7 +399,7 @@ export async function storeCatalogDetails(request,env){
   const p=new URLSearchParams();p.set("valueRenderOption","UNFORMATTED_VALUE");
   const result=await sheets(env,"/values/"+encodeURIComponent("MAIN!A1:Z")+"?"+p);
   const products=parseGrid(result.values,"main");
-  return Response.json({items:publicDetails(products)},{headers:{"Cache-Control":"public, max-age=30","X-Content-Type-Options":"nosniff"}});
+  return Response.json({items:publicDetails(products.filter(p=>!isOfflineOnlyParent(p)))},{headers:{"Cache-Control":"public, max-age=30","X-Content-Type-Options":"nosniff"}});
  }catch{return Response.json({error:"Details temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});}
 }
 
@@ -408,6 +410,6 @@ export async function storeCatalogLive(request,env,owner=false,transform=null){
 }
 
 // Public-safe current options only, private configuration stays on server.
-export async function readTestOrderCatalog(env){const catalog=buildLiveCatalog(await getCatalog(env),{owner:false});const cfg=await getPricingConfig(env);return {...catalog,boxWeightG:cfg.boxWeightG};}
+export async function readTestOrderCatalog(env,pos=false){const catalog=buildLiveCatalog(await getCatalog(env),{owner:false,pos});const cfg=await getPricingConfig(env);return {...catalog,boxWeightG:cfg.boxWeightG};}
 
 export async function readTariffOwnerCatalog(env){return buildLiveCatalog(await getCatalog(env),{owner:true});}
