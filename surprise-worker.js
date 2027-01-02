@@ -21,7 +21,7 @@ export class SurpriseQuota extends DurableObject {
   if(url.pathname.startsWith("/internal/operations/"))return operationsStorage(this.ctx,request);
   if(url.pathname.startsWith("/internal/tariffs/"))return tariffStorage(this.ctx,request,()=>readTariffOwnerCatalog(this.env));
   if(url.pathname.startsWith("/internal/test-orders/")){
-   const run=()=>testOrdersStorage(this.ctx,request,async()=>tariffOverlayLocal(await readTestOrderCatalog(this.env),this.ctx));
+   const run=()=>testOrdersStorage(this.ctx,request,async()=>tariffOverlayLocal(await readTestOrderCatalog(this.env,["/internal/test-orders/pos-catalog","/internal/test-orders/pos-submit"].includes(url.pathname)),this.ctx));
    // Serialize fresh Sheets reads and atomic TEST reservation writes across public and POS submissions.
    if(["/internal/test-orders/submit","/internal/test-orders/pos-submit"].includes(url.pathname)){const task=(this.orderWriterTail||Promise.resolve()).then(run,run);this.orderWriterTail=task.catch(()=>{});return task;}
    return run();
