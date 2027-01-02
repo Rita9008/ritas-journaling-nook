@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {buildPhysicalLabelPdf,buildCalibrationPdf,mmToPt} from "../label-pdf.js";
+import {buildPhysicalLabelPdf,buildCalibrationPdf,mmToPt,calibratedLabelPlacement,validatePrintCalibration} from "../label-pdf.js";
 import {planLabelPages,exampleTemplate,deriveLabelGeometry} from "../sku-labels.js";
 import {skuQrMatrix} from "../sku-qr.js";
 // Valid compact baseline JPEG fixture (one neutral-grey RGB pixel, all-zero coefficients).
@@ -16,8 +16,12 @@ const plan=planLabelPages([{row:r,qty:55},{row:b,qty:1}],fixed,1);assert.equal(p
 const raster=new Map([[r.s.id,imageFor(plan.pages[0][0],plan.pages[0][0].design)],[b.s.id,imageFor(last,last.design)]]),bytes=buildPhysicalLabelPdf(plan,raster),str=checkXref(bytes);
 assert.ok(str.includes("/MediaBox [0 0 612 792] /CropBox [0 0 612 792]"));assert.ok(str.includes("/PrintScaling /None"));assert.equal((str.match(/\/Subtype \/Image/g)||[]).length,2);assert.equal((str.match(/\/Im\d+ Do/g)||[]).length,56);assert.ok(str.includes([mm(g.width),0,0,mm(g.height),mm(5),mm(279.4-21-g.height)].join(" ")+" cm"));assert.ok(str.includes([mm(g.width),0,0,mm(g.height),mm(last.x),mm(279.4-last.y-g.height)].join(" ")+" cm"));
 assert.equal((str.match(/1 g /g)||[]).length,56);assert.equal((str.match(/0 g\n/g)||[]).length,56);assert.ok(str.includes([mm(5.5),mm(279.4-21.5-12.5),mm(12.5),mm(12.5)].join(" ")+" re"));
-assert.ok(checkXref(buildCalibrationPdf(215.9,279.4)).includes("50 mm ruler"));
+assert.ok(checkXref(buildCalibrationPdf(215.9,279.4)).includes("100 mm ruler"));
 for(const [w,h] of [[20,30],[30,40],[30,20],[40,30]]){const t={...exampleTemplate,outputMode:"roll",rollW:w,rollH:h,fields:["sku"],textPt:6,skuOverrides:{[b.s.id]:{qrSize:12}}},p=planLabelPages([{row:r,qty:2},{row:b,qty:1}],t),map=new Map([[r.s.id,imageFor(p.pages[0][0],p.pages[0][0].design)],[b.s.id,imageFor(p.pages[2][0],p.pages[2][0].design)]]),s=checkXref(buildPhysicalLabelPdf(p,map));assert.equal((s.match(/\/MediaBox/g)||[]).length,3);assert.ok(s.includes("/MediaBox [0 0 "+mm(w)+" "+mm(h)+"]"));assert.ok(s.includes([mm(w),0,0,mm(h),0,0].join(" ")+" cm"));assert.equal((s.match(/\/Im\d+ Do/g)||[]).length,3);}
 assert.throws(()=>buildPhysicalLabelPdf(plan,new Map()),/Invalid label raster/);
-const moved={...plan,pages:[[...plan.pages[0].slice(0,55),{...last,x:215.9}]]};assert.throws(()=>buildPhysicalLabelPdf(moved,raster),/Invalid label raster or placement/);
+const moved={...plan,pages:[[...plan.pages[0].slice(0,55),{...last,x:215.9}]]};assert.throws(()=>buildPhysicalLabelPdf(moved,raster),/标签超出纸张/);
 console.log("Actual binary PDF: valid xref offsets, user Letter 612×792 pt 56-slot fixture with exact first/last placements, vector QR quiet zone, multipage rolls, calibration PDF, missing/out-of-bounds labels rejected.");
+
+const disabled={...plan,v:{...plan.v,printCalibrationEnabled:false,printOffsetX:99,printScale:50}};assert.equal(latin(buildPhysicalLabelPdf(disabled,raster)),str);
+const calibrated={...plan,v:{...plan.v,printCalibrationEnabled:true,printOffsetX:1,printOffsetY:-2,printScale:99.5}};assert.equal(validatePrintCalibration(calibrated).scale,.995);const transformed=calibratedLabelPlacement(calibrated,plan.pages[0][0]);assert.ok(Math.abs(transformed.x-5.975)<1e-8);assert.ok(Math.abs(transformed.y-18.895)<1e-8);const calPdf=checkXref(buildPhysicalLabelPdf(calibrated,raster));assert.ok(calPdf.includes("/MediaBox [0 0 612 792]"));assert.ok(calPdf.includes([mm(transformed.w),0,0,mm(transformed.h),mm(transformed.x),mm(279.4-transformed.y-transformed.h)].join(" ")+" cm"));assert.ok(calPdf.includes([mm(transformed.x+.5*.995),mm(279.4-transformed.y-.5*.995-12.5*.995),mm(12.5*.995),mm(12.5*.995)].join(" ")+" re"));assert.equal(plan.pages[0][0].x,5);assert.equal(plan.v.width,24.8625);
+assert.throws(()=>buildPhysicalLabelPdf({...calibrated,v:{...calibrated.v,printOffsetX:-6}},raster),/超出纸张/);assert.throws(()=>buildPhysicalLabelPdf({...calibrated,v:{...calibrated.v,printScale:80}},raster),/90–110%/);console.log("Opt-in calibration: disabled is byte-identical, explicit uniform scale/XY exact PDF transforms incl vector square, original template and Letter MediaBox unchanged, clipping rejected.");
