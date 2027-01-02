@@ -13,15 +13,17 @@ const priceText=p=>{let a=prices(p);return !a.length?t("Coming soon","即将上�
 const bestOption=p=>getOpts(p).filter(hasListedPrice).sort((a,b)=>a.price-b.price||(a.originalPrice||a.price)-(b.originalPrice||b.price))[0];
 const saleCardPrice=p=>{const o=bestOption(p);if(!o)return esc(priceText(p));const a=prices(p),prefix=Math.min(...a)===Math.max(...a)?"":t("From ","起 ");return window.RitaCustomerPresentation.salePriceMarkup(o,{prefix})};
 
-let testAvailability=false;
-const learnAvailability=d=>{testAvailability=d?.isTest===true&&d?.testAvailability===true;};
+let testAvailability=false,testInventoryBaseline=false;
+const learnAvailability=d=>{testAvailability=d?.isTest===true&&d?.testAvailability===true;testInventoryBaseline=testAvailability&&d?.testInventoryBaseline===true;};
 const countStock=v=>Number.isSafeInteger(v)&&v>=0?v:0;
-const isOverlayOption=o=>Number.isSafeInteger(o?.realStock)&&o.realStock>=0&&Number.isSafeInteger(o?.stock)&&o.stock>=0;
+const baselineStock=o=>Number.isSafeInteger(o?.testBaselineStock)?o.testBaselineStock:o?.realStock;
+const isOverlayOption=o=>Number.isSafeInteger(baselineStock(o))&&baselineStock(o)>=0&&Number.isSafeInteger(o?.stock)&&o.stock>=0;
 const stockMode=o=>{
  if(!o||!Number.isSafeInteger(o.stock)||o.stock<0)return "unavailable";
  if(o.stock>0)return "available";
- if(!isOverlayOption(o)||o.realStock===0)return "physical";
- if(countStock(o.paidTestQty)<o.realStock&&countStock(o.pendingQty)>0)return "pending";
+ if(Number.isSafeInteger(o.testBaselineStock)&&o.testBaselineStock===0)return "testSoldOut";
+ if(!isOverlayOption(o)||baselineStock(o)===0)return "physical";
+ if(countStock(o.paidTestQty)<baselineStock(o)&&countStock(o.pendingQty)>0)return "pending";
  return "testSoldOut";
 };
 function stockDate(value){
@@ -32,9 +34,9 @@ function stockPrimary(o){
  return ({available:t("In stock","有货"),physical:t("Sold out","售罄"),pending:t("Temporarily reserved (TEST)","暂时预留（测试）"),testSoldOut:t("Sold out (TEST)","测试售罄"),unavailable:t("Unavailable","不可售")})[stockMode(o)];
 }
 function stockDetail(o){
- if(!isOverlayOption(o)||o.realStock===0)return "";
+ if(!isOverlayOption(o)||baselineStock(o)===0)return "";
  const result=[];
- if(countStock(o.pendingQty)>0&&countStock(o.paidTestQty)<o.realStock){
+ if(countStock(o.pendingQty)>0&&countStock(o.paidTestQty)<baselineStock(o)){
   result.push(t("Temporarily reserved (TEST)","暂时预留（测试）")+" · "+o.pendingQty);
   const expiry=stockDate(o.pendingExpiresAt);if(expiry)result.push(Date.parse(o.pendingExpiresAt)>Date.now()?t("Earliest hold expiry: ","最早预留到期：")+expiry:t("Hold may have expired; recheck availability.","预留可能已到期，请重新核对库存。"));
  }
@@ -150,7 +152,7 @@ const theme=document.createElement("style");theme.textContent=`
 const card=p=>{const name=displayName(p),stock=avail(p),pending=!prices(p).length,expiry=getOpts(p).filter(o=>stockMode(o)==="pending"||stockMode(o)==="available"&&countStock(o.pendingQty)>0).map(o=>o.pendingExpiresAt).filter(v=>Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b))[0];return '<article class="product'+(p.imageFit==="cover"?" rjn-image-cover":"")+'">'+image(p.img,p.id,name)+window.RitaCustomerPresentation.saleBadgeMarkup(getOpts(p).find(window.RitaCustomerPresentation.validSale))+'<div class="info"><button class="name product-title" type="button" title="'+esc(name)+'" aria-label="'+esc(name)+'" data-detail="'+esc(p.id)+'">'+esc(name)+'</button><div class="line"><span class="price'+(pending?' rjn-coming-soon':'')+'">'+saleCardPrice(p)+'</span>'+(stock?'<span class="muted rjn-public-stock">'+esc(stock)+'</span>':'')+'</div>'+(expiry?'<small class="rjn-stock-detail">'+esc(Date.parse(expiry)>Date.now()?t("Earliest hold expiry: ","最早预留到期：")+stockDate(expiry):t("Hold may have expired; recheck availability.","预留可能已到期，请核对库存。"))+'</small>':'')+'</div></article>';};
 window.RitaPublicLive={card};
 function paint(){
- status.textContent=state==="error"?t("Catalog temporarily unavailable. Please refresh to try again.","商品暂时无法加载，请刷新重试。"):state==="loading"?t("Loading the collection…","正在读取商品…"):(testAvailability?t("TEST MODE · Availability reflects simulated order holds and payments only. Real inventory is unchanged. Do not enter real contact details or pay.","测试模式 · 当前可售数量反映模拟订单预留和付款，真实库存不变。请勿填写真实资料或付款。"):t("TEST MODE · Orders are simulations only. Do not enter real personal details or send payment.","测试模式 · 所有订单仅为模拟。请勿填写真实个人资料或付款。"));
+ status.textContent=state==="error"?t("Catalog temporarily unavailable. Please refresh to try again.","商品暂时无法加载，请刷新重试。"):state==="loading"?t("Loading the collection…","正在读取商品…"):(testAvailability?t("TEST MODE · Molinta quantities are link-review test defaults, adjusted for simulated holds and payments. Real inventory is unchanged. Do not enter real contact details or pay.","测试模式 · Molinta 使用链接审核测试数量，并扣减模拟预留和付款。真实库存不变。请勿填写真实资料或付款。"):t("TEST MODE · Orders are simulations only. Do not enter real personal details or send payment.","测试模式 · 所有订单仅为模拟。请勿填写真实个人资料或付款。"));
  $("cartBtn").hidden=false;$("lookup").hidden=false;$("lookup").textContent=t("Cart / order lookup","购物车／订单查询");savePreviewBag();
  $("sparkBtn").textContent=t("✧ Spark Inspiration","✧ 灵感火花");$("sparkBtn").disabled=products.length<1;
 }
@@ -516,7 +518,7 @@ async function reload(){
  try{
   const r=await fetch("/api/catalog-live",{cache:"no-store",credentials:"omit"});if(!r.ok)throw Error("catalog unavailable");
   const data=await r.json();if(data.mode!=="public"||!Array.isArray(data.items))throw Error("invalid response");
-  learnAvailability(data);const signature=JSON.stringify([testAvailability,data.items]);state="ready";if(bagOpen&&!bagRefreshing&&!checkoutOpen){bagCatalog=data.items.map(mapItem);renderPreviewBag();}
+  learnAvailability(data);const signature=JSON.stringify([testAvailability,testInventoryBaseline,data.items]);state="ready";if(bagOpen&&!bagRefreshing&&!checkoutOpen){bagCatalog=data.items.map(mapItem);renderPreviewBag();}
   if(signature!==lastSignature){lastSignature=signature;const next=data.items.map(mapItem);navUpdate(next);products.splice(0,products.length,...next);render();if(opened){if(products.some(p=>p.id===opened))detail(opened,true);else modal.close()}}
   else paint();
   const id=q.get("product");if(id&&!opened&&products.some(p=>p.id===id)){q.delete("product");detail(id)}
