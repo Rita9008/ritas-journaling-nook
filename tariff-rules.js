@@ -40,6 +40,7 @@ export function validateTariffConfig(body,prior,catalog){
  const assignments=body.assignments.map(x=>{const skuId=str(x.skuId,200),ruleId=str(x.ruleId,100),p=pm.get(skuId),r=rm.get(ruleId),a={skuId,ruleId,...fields(x)};
   if(!p){const existing=old.get(skuId);if(existing&&JSON.stringify({...existing,signature:undefined})===JSON.stringify(a))return existing;callError(400,"Unknown or historical SKU: "+skuId)}
   if(ruleId&&!r)callError(400,"Unknown category rule");
+  if(a.status==="verified"&&r&&a.origin&&a.origin!==r.origin)callError(400,"Choose a verified rule for the actual country of origin");
   if(a.status==="verified"&&(!complete(effective(a,r))||r&&r.status!=="verified"))callError(400,"Verified SKU requires complete classification and a verified linked rule");
   const previous=old.get(skuId);const previousRule=prior.rules.find(x=>x.id===ruleId);if(previous?.status==="verified"&&a.status==="verified"&&previousRule&&r&&[previousRule.origin,previousRule.hts,previousRule.composition].join("|")!==[r.origin,r.hts,r.composition].join("|"))callError(409,"Rule classification changed; set linked SKU to review first");const unchanged=previous&&JSON.stringify({...previous,signature:undefined})===JSON.stringify(a);
   // Any changed classification must be reviewed explicitly; an unchanged stale assignment cannot automatically rebind to changed SKU facts.
