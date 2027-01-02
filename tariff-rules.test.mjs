@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {validateTariffConfig,applyTariffs,calculateCustoms} from "./tariff-rules.js";
+import {validateTariffConfig,applyTariffs,calculateCustoms,estimateFor} from "./tariff-rules.js";
 import {deliveryFees} from "./test-orders.js";
 const catalog={items:[{id:"fixture",kind:"tape",name:"Washi",details:[{style:"A",material:"washi"}],options:[{id:"fixture-a",style:"A",pack:"Loop",spec:"100cm"}]}]};
 const prior={revision:0,rules:[],assignments:[]};
@@ -9,7 +9,7 @@ const config=validateTariffConfig({revision:0,rules:[r],assignments:[a]},prior,c
 const reviewed=applyTariffs(catalog,config,true).items[0].options[0];
 assert.equal(reviewed.dutyRate,37.5);
 assert.equal(applyTariffs(catalog,config,false).items[0].options[0].customsClassification,undefined);
-assert.equal(applyTariffs(catalog,{rules:[r],assignments:[]}).items[0].options[0].dutyRate,null);
+assert.equal(applyTariffs(catalog,{rules:[r],assignments:[]}).items[0].options[0].dutyRate,37.5);
 assert.throws(()=>validateTariffConfig({revision:0,rules:[{...r,hts:"481141"}],assignments:[a]},prior,catalog));
 assert.throws(()=>validateTariffConfig({revision:1,rules:[r],assignments:[a]},prior,catalog));
 const line={skuId:"fixture-a",name:"Washi",qty:1,unitPrice:60,customsClassification:reviewed.customsClassification};
@@ -18,4 +18,13 @@ assert.equal(t.duty,2518);assert.equal(t.customsLines.reduce((n,l)=>n+l.declared
 assert.throws(()=>calculateCustoms([{...line,customsClassification:undefined}],6000,0),{status:409});
 assert.equal(deliveryFees({country:"CA",method:"courier",subtotal:1000,discount:0}).shipping,1000);
 for(const [price,ship] of [[199.99,2000],[200,0]])assert.equal(deliveryFees({country:"US",method:"courier",subtotal:Math.round(price*100),discount:0,lines:[{...line,unitPrice:price}]}).shipping,ship);
-console.log("tariff rules tests passed");
+const paper={...catalog.items[0],tab:"hot",name:"Washi and PET tape",details:[{style:"A",material:"washi"},{style:"B",material:"PET"}]};
+assert.equal(estimateFor(paper,{id:"a",style:"A",pack:"Loop",spec:"100cm"}).rate,37.5);
+assert.equal(estimateFor(paper,{id:"b",style:"B",pack:"Loop",spec:"100cm"}).rate,43.3);
+assert.equal(estimateFor({...paper,tab:"jp"},{style:"B",pack:"Loop",spec:"100cm"}).rate,12.5);
+assert.equal(estimateFor({...paper,tab:"tw"},{style:"B",pack:"Loop",spec:"100cm"}).rate,10);
+const e=estimateFor({id:"Pack_foo",tab:"craft_pack",kind:"mixed"},{});
+assert.equal(e.rate,15);assert.equal(e.estimatedOrigin,"CN");assert.equal(e.origin,"");assert.equal(e.hts,"");assert.equal(e.estimatedHts,"");
+const mixed=calculateCustoms([line,{...line,skuId:"fallback",unitPrice:40,customsClassification:e}],10000,500);
+assert.equal(mixed.duty,2708);assert.equal(mixed.customsLines[1].classificationStatus,"estimated");assert.equal(mixed.customsLines[1].origin,"");assert.equal(mixed.customsLines[1].hts,"");
+console.log("tariff rules and estimate tests passed");
