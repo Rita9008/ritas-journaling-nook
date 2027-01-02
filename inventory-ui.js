@@ -1,4 +1,4 @@
-import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270101-scan1";
+import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270102-hdscan1";
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
 import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku,stockPending} from "./inventory-core.js?v=20270101-zero1";
