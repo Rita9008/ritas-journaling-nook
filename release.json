@@ -1,6 +1,6 @@
 {
-  "release": "20270102-label-print-guidance",
-  "inventory": "default-zero-explicit-publish-persistent-audit",
+  "release": "20270104-partial-inventory-publish",
+  "inventory": "per-sku-partial-review-stock-zero-soldout-positive-restock-automatic-publish-manual-hidden-offline-protected",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
   "editor": "level-3-live-read",
