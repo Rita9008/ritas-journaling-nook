@@ -6,9 +6,11 @@ const q=new URLSearchParams(location.search);
 if(q.get("live")==="1"||["live","sku","customer"].includes(q.get("preview")))return;
 const fmt=n=>Number.isFinite(n)?"$"+n.toFixed(2):"—";
 const getOpts=p=>Array.isArray(p.options)?p.options:[];
-const prices=p=>getOpts(p).map(x=>x.price).filter(x=>Number.isFinite(x)&&x>0);
+// Prices describe listed SKU, whether in stock or sold out. Availability only governs buying.
+const hasListedPrice=o=>Number.isFinite(o?.price)&&o.price>0;
+const prices=p=>getOpts(p).filter(hasListedPrice).map(x=>x.price);
 const priceText=p=>{let a=prices(p);return !a.length?t("Coming soon","即将上架"):Math.min(...a)===Math.max(...a)?fmt(a[0]):t("From ","起 ")+fmt(Math.min(...a))};
-const bestOption=p=>getOpts(p).filter(x=>Number.isFinite(x.price)&&x.price>0).sort((a,b)=>a.price-b.price||(a.originalPrice||a.price)-(b.originalPrice||b.price))[0];
+const bestOption=p=>getOpts(p).filter(hasListedPrice).sort((a,b)=>a.price-b.price||(a.originalPrice||a.price)-(b.originalPrice||b.price))[0];
 const saleCardPrice=p=>{const o=bestOption(p);if(!o)return esc(priceText(p));const a=prices(p),prefix=Math.min(...a)===Math.max(...a)?"":t("From ","起 ");return window.RitaCustomerPresentation.salePriceMarkup(o,{prefix})};
 
 let testAvailability=false;
@@ -132,6 +134,18 @@ const theme=document.createElement("style");theme.textContent=`
 .rjn-public-store .rjn-sku-quick{padding:4px!important;min-width:32px;min-height:32px;font-size:15px;line-height:1;border:1px solid var(--line,#ded5e5);border-radius:7px}.rjn-public-store .rjn-sku-quick:disabled{opacity:.4;filter:grayscale(1)}
 .rjn-test-warning{border:1px solid #ce8f36;background:#fff4d8;color:#6b3a0f;padding:10px;border-radius:10px}.rjn-test-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line,#ded5e5)}.rjn-test-line small{display:block;font-size:11px;overflow-wrap:anywhere}.rjn-test-fields label{display:grid;gap:5px;margin:9px 0}.rjn-test-fields label[hidden],#rjnTestShip[hidden],#rjnDeliveryOptions button[hidden]{display:none!important}.rjn-test-fields input,.rjn-test-fields textarea,.rjn-test-fields select{width:100%;box-sizing:border-box;min-width:0}.rjn-preview-bag-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#ded5e5);align-items:center;text-align:left;font-size:12px}.rjn-preview-bag-line small{display:block;font-size:11px;line-height:1.3}.rjn-preview-bag-line button{padding:5px 7px;min-height:30px;font-size:11px}.rjn-bag-qty{display:flex;gap:5px;align-items:center}.rjn-bag-warning{color:#a52d44!important}.rjn-stock-detail{white-space:normal!important;overflow-wrap:anywhere;font-size:10px;color:#8a5b18;line-height:1.3}.rjn-bag-footer{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:flex-end;margin:10px 0}
 @media(max-width:600px){.rjn-public-store .rjn-sku-row{grid-template-columns:minmax(0,1fr) 30px;gap:3px}.rjn-public-store .rjn-sku-open{grid-template-columns:30px minmax(0,1fr) 58px;gap:5px}.rjn-public-store .rjn-sku-quick{font-size:13px;min-width:28px;min-height:30px;padding:3px!important}.rjn-preview-bag-line{grid-template-columns:minmax(0,1fr) auto}.rjn-preview-bag-line>div:first-child{grid-column:1/-1}}
+
+/* Theme-consistent readable product titles and light, clean price numerals. */
+.rjn-public-store body{--rjn-product-ink:#453e35}
+.rjn-public-store body.wisteria-edition{--rjn-product-ink:var(--ink,#59476e)}
+.rjn-public-store body.snow-edition{--rjn-product-ink:#344e5b}
+.rjn-public-store body.sakura-edition{--rjn-product-ink:#654b52}
+.rjn-public-store body.teddy-edition{--rjn-product-ink:#29384b}
+.rjn-public-store body.rose-edition{--rjn-product-ink:#234839}
+.rjn-public-store #products .product-title,.rjn-public-store .rjn-customer-heading h2,.rjn-public-store .rjn-sku-series{color:var(--rjn-product-ink)!important}
+.rjn-public-store #products .product .price:not(.rjn-coming-soon),.rjn-public-store .rjn-customer-purchase .rjn-total-price,.rjn-public-store .rjn-sku-value,.rjn-public-store .rjn-sale-price,.rjn-public-store .rjn-original-price{font-family:"Avenir Next",Avenir,"Helvetica Neue",system-ui,sans-serif!important;font-weight:400!important;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.015em;color:var(--rjn-product-ink)}
+.rjn-public-store .rjn-sale-price{color:#a13c57!important}
+.rjn-public-store .rjn-sku-value small{font-family:system-ui,sans-serif;letter-spacing:normal}
 `;document.head.append(theme);
 const card=p=>{const name=displayName(p),stock=avail(p),pending=!prices(p).length,expiry=getOpts(p).filter(o=>stockMode(o)==="pending"||stockMode(o)==="available"&&countStock(o.pendingQty)>0).map(o=>o.pendingExpiresAt).filter(v=>Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b))[0];return '<article class="product'+(p.imageFit==="cover"?" rjn-image-cover":"")+'">'+image(p.img,p.id,name)+window.RitaCustomerPresentation.saleBadgeMarkup(getOpts(p).find(window.RitaCustomerPresentation.validSale))+'<div class="info"><button class="name product-title" type="button" title="'+esc(name)+'" aria-label="'+esc(name)+'" data-detail="'+esc(p.id)+'">'+esc(name)+'</button><div class="line"><span class="price'+(pending?' rjn-coming-soon':'')+'">'+saleCardPrice(p)+'</span>'+(stock?'<span class="muted rjn-public-stock">'+esc(stock)+'</span>':'')+'</div>'+(expiry?'<small class="rjn-stock-detail">'+esc(Date.parse(expiry)>Date.now()?t("Earliest hold expiry: ","最早预留到期：")+stockDate(expiry):t("Hold may have expired; recheck availability.","预留可能已到期，请核对库存。"))+'</small>':'')+'</div></article>';};
 window.RitaPublicLive={card};
@@ -212,7 +226,7 @@ detail=function(id,keepImage=false,requestedSku=""){
  const navigation=media?.productNavigation(id,displayMode==="list"?listProductIds:media.gridProductIds($("products")),products,lang);
  const requested=opts.find(x=>x.id===requestedSku);let selected=(requested&&groups.find(g=>g.rows.includes(requested)))||groups.find(g=>same&&g.key===chosenStyle)||groups[0],picked=requested||opts.find(x=>same&&x.id===chosenPack)||null;
  if(picked&&!selected.rows.includes(picked)&&!model.shared.includes(picked))picked=null;
- const defaultPack=g=>g.rows.find(x=>x.stock>0)||g.rows[0]||model.shared.find(x=>x.stock>0)||model.shared[0]||null;
+ const defaultPack=g=>g.rows.find(x=>hasListedPrice(x)&&x.stock>0)||g.rows.find(hasListedPrice)||model.shared.find(x=>hasListedPrice(x)&&x.stock>0)||model.shared.find(hasListedPrice)||g.rows[0]||model.shared[0]||null;
  picked=picked||defaultPack(selected);
  chosenStyle=selected.key;chosenPack=picked?.id||"";
  const extras=[...(p.images||[]),...groups.map(g=>g.visual?.url).filter(Boolean)];let images=media?.gallery(p.id,p.img,extras,opts)||[...new Set([p.img,...extras].filter(Boolean))];
@@ -237,7 +251,7 @@ detail=function(id,keepImage=false,requestedSku=""){
   const heading='<div class="rjn-customer-label">'+t("Choose a size","选择售卖规格")+'</div>';
   area.innerHTML=heading+(all.length?'<div class="rjn-customer-pack-grid">'+all.map((o,j)=>packButton(o,j)).join("")+'</div>':'<p class="rjn-public-note">'+t("Options coming soon.","规格即将上架。")+'</p>');
   const disclosure=$("rjnProductDisclosure");disclosure.innerHTML=window.RitaCustomerPresentation.portionNoticeMarkup(picked);disclosure.hidden=!window.RitaCustomerPresentation.isPortion(picked);
-  const price=$("rjnProductPrice");if(price)price.innerHTML=picked?window.RitaCustomerPresentation.salePriceMarkup(picked):esc(t("Coming soon","即将上架"));const note=$("rjnPurchaseNote");if(note)note.textContent=(picked?stockPrimary(picked)+" · "+t("TEST orders only · No real payment.","仅测试订单 · 不产生实际付款。"):t("TEST orders only · No real payment.","仅测试订单 · 不产生实际付款。"))+(picked&&stockDetail(picked)?" · "+stockDetail(picked):"")+(window.RitaCustomerPresentation?.isReferencePhoto(picked?.image)?t(" · Design reference only; contents as listed."," · 参考设计图，实际素材以所选规格为准。"):window.RitaCustomerPresentation?.photoCrop(picked?.image)?.representative?t(" · Design photo is shared between versions."," · 此为该款通用照片，具体版本以选项为准。"):"");
+  const price=$("rjnProductPrice");if(price)price.innerHTML=hasListedPrice(picked)?window.RitaCustomerPresentation.salePriceMarkup(picked):esc(t("Coming soon","即将上架"));const note=$("rjnPurchaseNote");if(note)note.textContent=(picked?stockPrimary(picked)+" · "+t("TEST orders only · No real payment.","仅测试订单 · 不产生实际付款。"):t("TEST orders only · No real payment.","仅测试订单 · 不产生实际付款。"))+(picked&&stockDetail(picked)?" · "+stockDetail(picked):"")+(window.RitaCustomerPresentation?.isReferencePhoto(picked?.image)?t(" · Design reference only; contents as listed."," · 参考设计图，实际素材以所选规格为准。"):window.RitaCustomerPresentation?.photoCrop(picked?.image)?.representative?t(" · Design photo is shared between versions."," · 此为该款通用照片，具体版本以选项为准。"):"");
   // Shared whole-set choices must not inherit the selected individual style's facts.
   const facts=model.shared.includes(picked)?null:selected.d,ephemera=/^Pack_/.test(p.id);
   const kw=$("rjnProductKeywords");if(kw)kw.innerHTML=ephemera?"":keywordMarkup(facts);
@@ -252,7 +266,7 @@ detail=function(id,keepImage=false,requestedSku=""){
   area.querySelectorAll("[data-pack-index]").forEach(b=>b.onclick=()=>{picked=all[Number(b.dataset.packIndex)];chosenPack=picked?.id||"";if(picked?.image){const pos=photoIndex(picked.image);if(pos>=0)photo(pos)}drawPacks()});
   $("content").querySelectorAll("[data-style-index]").forEach(b=>b.setAttribute("aria-pressed",String(groups[Number(b.dataset.styleIndex)]===selected)));
  }
- $("content").querySelectorAll("[data-style-index]").forEach(b=>b.onclick=()=>{const oldPack=picked?.pack;selected=groups[Number(b.dataset.styleIndex)];chosenStyle=selected.key;picked=selected.rows.find(o=>o.pack===oldPack&&o.stock>0)||defaultPack(selected);chosenPack=picked?.id||"";stylePhoto(selected);drawPacks()});
+ $("content").querySelectorAll("[data-style-index]").forEach(b=>b.onclick=()=>{const oldPack=picked?.pack;selected=groups[Number(b.dataset.styleIndex)];chosenStyle=selected.key;picked=selected.rows.find(o=>o.pack===oldPack&&hasListedPrice(o))||defaultPack(selected);chosenPack=picked?.id||"";stylePhoto(selected);drawPacks()});
  if($("photoPrev"))$("photoPrev").onclick=()=>photo(i-1);if($("photoNext"))$("photoNext").onclick=()=>photo(i+1);$("content").querySelectorAll("[data-photo]").forEach(b=>b.onclick=()=>photo(+b.dataset.photo));
  if(activeVisual&&groups.length>1)stylePhoto(selected);drawPacks();
 };
