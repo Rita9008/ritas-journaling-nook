@@ -1,5 +1,5 @@
 {
-  "release": "20270104-customer-price-theme",
+  "release": "20270104-molinta-test-link-review",
   "inventory": "per-sku-partial-review-stock-zero-soldout-positive-restock-automatic-publish-manual-hidden-offline-protected",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -29,5 +29,6 @@
   "qrDiagnostic": "public-no-customer-data-camera-diagnostic",
   "usTariffs": "private-verified-overrides-owner-category-origin-estimates-fallback15-test-snapshot-no-formal-declaration",
   "offlineClearance": "other-001-private-only-stock-count-qr-label-pos-test",
-  "customerPrice": "priced-zero-stock-listed-theme-ink-light-avenir"
+  "customerPrice": "priced-zero-stock-listed-theme-ink-light-avenir",
+  "testInventoryBaseline": "online-only-molinta-non-sticker-splits-5-full-stickers-0-real-sheet-untouched-preserves-test-holds"
 }
