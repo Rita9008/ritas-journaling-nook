@@ -1,9 +1,10 @@
+import {tariffStorage,tariffRoute,tariffOverlay,tariffOverlayLocal} from "./tariff-rules.js";
 import {operationsRoute,operationsStorage} from "./operations-records.js";
 import {testOrderRoute,testOrdersStorage,testOrdersAlarm,testCatalogOverlay} from "./test-orders.js";
 import { catalogImage } from "./catalog-media.js";
 import { themeStorage, themesRoute, publicThemePage, ownerThemePreview } from "./theme-settings.js";
 import { campaignStorage, campaignRoute } from "./homepage-campaign.js";
-import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute, readTestOrderCatalog, imageStudioRoute } from "./studio-sheets.js";
+import { studioCatalog, storeSortCatalog, storeCatalogDetails, storeCatalogLive, inventoryRoute, readTestOrderCatalog, readTariffOwnerCatalog, imageStudioRoute } from "./studio-sheets.js";
 import { DurableObject } from "cloudflare:workers";
 const WINDOW=12*60*60*1000, LIMIT=5;
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -18,8 +19,9 @@ export class SurpriseQuota extends DurableObject {
    const task=(this.writerTail||Promise.resolve()).then(run,run);this.writerTail=task.catch(()=>{});return task;
   }
   if(url.pathname.startsWith("/internal/operations/"))return operationsStorage(this.ctx,request);
+  if(url.pathname.startsWith("/internal/tariffs/"))return tariffStorage(this.ctx,request,()=>readTariffOwnerCatalog(this.env));
   if(url.pathname.startsWith("/internal/test-orders/")){
-   const run=()=>testOrdersStorage(this.ctx,request,()=>readTestOrderCatalog(this.env));
+   const run=()=>testOrdersStorage(this.ctx,request,async()=>tariffOverlayLocal(await readTestOrderCatalog(this.env),this.ctx));
    // Serialize fresh Sheets reads and atomic TEST reservation writes across public and POS submissions.
    if(["/internal/test-orders/submit","/internal/test-orders/pos-submit"].includes(url.pathname)){const task=(this.orderWriterTail||Promise.resolve()).then(run,run);this.orderWriterTail=task.catch(()=>{});return task;}
    return run();
@@ -69,6 +71,7 @@ function adminPath(path){return path==="/admin"||path==="/admin.html"||path.star
 async function handleAdmin(request,env,url){
  const identity=await adminIdentity(request,env);
  if(identity.error)return json({error:identity.error},identity.status);
+ if(url.pathname==="/api/admin/tariffs")return tariffRoute(request,env);
  if(["/api/admin/history-sales","/api/admin/preorders"].includes(url.pathname))return operationsRoute(request,env);
  if(["/api/admin/test-orders","/api/admin/pos-catalog","/api/admin/pos-order"].includes(url.pathname))return testOrderRoute(request,env,true);
  if(url.pathname==="/api/admin/themes")return themesRoute(request,env,url,true);
@@ -102,7 +105,7 @@ export default {async fetch(request,env,ctx){
  if(url.pathname==="/theme-settings.js")return json({error:"Not found"},404);
  if(url.pathname==="/api/homepage")return campaignRoute(request,env,url,false);
  if(url.pathname==="/api/catalog-sort")return storeSortCatalog(request,env);
- if(url.pathname==="/api/catalog-live")return storeCatalogLive(request,env,false,testCatalogOverlay);
+ if(url.pathname==="/api/catalog-live")return storeCatalogLive(request,env,false,async(c,e)=>testCatalogOverlay(await tariffOverlay(c,e),e));
  if(url.pathname==="/api/catalog-details")return storeCatalogDetails(request,env);
  if(adminPath(url.pathname))return handleAdmin(request,env,url);
  const theme=await publicThemePage(request,env,url);if(theme)return theme;
