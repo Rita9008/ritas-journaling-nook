@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {planInventory,skuSignature,parentSignature,stockPending} from "./inventory-core.js";
+const parent={id:"A",status:"Active",style:"A | B | C",spec:"A：整包@1包 | B：整包@1包 | C：整包@1包"};
+const x={id:"A1",parent:"A",style:"A",pack:"整包",spec:"1包",price:3,stock:0,status:"Hidden",notes:"[RJN_STOCK_PENDING_ZERO]"},y={...x,id:"B1",style:"B",price:"",stock:0},z={...x,id:"C1",style:"C",status:"Hidden",notes:"[RJN_MANUAL_HIDDEN]"};
+const snapshot={products:[parent],skus:[x,y,z]};
+const b={kind:"batch_review",partial:true,items:[{id:x.id,status:"Active"},{id:y.id,status:"Active",stock:3},{id:z.id,stock:2}],expected:Object.fromEntries([x,y,z].map(v=>[v.id,skuSignature(v)])),parentExpected:{A:parentSignature(parent)},autoActivatePositive:true};
+const r=planInventory(snapshot,b);
+assert.equal(r.updates.length,3);assert.equal(r.updates[0].fields.status,"Active");assert(stockPending({...x,...r.updates[0].fields}));assert.equal(r.updates[1].fields.stock,3);assert.equal(r.updates[1].fields.status,undefined);assert.equal(r.updates[2].fields.status,undefined);assert.equal(r.summary.skippedCount,1);assert.equal(r.summary.skipped[0].countSaved,true);
+const auto=planInventory(snapshot,{...b,items:[{id:x.id,stock:2}]});assert.equal(auto.updates[0].fields.status,"Active");assert.equal(auto.updates[0].fields.stock,2);
+const stale=planInventory(snapshot,{...b,expected:{...b.expected,B1:"outdated"}});assert.equal(stale.updates.length,2);assert.equal(stale.summary.skippedCount,1);
+console.log("partial inventory review tests passed");
