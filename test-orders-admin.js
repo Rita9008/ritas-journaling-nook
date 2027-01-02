@@ -76,11 +76,11 @@ export function trackingMessage(o,t){
 }
 function linkSafe(value){try{return safeTrackingUrl(value)}catch{return ""}}
 // Owner-only TEST customs export reads the submitted snapshot, never today's SKU fields.
-const customsFields=["skuId","name","origin","hts","composition","rate","qty","declaredValue","duty"];
-const customsHeaders=["SKU","商品名称","原产地","HTS","材质","税率 (%)","数量","申报价值 (CAD)","预收关税 (CAD)"];
+const customsFields=["skuId","name","classificationStatus","origin","hts","estimatedOrigin","estimatedHts","estimateReason","legacyOrigin","legacyHts","composition","rate","qty","declaredValue","duty"];
+const customsHeaders=["SKU","商品名称","分类状态","已核实原产地","已核实 HTS","估计原产地","暂定 HTS（可能为 8 / 10 位）","估计依据","历史原产地（未标注核实）","历史 HTS（未标注核实）","材质","税率 (%)","数量","申报价值 (CAD)","预收关税 (CAD)"];
 export function testOrderCustomsRows(o){
  if(o?.isTest!==true||o.delivery?.country!=="US"||!Array.isArray(o.customsLines)||!o.customsLines.length)return [];
- return o.customsLines.map(line=>Object.fromEntries(customsFields.map(k=>[k,typeof line?.[k]==="string"||typeof line?.[k]==="number"&&Number.isFinite(line[k])?line[k]:null])));
+ return o.customsLines.map(line=>{const value=k=>typeof line?.[k]==="string"||typeof line?.[k]==="number"&&Number.isFinite(line[k])?line[k]:null,status=line?.classificationStatus==="verified"?"verified":line?.classificationStatus==="estimated"?"estimated":"legacy_unclassified";const row=Object.fromEntries(customsFields.map(k=>[k,value(k)]));return {...row,classificationStatus:status,origin:status==="verified"?value("origin"):null,hts:status==="verified"?value("hts"):null,legacyOrigin:status==="legacy_unclassified"?value("origin"):null,legacyHts:status==="legacy_unclassified"?value("hts"):null};});
 }
 // Prevent spreadsheet formula injection while retaining textual snapshot values.
 function customsCsvCell(v){
@@ -90,20 +90,20 @@ function customsCsvCell(v){
 }
 export function testOrderCustomsCsv(o){
  const rows=testOrderCustomsRows(o);if(!rows.length)return "";
- const header=["Order code","Record mode","SKU","Item","Origin","HTS","Composition","Duty rate (%)","Quantity","Declared value (CAD)","Prepaid duty (CAD)"];
- return [header,...rows.map(row=>[o.id,"TEST",...customsFields.map(k=>row[k])])].map(x=>x.map(customsCsvCell).join(",")).join("\r\n");
+ const header=["Order code","Record mode","SKU","Item","Classification status","Verified origin","Verified HTS","Estimated origin","Provisional HTS (8 or 10 digits possible)","Estimate reason","Legacy origin (verification unrecorded)","Legacy HTS (verification unrecorded)","Composition","Duty rate (%)","Quantity","Declared value (CAD)","Prepaid duty (CAD)"];
+ return [header,...rows.map(row=>[o.id,"TEST ESTIMATE - NOT AN OFFICIAL CUSTOMS DECLARATION",...customsFields.map(k=>row[k])])].map(x=>x.map(customsCsvCell).join(",")).join("\r\n");
 }
 function customsMarkup(o){
  if(o?.delivery?.country!=="US"||o.isTest!==true)return "";
  const rows=testOrderCustomsRows(o);
  if(!rows.length)return '<section class="test-orders-card" style="margin-top:8px"><h4>美国申报快照（TEST）</h4><p class="test-orders-muted">历史美国订单未保存申报明细。无法导出或重新计算；请勿使用当前商品资料替换原记录。</p></section>';
- const display=(v,k)=>v==null||v===""?"—":(k==="declaredValue"||k==="duty")&&typeof v==="number"?cash(v):k==="rate"&&typeof v==="number"?v+"%":String(v);
- return '<section class="test-orders-card" style="margin-top:8px"><h4>美国申报明细（下单时保存 · TEST）</h4><p class="test-orders-muted">按原订单快照显示，不随商品资料、价格及后台折扣变化。仅供测试核对，不是正式报关文件。</p><div class="test-orders-scroll"><table class="test-orders-table"><thead><tr>'+customsHeaders.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+customsFields.map(k=>'<td>'+esc(display(row[k],k))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><div class="test-orders-buttons"><button type="button" id="testOrderCustomsCsv">下载 TEST 申报明细 CSV</button></div></section>';
+ const display=(v,k)=>k==="classificationStatus"?({verified:"已核实",estimated:"估计 / 暂定",legacy_unclassified:"历史 · 核实状态未记录"}[v]||"未核实"):v==null||v===""?"—":(k==="declaredValue"||k==="duty")&&typeof v==="number"?cash(v):k==="rate"&&typeof v==="number"?v+"%":String(v);
+ return '<section class="test-orders-card" style="margin-top:8px"><h4>美国关税估算快照（下单时保存 · TEST ESTIMATE）</h4><p class="test-orders-muted">按原订单快照显示，不随商品资料、价格及后台折扣变化。已核实字段与估计 / 暂定字段分列，未核实的原产地和 HTS 不得当作已核实信息。仅供 TEST 关税估算核对，不是正式报关文件。</p><div class="test-orders-scroll"><table class="test-orders-table"><thead><tr>'+customsHeaders.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+customsFields.map(k=>'<td>'+esc(display(row[k],k))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><div class="test-orders-buttons"><button type="button" id="testOrderCustomsCsv">下载 TEST ESTIMATE CSV</button></div></section>';
 }
 function downloadCustomsCsv(o){
  const csv=testOrderCustomsCsv(o);if(!csv)return false;
  const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
- a.href=url;a.download="TEST-customs-"+String(o.id).replace(/[^a-zA-Z0-9_-]/g,"-").slice(0,80)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
+ a.href=url;a.download="TEST-ESTIMATE-customs-"+String(o.id).replace(/[^a-zA-Z0-9_-]/g,"-").slice(0,80)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
 }
 function shippingMarkup(o){
  if(!["courier","letter"].includes(o.delivery?.method))return "";
@@ -135,7 +135,7 @@ export async function mountTestOrders(root){
   customsMarkup(o)+shippingMarkup(o)+
   (allow?'<div class="test-orders-columns"><section class="test-orders-card"><h4>调整折扣（仅本测试单）</h4><form id="testOrderDiscount"><label>额外折扣 %<input id="testOrderPercent" type="number" min="0" max="100" step="0.01" required value="'+esc(o.adminDiscountPercent||0)+'"></label><small class="test-orders-muted">按原订单商品优惠后金额计算，不调整运费或提交时锁定的 DDP 预收费用；舍入至分，不修改提交价格。</small><b id="testOrderDuePreview"></b><button class="primary" type="submit">保存折扣</button></form></section><section class="test-orders-card"><h4>确认模拟收款</h4><form id="testOrderPayment"><label>付款方式<select id="testOrderMethod"><option value="emt">EMT</option>'+(o.delivery?.country==="US"?"":'<option value="cash">现金</option>')+'<option value="other">其他方式</option></select></label><label id="testOrderPlatformRow" hidden>平台<select id="testOrderPlatform"><option value="Xiaohongshu">小红书</option><option value="Idle Fish">闲鱼</option><option value="Facebook">Facebook</option><option value="other">其他</option></select></label><label>实收金额（CAD）<input id="testOrderReceived" type="number" min="0" step="0.01" required value="'+esc(Number.isFinite(o.due)?o.due.toFixed(2):"")+'"></label><button class="primary" type="submit">确认模拟收款</button></form></section></div>':'')+
   '<div class="test-orders-buttons">'+(actions.includes("cancel")?'<button id="testOrderCancel" type="button" class="test-orders-danger">作废未付款测试单</button>':'')+actions.filter(a=>["SHIPPED","READY_FOR_PICKUP","COMPLETED"].includes(a)).map(a=>'<button data-fulfill="'+a+'" type="button" class="primary">'+({SHIPPED:"模拟发货",READY_FOR_PICKUP:"模拟备好自提",COMPLETED:"模拟完成"}[a])+'</button>').join("")+'</div></section>';
-  if($("testOrderCustomsCsv"))$("testOrderCustomsCsv").onclick=()=>{if(!busy&&downloadCustomsCsv(o))message("已下载 TEST 订单的申报快照 CSV。")};
+  if($("testOrderCustomsCsv"))$("testOrderCustomsCsv").onclick=()=>{if(!busy&&downloadCustomsCsv(o))message("已下载 TEST ESTIMATE 关税估算快照 CSV（不是正式报关文件）。")};
   if(allow){
    const percent=$("testOrderPercent"),preview=$("testOrderDuePreview"),update=()=>{const raw=percent.value.trim(),n=raw===""?null:estimateTestDue(o,Number(raw));preview.textContent="预计应付："+cash(n)};percent.oninput=update;update();
    $("testOrderDiscount").onsubmit=e=>{e.preventDefault();const n=Number(percent.value);if(percent.value.trim()===""||estimateTestDue(o,n)==null)return message("请输入 0–100 的有效百分比。",true);void mutate(o,{action:"discount",percent:n})};
