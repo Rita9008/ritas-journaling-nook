@@ -1,7 +1,7 @@
 import {createProductLocalizer,englishSpecification,englishText} from "./catalog-localization.js";
 import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270102-mobilepos1";
 import {printRows,filterPrintRows} from "./catalog-print.js?v=20270102-offline1";
-import {scanCode} from "./inventory-core.js";
+import {scanCode} from "./inventory-core.js?v=20270102-offline1";
 import {skuQrSvg,skuQrMatrix} from "./sku-qr.js";
 import {buildPhysicalLabelPdf,buildCalibrationPdf,rasterizePhysicalLabel,downloadPhysicalPdf,printCalibration,calibratedLabelPlacement,validatePrintCalibration} from "./label-pdf.js?v=20270102-calibration1";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
