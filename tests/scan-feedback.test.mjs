@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {createScanAudio,createCameraGate} from "../scan-feedback.js";
+import {createScanAudio,createCameraGate,cameraFrameRegion,decodeCameraJsQr} from "../scan-feedback.js";
 import {skuQrMatrix} from "../sku-qr.js";
 import {scanCode} from "../inventory-core.js";
 const events=[],storage={value:null,getItem(){return this.value},setItem(k,v){this.value=v}};
@@ -15,3 +15,12 @@ const inv=readFileSync(new URL("../inventory-ui.js",import.meta.url),"utf8"),lab
 assert.ok(inv.includes("old.quantity+n")&&inv.includes("if(scan)void scanCue(true)")&&inv.includes("if(scan)void scanCue(false)")&&inv.includes("未重复计数"));
 assert.ok(labels.includes("该 SKU 已选，未重复添加")&&labels.includes("bindQrCamera"));
 console.log("Audio mock single/double cues, gesture-unlocked default, mute, held-camera duplicate then intentional rescan, and four real QR decoder fixtures passed");
+
+// Same 37-module SVG raster, pixel-aligned to 300 DPI at the actual label dimensions.
+for(const sku of ["Nature-001","Nature-021","Food-028","Molinta_003-N75D13BC53EF9"]){const matrix=skuQrMatrix(sku);for(const mm of [12.5,15,18]){const N=Math.round(mm/25.4*300),rgba=new Uint8ClampedArray(N*N*4);rgba.fill(255);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const mx=Math.floor((x+.5)*37/N)-4,my=Math.floor((y+.5)*37/N)-4;if(mx>=0&&my>=0&&mx<29&&my<29&&matrix[my][mx]){const i=(y*N+x)*4;rgba[i]=rgba[i+1]=rgba[i+2]=0;}}assert.equal(decode(rgba,N,N,{inversionAttempts:"attemptBoth"})?.data,sku);}}
+assert.deepEqual(cameraFrameRegion(1920,1080,true),{sx:384,sy:216,sw:1152,sh:648,width:1152,height:648});assert.deepEqual(cameraFrameRegion(1920,1080,false),{sx:0,sy:0,sw:1920,sh:1080,width:1280,height:720});assert.deepEqual(cameraFrameRegion(960,720,true),{sx:192,sy:144,sw:576,sh:432,width:576,height:432});assert.equal(cameraFrameRegion(0,720,true),null);
+// Synthetic camera scene: small centered 70px QR in a 960x720 frame. The old 560px entire-frame path loses module detail; new native crop decodes it.
+const smallMatrix=skuQrMatrix("Nature-001"),scene={videoWidth:960,videoHeight:720,N:70,ox:445,oy:325};function drawScene(source,sx,sy,sw,sh,dw,dh){const data=new Uint8ClampedArray(dw*dh*4);data.fill(255);for(let y=0;y<dh;y++)for(let x=0;x<dw;x++){const xx=Math.floor(sx+(x+.5)*sw/dw),yy=Math.floor(sy+(y+.5)*sh/dh),mx=Math.floor((xx-source.ox+.5)*37/source.N)-4,my=Math.floor((yy-source.oy+.5)*37/source.N)-4;if(mx>=0&&my>=0&&mx<29&&my<29&&smallMatrix[my][mx]){const i=(y*dw+x)*4;data[i]=data[i+1]=data[i+2]=0;}}return {data,width:dw,height:dh};}
+const old=drawScene(scene,0,0,960,720,560,420);assert.equal(decode(old.data,old.width,old.height)?.data,undefined);let drawn=null,args=null;const mockCanvas={},mockContext={drawImage(src,sx,sy,sw,sh,dx,dy,dw,dh){args=[sx,sy,sw,sh,dw,dh];drawn=drawScene(src,sx,sy,sw,sh,dw,dh);},getImageData(){return drawn;}};assert.equal(decodeCameraJsQr(scene,mockCanvas,mockContext,decode,true),"Nature-001");assert.deepEqual(args,[192,144,576,432,576,432]);assert.equal(decodeCameraJsQr(scene,mockCanvas,mockContext,decode,false),"Nature-001");
+const cameraSource=readFileSync(new URL("../scan-feedback.js",import.meta.url),"utf8");assert.ok(cameraSource.includes("width:{ideal:1920},height:{ideal:1080}"));assert.ok(cameraSource.includes('focusMode:"continuous"'));assert.ok(cameraSource.includes("frames%3!==0"));assert.ok(!cameraSource.includes("560/Math.max"));
+console.log("300 DPI QR at 12.5mm/15mm/18mm all decode with shipped jsQR; synthetic small camera QR failed 560px legacy downscale, succeeds native crop and high-res full frame.");
