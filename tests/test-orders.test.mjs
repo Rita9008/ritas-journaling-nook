@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {normalizedSubmission,normalizedPosSubmission,applyTestOverlay,createTestOrder,advanceTestOrder,changeTestOrder,testOrdersStorage,testOrdersAlarm,testOrderRoute,pickupValid} from "../test-orders.js";
+import {normalizedSubmission,normalizeShippingAddress,deliveryFees,normalizedPosSubmission,applyTestOverlay,createTestOrder,advanceTestOrder,changeTestOrder,testOrdersStorage,testOrdersAlarm,testOrderRoute,pickupValid} from "../test-orders.js";
 const db=new DatabaseSync(":memory:");let alarm=null;
 const ctx={storage:{sql:{exec(sql,...args){const s=db.prepare(sql);if(/^\s*SELECT/i.test(sql))return {toArray:()=>s.all(...args)};s.run(...args);return {toArray:()=>[]};}},transactionSync(f){db.exec("BEGIN");try{const result=f();db.exec("COMMIT");return result}catch(e){db.exec("ROLLBACK");throw e}},async setAlarm(t){alarm=t},async deleteAlarm(){alarm=null}}};
 const catalog={items:[{id:"P",nameEn:"Test paper",options:[{id:"S",price:25,stock:2,pack:"分装",weight:10},{id:"Z",price:1,stock:0,pack:"整盒"}]}],boxWeightG:250};
-const body={requestId:"00000000-0000-4000-8000-000000000001",lines:[{skuId:"S",qty:2,unitPrice:25}],customer:{name:"TEST Fixture",email:"test@example.com",address:"123 Fictional Road",note:""},delivery:{method:"courier"},payment:"emt",portionAcknowledged:true};
+const body={requestId:"00000000-0000-4000-8000-000000000001",lines:[{skuId:"S",qty:2,unitPrice:25}],customer:{name:"TEST Fixture",email:"test@example.com",address:"123 Fictional Road",street:"123 Fictional Road",city:"Ancaster",region:"ON",postalCode:"L9G 1A1",note:""},delivery:{method:"courier",country:"CA"},payment:"emt",portionAcknowledged:true};
 const now=Date.parse("2027-01-01T12:00:00Z"),i=normalizedSubmission(body,now),o=createTestOrder(i,catalog,now,"TEST-fixture");
 assert.equal(o.subtotal,50);assert.equal(o.discount,2.5);assert.equal(o.shipping,10);assert.equal(o.submittedTotal,57.5);assert.equal(o.orderWeight.totalG,270);
 assert.throws(()=>createTestOrder({...i,lines:[{skuId:"S",qty:3,unitPrice:25}]},catalog,now,"TEST-f"),/stock/);
@@ -92,3 +92,22 @@ assert.equal((await send("admin","POST",{action:"clear",confirm:"CLEAR TEST ORDE
 assert.equal((await send("pos-catalog","GET")).data.items[0].options[0].stock,2);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM real_orders").get().n,1);
 console.log("PASS POS 10% threshold/extra discount, concurrent reserve/no oversell, exact idempotency, paid conversion and no void, 24h expiration/release once, real-stock clamp and clear isolation");
+
+const usa={...body,delivery:{method:"courier",country:"US"},customer:{...body.customer,street:"123 Test Road",city:"Buffalo",region:"NY",postalCode:"14201-1234"}};
+const us=normalizedSubmission(usa,now);assert.equal(us.customer.postalCode,"14201-1234");assert.equal(us.delivery.addressValidation,"format-only");
+assert.equal(normalizeShippingAddress({...body.customer,postalCode:"l9g1a1"},"CA").postalCode,"L9G 1A1");
+assert.equal(normalizeShippingAddress({...usa.customer,postalCode:"142011234"},"US").postalCode,"14201-1234");
+for(const bad of [{...usa,delivery:{country:"GB",method:"courier"}},{...usa,delivery:{country:"US",method:"letter"}},{...usa,delivery:{country:"US",method:"pickup"}},{...usa,payment:"cash"},{...usa,customer:{...usa.customer,region:"ON"}},{...usa,customer:{...usa.customer,postalCode:"L9G1A1"}},{...usa,customer:{...usa.customer,street:""}},{...body,customer:{...body.customer,city:""}},{...body,customer:{...body.customer,postalCode:"12345"}},{...body,customer:{...body.customer,region:"NY"}}])assert.throws(()=>normalizedSubmission(bad,now));
+assert.deepEqual(deliveryFees({country:"US",method:"courier",subtotal:19999,discount:0}),{shipping:2000,duty:2000});
+assert.deepEqual(deliveryFees({country:"US",method:"courier",subtotal:20000,discount:0}),{shipping:0,duty:2000});
+assert.deepEqual(deliveryFees({country:"US",method:"courier",subtotal:21052,discount:1053}),{shipping:2000,duty:2000});
+assert.deepEqual(deliveryFees({country:"US",method:"courier",subtotal:21053,discount:1053}),{shipping:0,duty:2000});
+assert.deepEqual(deliveryFees({country:"CA",method:"courier",subtotal:9900,discount:495}),{shipping:0,duty:0});
+const usOrder=createTestOrder(us,catalog,now,"TEST-US");assert.equal(usOrder.shipping,20);assert.equal(usOrder.duty,4.75);assert.equal(usOrder.submittedTotal,72.25);
+assert.equal(changeTestOrder(usOrder,{revision:1,action:"discount",percent:100},now).due,24.75);
+assert.throws(()=>changeTestOrder(usOrder,{revision:1,action:"payment",method:"cash"},now));
+const actual=await send("submit","POST",{...usa,requestId:uid(201),shipping:0,duty:0,submittedTotal:0});assert.equal(actual.status,200);assert.equal(actual.data.order.duty,4.75);assert.equal(actual.data.order.submittedTotal,72.25);assert.equal(actual.data.order.delivery.country,"US");assert.equal(actual.data.order.delivery.addressValidation,"format-only");assert.ok(!Object.hasOwn(actual.data.order,"customer"));
+assert.equal((await send("submit","POST",{...usa,requestId:uid(201),shipping:0,duty:0,submittedTotal:0})).data.replayed,true);
+assert.equal((await send("admin","PATCH",{id:actual.data.order.id,revision:1,action:"payment",method:"emt"})).data.order.received,72.25);assert.equal((await send("ledger","GET")).data.rows[0].paidTestQty,2);
+assert.equal((await send("admin","POST",{action:"clear",confirm:"CLEAR TEST ORDERS"})).status,200);
+console.log("PASS US DDP below/at $200 net, 10% duty, trusted price calculation, valid CA/US address and bad region/postal/method rejection, legacy Canada and paid hold idempotence");
