@@ -64,16 +64,16 @@ export function normalizedPosSubmission(body){
  const received=body.received==null?null:dollars(cents(body.received));
  return {requestId:body.requestId.toLowerCase(),cartCode:null,orderType:"POS",lines:normalizeLines(body.lines),customer,delivery:{method:"pickup",date:"",hour:null},payment:body.payment,paid:body.paid,manualDiscountPercent,received,...(mobileReceipt?{mobileReceipt:true}:{}),portionAcknowledged:body.portionAcknowledged};
 }
-function authoritativeLines(requested,catalog,portionAcknowledged=true){
+function authoritativeLines(requested,catalog,portionAcknowledged=true,allowOffline=false){
  const opts=new Map();for(const p of catalog.items||[])for(const o of p.options||[]){if(opts.has(o.id))fail(503,"Catalog integrity error");opts.set(o.id,{p,o})}
- return requested.map(x=>{const match=opts.get(x.skuId),p=match?.p,o=match?.o;if(!o||!Number.isSafeInteger(o.stock)||o.stock<x.qty||o.stock<=0)fail(409,"An item is unavailable or stock has changed");
+ return requested.map(x=>{const match=opts.get(x.skuId),p=match?.p,o=match?.o;if(!o||o.offlineOnly&&!allowOffline||!Number.isSafeInteger(o.stock)||o.stock<x.qty||o.stock<=0)fail(409,"An item is unavailable or stock has changed");
   if(cents(o.price)!==cents(x.unitPrice))fail(409,"An item price changed; refresh the cart");
   if(portion(o.pack)&&!portionAcknowledged)fail(400,"Confirm the repackaged portion notice");
   return {...x,name:String(p.nameEn||p.name||p.id),style:String(o.styleEn||o.style||""),pack:String(o.pack||""),spec:String(o.specEn||o.spec||""),weight:knownWeight(o.weight)?o.weight:null,...(o.customsClassification?{customsClassification:o.customsClassification}:{})};
  });
 }
 export function createTestOrder(input,catalog,now,id){
- const lines=authoritativeLines(input.lines,catalog,input.portionAcknowledged);
+ const lines=authoritativeLines(input.lines,catalog,input.portionAcknowledged,input.orderType==="POS");
  const subtotal=lines.reduce((n,x)=>n+cents(x.unitPrice)*x.qty,0);if(subtotal>CENTS_MAX)fail(400,"Test order amount too large");
  const pos=input.orderType==="POS",discount=subtotal>=5000?Math.round(subtotal*(pos ? .10 : .05)):0;
  const method=input.delivery.method,{shipping,duty,customsLines}=deliveryFees({country:input.delivery.country||"CA",method,subtotal,discount,lines});
