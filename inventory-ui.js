@@ -1,7 +1,7 @@
 import {armScanSound,bindScanSound,scanCue,bindQrCamera} from "./scan-feedback.js?v=20270102-mobilepos1";
 // Admin-only inventory workspace. All writes require explicit local review.
 import {autoPrice} from "./catalog-pricing.js";
-import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku,stockPending,isOfflineOnlySku} from "./inventory-core.js?v=20270102-offline1";
+import {skuSignature,parentSignature,splitPreview,customPreview,scanCode,currentOption,listingActivationIssues,inventorySkuState,saleSpecification,seriesListingState,isPublicSku,stockPending,isOfflineOnlySku} from "./inventory-core.js?v=20270104-partial1";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>Number.isFinite(v)?"CAD "+v.toFixed(2):"待定";
 const amount=v=>v===""||v==null?"未盘点":String(v);
@@ -126,7 +126,7 @@ export async function mountInventory(root,focusId=""){
  function defaultZero(s){return !Object.hasOwn(reviewEdits.get(s.id)||{},"stockRaw")&&(s.stock===""||s.stock==null)}
  function cleanEdit(s,key,value){
   const e=reviewEdits.get(s.id)||{base:skuSignature(s)};if(key==="stockRaw"){if((s.stock===""||s.stock==null)&&value===""||String(s.stock)===value&&!stockPending(s))delete e.stockRaw;else e.stockRaw=value;}
-  if(key==="status"){if(offline(s))delete e.status;else if(s.status===value&&!(value==="Active"&&(parent(s)?.status==="Pending"||defaultZero(s))))delete e.status;else e.status=value;}
+  if(key==="status"){if(offline(s))delete e.status;else if(s.status===value&&!["Hidden","Draft"].includes(value)&&!(value==="Active"&&(parent(s)?.status==="Pending"||defaultZero(s))))delete e.status;else e.status=value;}
   if(!Object.hasOwn(e,"stockRaw")&&!Object.hasOwn(e,"status"))reviewEdits.delete(s.id);else reviewEdits.set(s.id,e);
  }
  function rowMeta(s){const e=reviewEdits.get(s.id),x=proposed(s),ready=readiness(s),status=desiredStatus(s),out=[];
@@ -135,18 +135,21 @@ export async function mountInventory(root,focusId=""){
   if(offline(s)){out.push("仅线下 · 永不在商城上架");if(stockPending(s)&&!Object.hasOwn(e||{},"stockRaw"))out.push("未盘点");else if(x===0)out.push("库存0");}else if(ready.length)out.push(...ready);else if(x===0)out.push(stockPending(s)&&!Object.hasOwn(e||{},"stockRaw")?"系统预设0 · 未盘点":"库存0 · 售罄");else if(defaultZero(s))out.push("上架时默认0 · 售罄（未盘点）");
   const sale=saleSpecification(s,parent(s)?[parent(s)]:[],parentGroups.get(s.parent)||[]);if(sale?.source==="quantity")out.push("尺寸另待核实");
   if(reviewNotes.has(s.id))out.push(reviewNotes.get(s.id));
-  return {text:[...new Set(out)].join(" · "),dirty:!!e,invalid:!!(e?.base&&e.base!==skuSignature(s)||e&&Object.hasOwn(e,"stockRaw")&&x===null||!offline(s)&&e?.status==="Active"&&ready.length),status};
+  return {text:[...new Set(out)].join(" · "),dirty:!!e,invalid:!!(e?.base&&e.base!==skuSignature(s)||e&&Object.hasOwn(e,"stockRaw")&&x===null),status};
  }
  function changedItems({publish=false}={}){
   const items=[],invalid=[],blocked=[],desc=[],ss=[],parentExpected={},counts={stock:0,active:0,hidden:0,draft:0};
-  for(const id of reviewSelection){const s=lookup(id),e=reviewEdits.get(id)||{};if(!s||historical(s))continue;let status=offline(s)?undefined:e.status;
-   const shouldPublish=publish&&!offline(s)&&!explicitNonActive.has(id)&&s.status!=="Hidden"&&!["Hidden","Draft"].includes(status)&&(desiredStatus(s)!=="Active"||parent(s)?.status==="Pending"||defaultZero(s));
-   if(shouldPublish){const issues=readiness(s);if(issues.length)blocked.push(id+"："+issues.join("、"));else status="Active";}
-   if(!Object.hasOwn(e,"stockRaw")&&!status)continue;
-   const meta=rowMeta(s),p=proposed(s),item={id};if(meta.invalid){invalid.push(id+"："+meta.text);continue;}
-   if(Object.hasOwn(e,"stockRaw")&&(p!==s.stock||stockPending(s))){item.stock=p;counts.stock++;}
-   if(status&&(status!==s.status||status==="Active"&&(parent(s)?.status==="Pending"||defaultZero(s)))){item.status=status;counts[status.toLowerCase()]++;if(status==="Active"&&defaultZero(s))counts.stock++;parentExpected[s.parent]=parentSignature(parent(s));}
-   if(Object.keys(item).length>1){items.push(item);ss.push(s);desc.push(id+"："+(Object.hasOwn(item,"stock")?"库存 "+amount(s.stock)+" → "+item.stock:item.status==="Active"&&defaultZero(s)?"未盘点 → 系统预设0（售罄）":"")+(item.status?" · "+(states[s.status]||s.status)+" → "+states[item.status]:""))}
+  for(const id of reviewSelection){const s=lookup(id),e=reviewEdits.get(id)||{};if(!s||historical(s))continue;
+   const p=proposed(s),meta=rowMeta(s),stockEdited=Object.hasOwn(e,"stockRaw")&&(p!==s.stock||stockPending(s)),manualHidden=String(s.notes??"").includes("[RJN_MANUAL_HIDDEN]"),sessionHidden=explicitNonActive.has(id)||["Hidden","Draft"].includes(e.status);
+   if(meta.invalid){invalid.push(id+"："+meta.text);continue}
+   let status=offline(s)?undefined:e.status;
+   if(!offline(s)&&sessionHidden&&!status&&["Hidden","Draft"].includes(s.status))status=s.status;
+   const shouldPublish=!offline(s)&&!sessionHidden&&(publish||stockEdited&&p>0&&!manualHidden)&&(desiredStatus(s)!=="Active"||parent(s)?.status==="Pending"||defaultZero(s));
+   if(shouldPublish||status==="Active"){const issues=readiness(s);if(issues.length){blocked.push(id+"："+issues.join("、"));status=undefined;}else status="Active";}
+   const item={id};
+   if(stockEdited){item.stock=p;counts.stock++;}
+   if(status&&(status!==s.status||status==="Active"&&(parent(s)?.status==="Pending"||defaultZero(s))||["Hidden","Draft"].includes(status)&&sessionHidden)){item.status=status;counts[status.toLowerCase()]++;if(status==="Active"&&defaultZero(s))counts.stock++;}
+   if(Object.keys(item).length>1){const par=parent(s);if(par)parentExpected[s.parent]=parentSignature(par);items.push(item);ss.push(s);desc.push(id+"："+(Object.hasOwn(item,"stock")?"库存 "+amount(s.stock)+" → "+item.stock:item.status==="Active"&&defaultZero(s)?"未盘点 → 系统预设0（售罄）":"")+(item.status?" · "+(states[s.status]||s.status)+" → "+states[item.status]:""))}
   }
   return {items,invalid,blocked,desc,ss,parentExpected,counts};
  }
@@ -155,9 +158,9 @@ export async function mountInventory(root,focusId=""){
   setText(q("invSelectedSummary"),"选中 "+reviewSelection.size+" / "+shown.length);
   const hiddenEdits=[...reviewEdits.keys()].filter(id=>!reviewSelection.has(id)).length;
   q("invReviewBottom").hidden=reviewEdits.size===0;setText(q("invReviewDiff"),"待保存 "+d.items.length+" 个 SKU"+(d.invalid.length?" · "+d.invalid.length+" 条需核实":"")+(hiddenEdits?" · "+hiddenEdits+" 条未选草稿":""));
-  const publishable=[...reviewSelection].filter(id=>{const s=lookup(id),edit=reviewEdits.get(id);return s&&!historical(s)&&!offline(s)&&(desiredStatus(s)!=="Active"||parent(s)?.status==="Pending"||defaultZero(s))&&(s.status!=="Hidden"||edit?.status==="Active")&&!explicitNonActive.has(id)&&!["Hidden","Draft"].includes(edit?.status)&&!readiness(s).length;}).length;
-  q("invReviewSave").disabled=q("invReviewSaveOnly").disabled=disabled()||!d.items.length||!!d.invalid.length||d.items.length>1000;
-  q("invReviewSaveTop").disabled=disabled()||(!d.items.length&&!publishable)||!!d.invalid.length||reviewSelection.size>1000;
+  const publishPlan=changedItems({publish:true}),publishable=publishPlan.counts.active;
+  q("invReviewSave").disabled=q("invReviewSaveOnly").disabled=disabled()||!d.items.length||d.items.length>1000;
+  q("invReviewSaveTop").disabled=disabled()||!publishPlan.items.length||publishPlan.items.length>1000;
   q("invBulkHidden").disabled=q("invBulkDraft").disabled=disabled()||![...reviewSelection].some(id=>lookup(id)&&!offline(lookup(id)));
   if(publishable)setText(q("invSelectedSummary"),"选中 "+reviewSelection.size+" / "+shown.length+" · 可上架 "+publishable);
   for(const el of q("invAudit").querySelectorAll("[data-review-check]")){const checked=reviewSelection.has(el.dataset.reviewCheck);if(el.checked!==checked)el.checked=checked;}
@@ -192,7 +195,7 @@ export async function mountInventory(root,focusId=""){
   if(disabled())return;if(activeStock)finishStockEdit(activeStock);let ok=0,skipped=0,offlineSkipped=0;const all=[];
   for(const id of reviewSelection){const s=lookup(id),edit=reviewEdits.get(id);if(!s||historical(s))continue;if(offline(s)){offlineSkipped++;continue}if(preserveManual&&(explicitNonActive.has(id)||["Hidden","Draft"].includes(edit?.status)))continue;if(status==="Hidden"||status==="Draft")explicitNonActive.add(id);else explicitNonActive.delete(id);if(status==="Active"&&desiredStatus(s)==="Active"&&parent(s)?.status!=="Pending"&&!defaultZero(s))continue;const issues=status==="Active"?readiness(s):[];
    if(issues.length){skipped++;reviewNotes.set(id,"未自动上架："+issues.join("、"));all.push(id+"："+issues.join("、"));continue}
-   reviewNotes.delete(id);if(desiredStatus(s)!==status){cleanEdit(s,"status",status);ok++;}
+   reviewNotes.delete(id);if(desiredStatus(s)!==status||["Hidden","Draft"].includes(status)){cleanEdit(s,"status",status);ok++;}
   }
   q("invBulkNotice").textContent="已设 "+ok+" 条"+(skipped?"；"+skipped+" 条未满足上架要求，保留原状态（见审核提示）":"")+(offlineSkipped?"；"+offlineSkipped+" 条仅线下，保留状态":"")+"，尚未保存";
   q("invBulkNotice").title=all.join("\n");if(auditStatus==="changed")drawAudit();else{for(const row of q("invAudit").querySelectorAll("[data-review-row]")){const s=lookup(row.dataset.reviewRow);if(s)repaint(s,row)}reviewSummary();}return {ok,skipped,all};
@@ -247,8 +250,8 @@ export async function mountInventory(root,focusId=""){
   try{const d=await api("POST",body);if(!d.ok||!d.receipt)throw Error("操作结果未确认");queue.clear();if(d.catalog){state=d.catalog}else state=await api();indexState();
    if(body.kind==="batch_review"){for(const item of body.items){reviewEdits.delete(item.id);reviewNotes.delete(item.id);reviewSelection.delete(item.id);explicitNonActive.delete(item.id)}}else{reviewEdits.clear();reviewNotes.clear();reviewSelection.clear();explicitNonActive.clear();}
    if(d.receipt.summary.kind==="custom"){selected=d.receipt.summary.id;splitSource=body.sourceId;splitTarget=selected}lastAttempt=null;
-   const summary=d.receipt.summary||{};const counts=body.kind==="batch_review"?" · 库存 "+(summary.stockCount??body.items.filter(i=>Object.hasOwn(i,"stock")).length)+" · 上架 "+(summary.activeCount??body.items.filter(i=>i.status==="Active").length)+" · 下架 "+(summary.hiddenCount??body.items.filter(i=>i.status==="Hidden").length):"";
-   message((d.duplicate?"已找到原流水，未重复写入":"已保存并核对")+counts+(blockedCount?" · "+blockedCount+" 条仍待上架":"")+(summary.skippedHistory?.length?" · 跳过 "+summary.skippedHistory.length+" 条历史 SKU（原值保留）":""));busy=false;if(q("invRefresh"))q("invRefresh").disabled=false;render();
+   const summary=d.receipt.summary||{};for(const entry of summary.skipped||[]){if(entry?.id)reviewNotes.set(entry.id,"部分跳过："+String(entry.reason||"需核实"));}const counts=body.kind==="batch_review"?" · 库存 "+(summary.stockCount??body.items.filter(i=>Object.hasOwn(i,"stock")).length)+" · 上架 "+(summary.activeCount??body.items.filter(i=>i.status==="Active").length)+" · 下架 "+(summary.hiddenCount??body.items.filter(i=>i.status==="Hidden").length):"";
+   message((d.duplicate?"已找到原流水，未重复写入":"已保存并核对")+counts+(blockedCount?" · "+blockedCount+" 条仍待上架":"")+(summary.skipped?.length?" · 部分跳过 "+summary.skipped.length+" 条，见审核提示："+summary.skipped.slice(0,3).map(x=>x.id+" "+x.reason).join("；"):"")+(summary.skippedHistory?.length?" · 跳过 "+summary.skippedHistory.length+" 条历史 SKU（原值保留）":""));busy=false;if(q("invRefresh"))q("invRefresh").disabled=false;render();
   }catch(e){busy=false;if([400,403,413,415].includes(e.status)){lastAttempt=null;message("本次未提交："+e.message);if(q("invRefresh"))q("invRefresh").disabled=false;render();return;}uncertain=opId;message("结果需核实："+e.message);if(!root.isConnected||!q("invRecovery"))return;q("invRecovery").innerHTML='<div class="note">操作编号 '+esc(opId)+' · 未确认时禁止重复写入。<button id="invCheck">查询流水并重新读取</button></div>';q("invCheck").onclick=check; q("invRefresh").disabled=true;}
  }
  async function check(){
@@ -286,9 +289,9 @@ export async function mountInventory(root,focusId=""){
    if(status==="Active"){const issue=readiness(s);if(issue.length){reviewNotes.set(id,"未自动上架："+issue.join("、"));el.value=desiredStatus(s);repaint(s,el.closest("[data-review-row]"));reviewSummary();return}}
    reviewNotes.delete(id);cleanEdit(s,"status",status);repaint(s,el.closest("[data-review-row]"));reviewSummary();
   };
-  const saveReview=(publish)=>{if(activeStock)finishStockEdit(activeStock);const d=changedItems({publish});if(d.invalid.length){message("请先核实 "+d.invalid.length+" 条无法保存的改动："+d.invalid.slice(0,3).join("；"));return}if(!d.items.length)return message(d.blocked.length?"没有可上架的改动；"+d.blocked.length+" 条仍需核实":"所选 SKU 无实际变化");if(d.items.length>1000)return message("一次最多提交1000个SKU，请分组");
-   const count=d.counts,enabledParents=new Set(d.items.filter(i=>i.status==="Active"&&parent(lookup(i.id))?.status==="Pending").map(i=>lookup(i.id).parent)),summary="确认 "+d.items.length+" 个 SKU 的改动：库存 "+count.stock+"；上架 "+count.active+"；下架 "+count.hidden+"；草稿 "+count.draft+"。"+(enabledParents.size?" 同时启用 "+enabledParents.size+" 个待审核主商品（仅选中且符合条件的 SKU）。":"")+"\n"+d.desc.slice(0,12).join("\n")+(d.desc.length>12?"\n另 "+(d.desc.length-12)+" 条选中记录同时保存；未选择的改动不保存。":"")+(d.blocked.length?"\n"+d.blocked.length+" 条未满足上架条件，库存可保存；不会上架。\n"+d.blocked.slice(0,4).join("\n"):"");
-   submit({kind:"batch_review",items:d.items,expected:expected(...d.ss),parentExpected:d.parentExpected},summary,d.blocked.length);
+  const saveReview=(publish)=>{if(activeStock)finishStockEdit(activeStock);const d=changedItems({publish});if(!d.items.length)return message(d.invalid.length?"没有可保存的改动；"+d.invalid.length+" 条仍需核实："+d.invalid.slice(0,3).join("；"):d.blocked.length?"没有可上架的改动；"+d.blocked.length+" 条仍需核实":"所选 SKU 无实际变化");if(d.items.length>1000)return message("一次最多提交1000个SKU，请分组");
+   const count=d.counts,enabledParents=new Set(d.items.filter(i=>i.status==="Active"&&parent(lookup(i.id))?.status==="Pending").map(i=>lookup(i.id).parent)),summary="确认 "+d.items.length+" 个 SKU 的改动：库存 "+count.stock+"；上架 "+count.active+"；下架 "+count.hidden+"；草稿 "+count.draft+"。"+(enabledParents.size?" 同时启用 "+enabledParents.size+" 个待审核主商品（仅选中且符合条件的 SKU）。":"")+"\n"+d.desc.slice(0,12).join("\n")+(d.desc.length>12?"\n另 "+(d.desc.length-12)+" 条选中记录同时保存；未选择的改动不保存。":"")+(d.blocked.length?"\n"+d.blocked.length+" 条未满足上架条件，库存可保存；不会上架。\n"+d.blocked.slice(0,4).join("\n"):"")+(d.invalid.length?"\n"+d.invalid.length+" 条无效改动将跳过并保留草稿。\n"+d.invalid.slice(0,4).join("\n"):"");
+   submit({kind:"batch_review",partial:true,items:d.items,expected:expected(...d.ss),parentExpected:d.parentExpected},summary,d.blocked.length);
   };
   q("invReviewSaveTop").onclick=()=>saveReview(true);
   q("invReviewSaveOnly").onclick=q("invReviewSave").onclick=()=>saveReview(false);
