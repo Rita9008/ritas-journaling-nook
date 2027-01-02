@@ -160,6 +160,33 @@ function paint(){
 let displayMode="large",listPage=1,listFilter="",listRows=[],listProductIds=[];
 const listButton=document.createElement("button");listButton.id="rjnSkuListMode";listButton.type="button";listButton.textContent="☰";$("large").after(listButton);
 const pager=document.createElement("div");pager.id="rjnListPager";pager.className="rjn-list-pager";pager.hidden=true;$("products").after(pager);
+// Public browsing only: use the currently offered stock (including TEST overlay).
+// Hash the stable SKU/series ID for a repeatable mixed tail; no random reordering on refresh.
+const availableUnits=o=>Number.isSafeInteger(o?.stock)&&o.stock>0&&hasListedPrice(o)?o.stock:0;
+const seriesUnits=p=>getOpts(p).reduce((n,o)=>n+availableUnits(o),0);
+function stableRank(key){let h=2166136261;for(const c of String(key)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+function defaultMerchandise(items,units,id,category){
+ const byId=(a,b)=>stableRank(id(a))-stableRank(id(b))||String(id(a)).localeCompare(String(id(b)));
+ const ranked=items.filter(x=>units(x)>0).sort((a,b)=>units(b)-units(a)||byId(a,b)),head=ranked.slice(0,10),groups=new Map();
+ for(const x of ranked.slice(10).sort(byId)){const key=category(x)||"";if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);}
+ const queues=[...groups.entries()].sort((a,b)=>stableRank(a[0])-stableRank(b[0])||a[0].localeCompare(b[0])).map(x=>x[1]);
+ const mixed=[];while(queues.some(q=>q.length)){for(const q of queues)if(q.length)mixed.push(q.shift());}
+ return [...head,...mixed,...items.filter(x=>units(x)<=0).sort(byId)];
+}
+const groupCategory=p=>String(p.tab||p.sub||p.kind||"");
+function soldOutLast(items,units){return [...items.filter(o=>units(o)>0),...items.filter(o=>units(o)<=0)];}
+const nativeSort=window.RitaStoreSort;
+window.RitaStoreSort=(items,mode)=>{
+ let ordered;
+ if(!mode||mode==="default")ordered=defaultMerchandise(items,seriesUnits,p=>p.id,groupCategory);
+ else{
+  if(mode==="stock")items.sort((a,b)=>seriesUnits(b)-seriesUnits(a));
+  else if(nativeSort)nativeSort(items,mode);
+  else if(mode==="low"||mode==="high")items.sort((a,b)=>(a.price-b.price)*(mode==="low"?1:-1));
+  ordered=soldOutLast(items,seriesUnits);
+ }
+ items.splice(0,items.length,...ordered);return items;
+};
 const oldRender=render;render=function(){oldRender();paint();paintMode();};
 function changeMode(mode){displayMode=mode;listPage=1;listFilter="";render();}
 $("small").onclick=()=>changeMode("small");$("large").onclick=()=>changeMode("large");listButton.onclick=()=>changeMode("list");
@@ -189,7 +216,7 @@ const SKU_PAGE_SIZE=200;
 function expandedSkuRows(items,filter,sortValue){
  const eligible=items.filter(p=>(!filter.tab||p.tab===filter.tab)&&(!filter.sub||p.sub===filter.sub)&&(!filter.kind||p.kind===filter.kind));
  // Newest and bestseller metadata apply at series level; actual price sorts each SKU.
- if(!["low","high"].includes(sortValue)&&window.RitaStoreSort)window.RitaStoreSort(eligible,sortValue);
+ if(!["default","stock","low","high"].includes(sortValue)&&window.RitaStoreSort)window.RitaStoreSort(eligible,sortValue);
  const result=[],seen=new Set(),needle=txt(filter.query).toLowerCase();
  for(const p of eligible){
   const model=productGroups(p);
@@ -206,8 +233,10 @@ function expandedSkuRows(items,filter,sortValue){
   for(const g of model.groups)for(const o of g.rows)push(o,g);
   for(const o of model.shared)push(o,{key:"整套",label:t("Full set","整套"),d:null},true);
  }
+ if(!sortValue||sortValue==="default")return defaultMerchandise(result,r=>availableUnits(r.o),r=>r.o.id,r=>groupCategory(r.p));
  if(sortValue==="low"||sortValue==="high")result.sort((a,b)=>(a.o.price-b.o.price)*(sortValue==="low"?1:-1));
- return result;
+ else if(sortValue==="stock")result.sort((a,b)=>availableUnits(b.o)-availableUnits(a.o));
+ return soldOutLast(result,r=>availableUnits(r.o));
 }
 function drawSkuList(){
  const filter={tab,sub,kind,query:$("search").value},sortValue=$("sort").value,key=JSON.stringify([filter,sortValue,lang]);
