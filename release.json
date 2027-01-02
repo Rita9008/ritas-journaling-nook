@@ -1,5 +1,5 @@
 {
-  "release": "20270102-mobile-pos-receipt",
+  "release": "20270102-offline-clearance-pack",
   "inventory": "default-zero-explicit-publish-persistent-audit",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -27,5 +27,6 @@
   "preorders": "owner-only-versioned-preorders-reminder-date-local-customer-safe-png",
   "checkoutRegions": "ca-unchanged-us-ddp-per-sku-estimate-net200",
   "qrDiagnostic": "public-no-customer-data-camera-diagnostic",
-  "usTariffs": "private-verified-overrides-owner-category-origin-estimates-fallback15-test-snapshot-no-formal-declaration"
+  "usTariffs": "private-verified-overrides-owner-category-origin-estimates-fallback15-test-snapshot-no-formal-declaration",
+  "offlineClearance": "other-001-private-only-stock-count-qr-label-pos-test"
 }
