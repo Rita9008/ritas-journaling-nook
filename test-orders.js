@@ -24,13 +24,31 @@ function normalizeLines(lines){
  if(!Array.isArray(lines)||!lines.length||lines.length>100)fail(400,"Invalid test order basket");
  const seen=new Set();return lines.map(x=>{const skuId=clean(x?.skuId,200,true),qty=x?.qty,unitPrice=dollars(cents(x?.unitPrice));if(seen.has(skuId)||!Number.isSafeInteger(qty)||qty<1||qty>99||unitPrice<=0)fail(400,"Invalid or duplicate SKU quantity");seen.add(skuId);return {skuId,qty,unitPrice};}).sort((a,b)=>a.skuId.localeCompare(b.skuId));
 }
+const CA_REGIONS=new Set("AB BC MB NB NL NS NT NU ON PE QC SK YT".split(" "));
+const US_REGIONS=new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
+const addressText=(v,max,label)=>{const s=clean(v,max,true);if(/[\u0000-\u001f\u007f]/.test(s)||!/[\p{L}\p{N}]/u.test(s))fail(400,"Invalid "+label);return s.replace(/\s+/g," ");};
+export function normalizeShippingAddress(c,country){
+ const street=addressText(c.street,180,"street address"),city=addressText(c.city,100,"city"),region=clean(c.region,2,true).toUpperCase();
+ if(!(country==="CA"?CA_REGIONS:US_REGIONS).has(region))fail(400,"Select a valid province or state");
+ const raw=clean(c.postalCode,12,true).toUpperCase().replace(/\s+/g,"");let postalCode;
+ if(country==="CA"){if(!/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTVWXYZ]\d[ABCEGHJ-NPRSTVWXYZ]\d$/.test(raw))fail(400,"Enter a valid Canadian postal code (A1A 1A1)");postalCode=raw.slice(0,3)+" "+raw.slice(3);}
+ else if(country==="US"){if(!/^\d{5}(?:-?\d{4})?$/.test(raw))fail(400,"Enter a valid US ZIP code (12345 or 12345-6789)");const digits=raw.replace("-","");postalCode=digits.length===9?digits.slice(0,5)+"-"+digits.slice(5):digits;}
+ else fail(400,"Only Canada and the US are supported");
+ return {street,city,region,postalCode,address:street+", "+city+", "+region+" "+postalCode+", "+(country==="CA"?"Canada":"United States")};
+}
+export function deliveryFees({country,method,subtotal,discount,lines=[]}){
+ if(country==="US"){if(method!=="courier")fail(400,"US orders require DDP express courier");const net=subtotal-discount;return {shipping:net>=20000?0:2000,duty:Math.round(net*.10)};}
+ if(country!=="CA")fail(400,"Only Canada and the US are supported");
+ return {shipping:method==="pickup"||subtotal>=9900?0:method==="letter"?399+300*Math.max(0,Math.ceil(lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*6:80)*x.qty,0)/480)-1):1000,duty:0};
+}
 export function normalizedSubmission(body,now){
  if(!body||!UUID.test(body.requestId))fail(400,"Invalid test order basket");const lines=normalizeLines(body.lines),cartCode=body.cartCode?normalizeCode(body.cartCode):null;if(cartCode&&!CART_CODE.test(cartCode))fail(400,"Invalid saved cart code");
- const c=body.customer||{},d=body.delivery||{},method=d.method;
+ const c=body.customer||{},d=body.delivery||{},method=d.method,country=d.country??(method==="pickup"?"CA":null);
+ if(!["CA","US"].includes(country))fail(400,"Select Canada or United States");if(country==="US"&&method!=="courier")fail(400,"US orders require DDP express courier");
  if(!["pickup","letter","courier"].includes(method)||!["emt","cash"].includes(body.payment)||body.payment==="cash"&&method!=="pickup")fail(400,"Invalid delivery or payment preference");
- const customer={name:clean(c.name,100,true),email:clean(c.email,150,true),address:method==="pickup"?"":clean(c.address,300,true),note:clean(c.note??"",500)};
+ const customer={name:clean(c.name,100,true),email:clean(c.email,150,true),...(method==="pickup"?{address:"",street:"",city:"",region:"",postalCode:""}:normalizeShippingAddress(c,country)),note:clean(c.note??"",500)};
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email))fail(400,"Invalid test email");
- const delivery={method,date:method==="pickup"?clean(d.date,10,true):"",hour:method==="pickup"?Number(d.hour):null};
+ const delivery={method,country,addressValidation:method==="pickup"?"not-required":"format-only",date:method==="pickup"?clean(d.date,10,true):"",hour:method==="pickup"?Number(d.hour):null};
  if(method==="pickup"&&!pickupValid(delivery.date,delivery.hour,now))fail(400,"Pickup slot no longer available");
  if(typeof body.portionAcknowledged!=="boolean")fail(400,"Test acknowledgement required");
  return {requestId:body.requestId.toLowerCase(),cartCode,lines,customer,delivery,payment:body.payment,portionAcknowledged:body.portionAcknowledged};
@@ -56,11 +74,11 @@ export function createTestOrder(input,catalog,now,id){
  const lines=authoritativeLines(input.lines,catalog,input.portionAcknowledged);
  const subtotal=lines.reduce((n,x)=>n+cents(x.unitPrice)*x.qty,0);if(subtotal>CENTS_MAX)fail(400,"Test order amount too large");
  const pos=input.orderType==="POS",discount=subtotal>=5000?Math.round(subtotal*(pos ? .10 : .05)):0;
- const method=input.delivery.method,shipping=method==="pickup"||subtotal>=9900?0:method==="letter"?399+300*Math.max(0,Math.ceil(lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*6:80)*x.qty,0)/480)-1):1000;
+ const method=input.delivery.method,{shipping,duty}=deliveryFees({country:input.delivery.country||"CA",method,subtotal,discount,lines});
  const knownG=lines.reduce((n,x)=>n+(knownWeight(x.weight)?x.weight*x.qty:0),0),unknownUnits=lines.reduce((n,x)=>n+(knownWeight(x.weight)?0:x.qty),0),boxG=method==="pickup"?0:knownWeight(catalog.boxWeightG)?catalog.boxWeightG:250;
  const orderWeight={knownG,unknownUnits,boxG,totalG:unknownUnits?null:knownG+boxG,minimumG:knownG+boxG};
- const total=dollars(subtotal-discount+shipping),manual=pos?input.manualDiscountPercent:0,adminDiscount=Math.round((subtotal-discount)*manual/100),adjustedSubtotal=dollars(subtotal-discount-adminDiscount),due=dollars(subtotal-discount-adminDiscount+shipping),paid=pos&&input.paid;
- return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,orderType:pos?"POS":"ONLINE",reservationMode:"overlay-v1",createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+HOLD_HOURS*H).toISOString(),status:paid?"PAID":"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines,orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),submittedTotal:total,adminDiscountPercent:manual,adminDiscount:dollars(adminDiscount),adjustedSubtotal,due,received:paid?(input.received??due):null,paymentMethod:paid?input.payment:null,paymentPlatform:null,paidAt:paid?new Date(now).toISOString():null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED",status:paid?"PAID":"PAYMENT_PENDING"}]};
+ const total=dollars(subtotal-discount+shipping+duty),manual=pos?input.manualDiscountPercent:0,adminDiscount=Math.round((subtotal-discount)*manual/100),adjustedSubtotal=dollars(subtotal-discount-adminDiscount),due=dollars(subtotal-discount-adminDiscount+shipping+duty),paid=pos&&input.paid;
+ return {id,internalId:crypto.randomUUID(),revision:1,isTest:true,orderType:pos?"POS":"ONLINE",reservationMode:"overlay-v1",createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),paymentDueAt:new Date(now+12*H).toISOString(),autoCancelAt:new Date(now+HOLD_HOURS*H).toISOString(),status:paid?"PAID":"PAYMENT_PENDING",customer:input.customer,delivery:input.delivery,paymentPreferred:input.payment,portionAcknowledged:input.portionAcknowledged,lines,orderWeight,subtotal:dollars(subtotal),discount:dollars(discount),shipping:dollars(shipping),duty:dollars(duty),submittedTotal:total,adminDiscountPercent:manual,adminDiscount:dollars(adminDiscount),adjustedSubtotal,due,received:paid?(input.received??due):null,paymentMethod:paid?input.payment:null,paymentPlatform:null,paidAt:paid?new Date(now).toISOString():null,fulfilledAt:null,events:[{at:new Date(now).toISOString(),action:"TEST_SUBMITTED",status:paid?"PAID":"PAYMENT_PENDING"}]};
 }
 const pending=o=>["PAYMENT_PENDING","PAYMENT_OVERDUE"].includes(o.status);
 const cancelDeadline=o=>Number.isFinite(Date.parse(o.autoCancelAt))?Date.parse(o.autoCancelAt):Date.parse(o.createdAt)+(o.reservationMode==="overlay-v1"?HOLD_HOURS:48)*H;
@@ -78,9 +96,9 @@ export function changeTestOrder(o,b,now){
  if(b.action==="discount"){
   if(!pending(o)||typeof b.percent!=="number"||!Number.isFinite(b.percent)||b.percent<0||b.percent>100||Math.abs(b.percent*100-Math.round(b.percent*100))>1e-6)fail(400,"Discount requires an unpaid order and 0–100 percent");
   const net=cents(o.subtotal)-cents(o.discount),saving=Math.round(net*b.percent/100);
-  Object.assign(next,{adminDiscountPercent:b.percent,adminDiscount:dollars(saving),adjustedSubtotal:dollars(net-saving),due:dollars(net-saving+cents(o.shipping))});
+  Object.assign(next,{adminDiscountPercent:b.percent,adminDiscount:dollars(saving),adjustedSubtotal:dollars(net-saving),due:dollars(net-saving+cents(o.shipping)+cents(o.duty??0))});
  }else if(b.action==="payment"){
-  if(!pending(o)||!["cash","emt","other"].includes(b.method))fail(400,"Only unpaid test orders can confirm payment");
+  if(!pending(o)||!["cash","emt","other"].includes(b.method)||o.delivery?.country==="US"&&b.method==="cash")fail(400,"Only unpaid test orders can confirm payment");
   const platform=b.method==="other"?clean(b.platform,100,true):null;if(platform&&!["Xiaohongshu","Idle Fish","Facebook","other"].includes(platform))fail(400,"Invalid test payment platform");
   const received=b.received==null?o.due:dollars(cents(b.received));Object.assign(next,{status:"PAID",paymentMethod:b.method,paymentPlatform:platform,received,paidAt:at});
  }else if(b.action==="fulfill"){
@@ -181,9 +199,9 @@ function proofResponse(ctx,o){
 }
 export function customerOrder(o){
  if(!o?.isTest)fail(404,"Test order unavailable");
- const keys=["id","isTest","orderType","reservationMode","createdAt","status","lines","subtotal","discount","shipping","submittedTotal","adminDiscountPercent","adminDiscount","adjustedSubtotal","due","received","paymentMethod","orderWeight","paymentDueAt","autoCancelAt","paidAt","fulfilledAt","tracking"];
+ const keys=["id","isTest","orderType","reservationMode","createdAt","status","lines","subtotal","discount","shipping","duty","submittedTotal","adminDiscountPercent","adminDiscount","adjustedSubtotal","due","received","paymentMethod","orderWeight","paymentDueAt","autoCancelAt","paidAt","fulfilledAt","tracking"];
  const result=Object.fromEntries(keys.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
- result.orderType=o.orderType||"ONLINE";result.reservationMode=o.reservationMode||"legacy-unreserved";result.delivery={method:o.delivery.method,date:o.delivery.date,hour:o.delivery.hour};result.proof=o.proof?.share?o.proof:null;return result;
+ result.orderType=o.orderType||"ONLINE";result.reservationMode=o.reservationMode||"legacy-unreserved";result.delivery={method:o.delivery.method,country:o.delivery.country||"CA",region:o.delivery.addressValidation==="format-only"?o.customer?.region||"":"",addressValidation:o.delivery.addressValidation||(o.delivery.method==="pickup"?"not-required":"legacy-unverified"),date:o.delivery.date,hour:o.delivery.hour};result.addressValidation=result.delivery.addressValidation;result.proof=o.proof?.share?o.proof:null;return result;
 }
 function verifiedOrder(ctx,b,now){
  const code=normalizeCode(b?.code),email=typeof b?.email==="string"&&b.email.length<=150?b.email.trim().toLowerCase():"";
