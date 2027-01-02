@@ -28,8 +28,8 @@ export function candidate(p,o){
  const pet=/\bPET\b|聚对苯二甲酸乙二醇酯|聚酯薄膜/i.test(m),paper=/和纸|washi|书写纸|刚古纸|牛皮纸|牛纸|棉纸|硫酸纸|白牛|蒙肯纸|paper/i.test(m),fabric=/布贴|聚酯纤维|fabric|毛毡|felt|刺绣|embroid|纺织|布条/i.test(m);
  if(fabric)return "other";
  const roll=/整卷|full roll|\d+(?:\.\d+)?\s*(?:cm|mm|m)\b/i.test([o.pack,o.spec].join(" ")),styleTape=/胶带|tape|贴纸卷|sticker roll/i.test(m),styleSticker=/贴纸|sticker/i.test(m)&&!styleTape,styleMemo=/便签|memo/i.test(m)&&!styleTape;
- const tape=roll&&(kind==="tapes"||styleTape||/胶带|tape/i.test(name))||styleTape&&!styleSticker;
- const sticker=!tape&&(kind==="stickers"||styleSticker||/不干胶|self.adhesive/i.test(m));
+ const tape=roll&&(/^tapes?$/.test(kind)||styleTape||/胶带|tape/i.test(name))||styleTape&&!styleSticker;
+ const sticker=!tape&&(/^stickers?$/.test(kind)||styleSticker||/不干胶|self.adhesive/i.test(m));
  if(tape){
   if(pet&&!paper)return "pet-roll";
   if(paper&&!pet)return "washi";
@@ -43,7 +43,7 @@ export function candidate(p,o){
   if(paper||/书写纸|和纸|牛皮纸|纸质/i.test(name))return "paper-sticker";
   return "other";
  }
- if(kind==="memos"||styleMemo){
+ if(/^memos?$/.test(kind)||styleMemo){
   if(/日历|台历|calendar|机关书|folding/i.test(name+" "+m))return "other";
   const dieCut=/异形|刀模|die.cut|折叠|fold|插槽/i.test([d.finish,d.finishEn,d.detailSummary,d.detailSummaryEn,name].join(" "));
   const book=/便签本|纸砖|memo pad|notebook|笔记本/i.test(name+" "+m+" "+(d.detailSummary||"")+" "+(d.detailSummaryEn||""));
