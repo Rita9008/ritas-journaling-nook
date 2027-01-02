@@ -1,5 +1,5 @@
 {
-  "release": "20270102-same-page-label-print",
+  "release": "20270102-reviewed-us-tariff-ddp",
   "inventory": "default-zero-explicit-publish-persistent-audit",
   "catalog": "manual-sku-authoritative-edition-options",
   "skuOrdering": "atomic-numeric-id",
@@ -25,6 +25,7 @@
   "imageStudio": "owner-only-source-linked-gallery-fit-local-crop-rotate-repair-batch-versioned-drive",
   "historySales": "owner-only-xlsx-local-mapping-preview-source-row-idempotent-history",
   "preorders": "owner-only-versioned-preorders-reminder-date-local-customer-safe-png",
-  "checkoutRegions": "canada-us-only-structured-format-validation-manual-review-us-ddp-20-free-net-200-prepaid-10-percent!-shop-charge-not-statutory",
-  "qrDiagnostic": "public-no-customer-data-camera-diagnostic"
+  "checkoutRegions": "ca-unchanged-us-ddp-verified-per-sku-tariff-quote-required-net200",
+  "qrDiagnostic": "public-no-customer-data-camera-diagnostic",
+  "usTariffs": "private-revisioned-category-sku-review-export-order-customs-snapshot"
 }
